@@ -572,6 +572,12 @@ namespace RyGT
 
         static void FormChecks(string root)
         {
+            using (var form = new LoaderForm())
+            {
+                Check(form.Text == GameInfo.GT7.WindowTitle, "Normal startup targets GT7");
+                var home = form.Controls.OfType<HomeView>().Single();
+                Check(!home.Controls.OfType<System.Windows.Forms.ComboBox>().Any(), "Home has no game selector");
+            }
             string gts = Folder(root, "form-gts"), gt7 = Folder(root, "form-gt7");
             foreach (var install in new[] { gts, gt7 }) {
                 string dlss = Folder(install, "dlss");

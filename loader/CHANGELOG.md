@@ -9,6 +9,8 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FEAT-RT-177: focus normal startup on GT7 and remove GT Sport from the launcher and RecompLauncher selection.
+
 * FIX-RT-168: the Graphics page advises against AMD FSR for now. While an FSR upscaler or FSR frame generation is
   chosen, on GT7's page or GT Sport's, a warning line says several players report crashes with it, on NVIDIA
   cards too, and to leave it off until a fix is out. The settings themselves are unchanged.

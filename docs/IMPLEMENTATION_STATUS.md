@@ -11,4 +11,6 @@ A primeira candidata está disponível na [Release privada v1.0.0-rc.1](https://
 
 ## Próxima verificação
 
-Validar o ciclo completo de corrida e os dispositivos de entrada, o funcionamento do GT Sport, um Windows limpo e os caminhos gráficos em AMD RDNA2, NVIDIA e Intel. O atualizador remoto permanece indisponível no repositório privado. A release candidata permanece com a tag atual. Os resultados posteriores entram no relatório e em uma nova tag quando houver uma nova compilação.
+A branch `main` agora abre diretamente no GT7 e oferece apenas o GT7 no RecompLauncher. A compatibilidade técnica do GT Sport, incluindo o comando explícito e a cobertura de backup dos saves no manifesto, continua disponível.
+
+Priorizar o GT7 em testes de corrida, persistência, dispositivos de entrada e medições de tempo de quadro, uso de VRAM e cache de shaders. Repetir as medições na mesma pista, carro, resolução e perfil gráfico antes de comparar mudanças no renderer. Também faltam um Windows limpo e validação em AMD RDNA2, NVIDIA e Intel. O atualizador remoto permanece indisponível no repositório privado. A release candidata permanece com a tag atual.

@@ -356,8 +356,8 @@ def assemble(commit, flavor, channel, suffix):
         shutil.copy2(root / 'ci/diagnostics/DEBUG-README.txt', stage / 'README.txt')
     else:
         (stage / 'README.txt').write_text(
-            f'Turismo7 {version}\n\nRun Turismo7.exe to set up your own decrypted GT Sport CUSA03220 v1.69 and/or\n'
-            'Gran Turismo 7 CUSA24769 v1.71 dumps; both games run from this one folder.\n'
+            f'Turismo7 {version}\n\nRun Turismo7.exe to set up your own decrypted copy of\n'
+            'Gran Turismo 7 (CUSA24769, update 1.71).\n'
             'Debug/Diagnostics is distributed separately as debug-ci.\n'
             'Game executable/data, firmware, saves, logs, caches and NVIDIA SDK DLLs are excluded.\n'
             'Supply required firmware modules and optional NVIDIA upscaler files yourself.\n'

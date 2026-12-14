@@ -1278,7 +1278,6 @@ namespace RyGT
         int NoticeTop { get { return Player.Length > 0 ? 92 : 30; } }
         const int NoticeWidth = 420;
         /// FEAT-GTS-290: the target game's list at the top left of the home view.
-        public Control GameChooser;
         int NoticeHeight
         {
             get
@@ -1327,13 +1326,10 @@ namespace RyGT
                 fadeFrom = Environment.TickCount;
             }
             Compose();
-            // The view and the controls drawn over its picture (Play, the gear, the update button) follow
-            // each frame. The game list does not: it paints in two steps (Windows' box, then its dark frame),
-            // so repainting it 30 times a second flickered; only its corners show the picture, and those
-            // are repainted with it on its own events and when the game is switched (Invalidate(true)).
+            // The view and the controls drawn over its picture follow each frame.
             Invalidate(false);
             foreach (Control child in Controls)
-                if (child != GameChooser) child.Invalidate(true);
+                child.Invalidate(true);
         }
 
         Bitmap Scaled(int index)
@@ -1467,10 +1463,7 @@ namespace RyGT
                 UpdateButton.Location = new Point(Width - UpdateButton.Width - 30, NoticeTop + NoticeHeight + 14);
             if (UpdateButton != null && ChangelogButton != null)
                 ChangelogButton.Location = new Point(UpdateButton.Left - ChangelogButton.Width - 10, UpdateButton.Top);
-            if (GameChooser != null) GameChooser.Location = new Point(Left_, ChooserTop + 20);
         }
-
-        const int ChooserTop = 30;
 
         // FEAT-GTS-290: a change of game cross-fades the old pictures into the new ones.
         Bitmap switchedFrom;
@@ -1554,13 +1547,6 @@ namespace RyGT
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.DrawImage(PlayerLogo, new Rectangle(x + width - pad - logoSize, 24 + pad, logoSize, logoSize));
                 }
-            }
-            if (GameChooser != null)
-            {
-                TextRenderer.DrawText(g, Dark.Spaced("GAME"), Dark.Caps(8.5f), new Point(Left_ + 1, ChooserTop), Color.FromArgb(190, 194, 204), TextFormatFlags.NoPrefix);
-                // A thin accent line under the list: it fades with the game's colour.
-                using (var line = new SolidBrush(Dark.Accent))
-                    g.FillRectangle(line, GameChooser.Left, GameChooser.Bottom + 3, GameChooser.Width, 2);
             }
             if (Notice.Length > 0)
             {
@@ -2410,7 +2396,6 @@ namespace RyGT
         // Home: the picture over the whole window with the title, Play and the settings button.
         // Settings: a sidebar of categories and their pages.
         readonly HomeView home;
-        readonly DarkComboBox gameChooser; // FEAT-GTS-290
         readonly GlowButton updateButton; // FEAT-GTS-272
         readonly GlowButton changelogButton; // FIX-GTS-286
         ReleaseInfo pendingUpdate;
@@ -2447,7 +2432,9 @@ namespace RyGT
                 state.Last = game.Value;
                 if (folder != null) state.SetRoot(game.Value, folder);
             }
-            target = state.Last;
+            // FEAT-RT-177: normal startup and setup target GT7, including installs that saved game=gts.
+            // Explicit legacy invocations still select their requested game.
+            target = game ?? GameKind.GT7;
             MigrateGt7Serial(); // GAME-004, FEAT-GTS-291: before anything reads either game's settings
             SetAccent(info.Accent, info.AccentHover, info.AccentText);
             Font = Dark.Ui(9.5f);
@@ -2473,14 +2460,6 @@ namespace RyGT
             var gear = new GlowButton { Text = ((char)0xE713).ToString(), Glyph = true, Size = new Size(46, 46), Font = new Font(Dark.Icons, 13f), AccessibleName = "Settings" };
             gear.Click += delegate { ShowSettings(lastPage); };
             home = new HomeView(pictures, (GlowButton)play, gear) { Dock = DockStyle.Fill, Title = LauncherVersion.Product.ToUpperInvariant() };
-            // FEAT-GTS-290: the target game, at the top left of the home view. Changing it fades the
-            // accent (red GT Sport, blue GT7) and the pictures, and makes the settings that game's.
-            gameChooser = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 236, FlatStyle = FlatStyle.Flat, AccessibleName = "Game" };
-            gameChooser.Items.AddRange(new object[] { GameInfo.GTSport.Name, GameInfo.GT7.Name });
-            gameChooser.SelectedIndex = (int)target;
-            gameChooser.SelectedIndexChanged += delegate { SwitchGame((GameKind)gameChooser.SelectedIndex); };
-            home.GameChooser = gameChooser;
-            home.Controls.Add(gameChooser);
             // FIX-RT-171: leave pending updates in an existing installation alone.
             if (Updater.RemoteAvailable && RootReady(GameKind.GTSport)) Updater.CleanUp(state.RootOf(GameKind.GTSport));
             if (Updater.RemoteAvailable && RootReady(GameKind.GT7)) Updater.CleanUp(state.RootOf(GameKind.GT7));
@@ -2562,7 +2541,6 @@ namespace RyGT
             if (game == target) return;
             if (busy || preparingServer)
             {
-                gameChooser.SelectedIndex = (int)target;
                 MessageBox.Show(this, "Wait until " + info.Short + " has finished setting up or starting.");
                 return;
             }
@@ -2573,7 +2551,6 @@ namespace RyGT
             try { state.Save(); } catch { }
             setupLogPath = null;
             logCarry = "";
-            if (gameChooser.SelectedIndex != (int)game) gameChooser.SelectedIndex = (int)game;
             ClearUpdate();
             pagesStale = true;
             FadeAccent(game, delegate
@@ -2897,7 +2874,7 @@ namespace RyGT
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
             if (!ready)
                 files.Controls.Add(Hint(game == GameKind.GT7
-                    ? "GT7 uses this launcher's folder, like GT Sport. It doesn't have GT7's files yet (libs\\libSceTextToSpeech.prx, patches\\CUSA24769.xml): extract the Turismo7 release package to get them."
+                    ? "This folder is missing GT7's files (libs\\libSceTextToSpeech.prx or patches\\CUSA24769.xml). Extract the Turismo7 release package to get them."
                     : "The launcher's folder can't be used (it must hold converter, libs and tools)."));
             else if (game == GameKind.GTSport)
                 files.Controls.Add(Hint("Without PS4 dumped fonts, some in-game UI fonts may not draw or appear correctly."));
@@ -4914,8 +4891,7 @@ namespace RyGT
                 try { return OnlinePlay.AddFirewallRules(args[1]); }
                 catch { return 1; }
             }
-            // FEAT-GTS-290: --game gts|gt7 picks the game for --setup and --snapshot (else the one picked last), and
-            // FIX-RT-076 for the launcher's window too.
+            // An explicit --game still selects the target for launch, setup and snapshots.
             var forced = TakeGameArgument(ref args);
             if (args.Contains("--recomp-setup")) return RecompSetup(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), args); // FEAT-RT-079
             if (args.Contains("--setup")) return new LoaderForm(forced, null).SetupWithoutWindow();

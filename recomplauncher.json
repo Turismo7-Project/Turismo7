@@ -6,20 +6,6 @@
   "start": {"program": ["Turismo7.exe"]},
   "inputs": [
     {
-      "id": "gts_game",
-      "label": "Your GT Sport game folder (CUSA03220)",
-      "formats": [{"type": "folder"}],
-      "check": {"file": "eboot.bin", "ids": ["CUSA03220"]}
-    },
-    {
-      "id": "gts_update",
-      "label": "Your GT Sport update 1.69 folder, if it's separate",
-      "role": "update",
-      "optional": true,
-      "formats": [{"type": "folder"}],
-      "check": {"ids": ["CUSA03220"]}
-    },
-    {
       "id": "gt7_game",
       "label": "Your GT7 game folder (CUSA24769)",
       "formats": [{"type": "folder"}],
@@ -52,8 +38,6 @@
     "label": "Converting the game for Windows",
     "args": [
       "--recomp-setup",
-      "--gts-game={input:gts_game}",
-      "--gts-update={input:gts_update}",
       "--gt7-game={input:gt7_game}",
       "--gt7-update={input:gt7_update}",
       "--modules={input:modules}",
@@ -62,32 +46,14 @@
   },
   "config": [
     {
-      "id": "gts",
-      "format": "json",
-      "file": [{"path": "{install}/user/custom_configs/CUSA03220.json"}]
-    },
-    {
       "id": "gt7",
       "format": "json",
       "file": [{"path": "{install}/user/custom_configs/CUSA24769.json"}]
     },
     {
-      "id": "gts_ini",
-      "format": "ini",
-      "file": [{"path": "{install}/CUSA03220.RyGT.ini"}]
-    },
-    {
       "id": "gt7_ini",
       "format": "ini",
       "file": [{"path": "{install}/CUSA24769.RyGT.ini"}]
-    },
-    {
-      "id": "gts_wheel",
-      "format": "ini",
-      "file": [
-        {"path": "{install}/CUSA03220.ryty-wheel.ini", "if": "{install}/CUSA03220.ryty-wheel.ini"},
-        {"path": "{install}/ryty-wheel.ini"}
-      ]
     },
     {
       "id": "gt7_wheel",
@@ -109,731 +75,6 @@
     }
   ],
   "settings": [
-    {
-      "id": "gts_display",
-      "label": "GT Sport Display Mode",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "Windowed, or full screen over the whole display (borderless or exclusive).",
-      "choices": [
-        {"label": "Windowed", "set": {"GPU/full_screen": "false"}},
-        {
-          "label": "Borderless fullscreen",
-          "set": {"GPU/full_screen": "true", "GPU/full_screen_mode": "\"Borderless\""}
-        },
-        {
-          "label": "Exclusive fullscreen",
-          "set": {"GPU/full_screen": "true", "GPU/full_screen_mode": "\"Fullscreen\""}
-        }
-      ],
-      "defaults": {"GPU/full_screen": "false", "GPU/full_screen_mode": "\"Borderless\""}
-    },
-    {
-      "id": "gts_window_size",
-      "label": "GT Sport Window Size / Display Resolution",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "The window's size when windowed, the display resolution in exclusive fullscreen. Borderless uses the desktop's.",
-      "choices": [
-        {"label": "1280 x 720", "set": {"GPU/window_width": "1280", "GPU/window_height": "720"}},
-        {"label": "1600 x 900", "set": {"GPU/window_width": "1600", "GPU/window_height": "900"}},
-        {"label": "1920 x 1080", "set": {"GPU/window_width": "1920", "GPU/window_height": "1080"}},
-        {"label": "2560 x 1440", "set": {"GPU/window_width": "2560", "GPU/window_height": "1440"}},
-        {"label": "3200 x 1800", "set": {"GPU/window_width": "3200", "GPU/window_height": "1800"}},
-        {"label": "3840 x 2160", "set": {"GPU/window_width": "3840", "GPU/window_height": "2160"}}
-      ],
-      "defaults": {"GPU/window_width": "1920", "GPU/window_height": "1080"}
-    },
-    {
-      "id": "gts_refresh",
-      "label": "GT Sport Refresh Rate",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "Exclusive fullscreen only. Your display has to support the rate.",
-      "choices": [
-        {"label": "Desktop", "set": {"GPU/fullscreen_refresh_rate": "0"}},
-        {"label": "60 Hz", "set": {"GPU/fullscreen_refresh_rate": "60"}},
-        {"label": "75 Hz", "set": {"GPU/fullscreen_refresh_rate": "75"}},
-        {"label": "120 Hz", "set": {"GPU/fullscreen_refresh_rate": "120"}},
-        {"label": "144 Hz", "set": {"GPU/fullscreen_refresh_rate": "144"}},
-        {"label": "165 Hz", "set": {"GPU/fullscreen_refresh_rate": "165"}},
-        {"label": "240 Hz", "set": {"GPU/fullscreen_refresh_rate": "240"}}
-      ],
-      "defaults": {"GPU/fullscreen_refresh_rate": "0"},
-      "when": {"GPU/full_screen": "true", "GPU/full_screen_mode": "\"Fullscreen\""}
-    },
-    {
-      "id": "gts_render_res",
-      "label": "GT Sport Render Resolution",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "The size the game draws at, before upscaling.",
-      "choices": [
-        {"label": "Game default", "set": {"GPU/native_resolution": "\"game\""}},
-        {
-          "label": "Auto (fit to the window or display)",
-          "set": {"GPU/native_resolution": "\"auto\""}
-        },
-        {"label": "1280 x 720", "set": {"GPU/native_resolution": "\"1280x720\""}},
-        {"label": "1600 x 900", "set": {"GPU/native_resolution": "\"1600x900\""}},
-        {"label": "1920 x 1080", "set": {"GPU/native_resolution": "\"1920x1080\""}},
-        {"label": "2560 x 1440", "set": {"GPU/native_resolution": "\"2560x1440\""}},
-        {"label": "3200 x 1800", "set": {"GPU/native_resolution": "\"3200x1800\""}},
-        {"label": "3840 x 2160", "set": {"GPU/native_resolution": "\"3840x2160\""}}
-      ],
-      "defaults": {"GPU/native_resolution": "\"game\""}
-    },
-    {
-      "id": "gts_shape",
-      "label": "GT Sport Screen Shape",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "The camera is set in the game: press F4 while playing for the field of view, height and distance of each view, the chase view's right-stick orbit and presets per car.",
-      "choices": [
-        {"label": "16:9 (game default)", "set": {"GPU/screen_aspect": "\"16:9\""}},
-        {"label": "Match the window or display", "set": {"GPU/screen_aspect": "\"auto\""}},
-        {"label": "16:10", "set": {"GPU/screen_aspect": "\"16:10\""}},
-        {"label": "4:3", "set": {"GPU/screen_aspect": "\"4:3\""}},
-        {"label": "21:9", "set": {"GPU/screen_aspect": "\"21:9\""}},
-        {"label": "32:9", "set": {"GPU/screen_aspect": "\"32:9\""}}
-      ],
-      "defaults": {"GPU/screen_aspect": "\"16:9\""}
-    },
-    {
-      "id": "gts_shape_render",
-      "label": "GT Sport Shape Rendering",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "For a screen shape other than 16:9.",
-      "choices": [
-        {"label": "Native (at the screen's shape)", "set": {"GPU/screen_stretch": "false"}},
-        {"label": "Stretched (old method, lighter)", "set": {"GPU/screen_stretch": "true"}}
-      ],
-      "defaults": {"GPU/screen_stretch": "false"}
-    },
-    {
-      "id": "gts_hdr",
-      "label": "GT Sport HDR Output",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "Turn on HDR in Windows too. Set the peak brightness in the game's Options > Video Output.",
-      "choices": [
-        {"label": "Off", "set": {"GPU/hdr_allowed": "false"}},
-        {"label": "On", "set": {"GPU/hdr_allowed": "true"}}
-      ],
-      "defaults": {"GPU/hdr_allowed": "false"}
-    },
-    {
-      "id": "gts_vulkan_device",
-      "label": "GT Sport Vulkan Device",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "help": "The graphics card the game draws with. This PC's cards are listed by name once Turismo7 has started here.",
-      "choices": [
-        {
-          "label": "Automatic",
-          "set": {"Vulkan/gpu_id": "-1", "Vulkan/device_uuid": "\"\"", "Vulkan/device_name": "\"\""}
-        },
-        {
-          "label": "First GPU",
-          "set": {"Vulkan/gpu_id": "0", "Vulkan/device_uuid": "\"\"", "Vulkan/device_name": "\"\""}
-        }
-      ],
-      "defaults": {"Vulkan/gpu_id": "-1", "Vulkan/device_uuid": "\"\"", "Vulkan/device_name": "\"\""}
-    },
-    {
-      "id": "gts_renderer",
-      "label": "GT Sport Renderer",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {"label": "Native renderer (default)", "set": {"GPU/native_renderer": "true"}},
-        {"label": "Old renderer", "set": {"GPU/native_renderer": "false"}}
-      ],
-      "defaults": {"GPU/native_renderer": "true"}
-    },
-    {
-      "id": "gts_memory",
-      "label": "GT Sport System Memory (RAM)",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {
-          "label": "16 GB (minimum)",
-          "set": {
-            "GPU/system_ram_gb": "16",
-            "Vulkan/pipeline_cache_enabled": "true",
-            "GPU/image_recycle_mb": "128"
-          }
-        },
-        {
-          "label": "32 GB+ (recommended)",
-          "set": {
-            "GPU/system_ram_gb": "32",
-            "Vulkan/pipeline_cache_enabled": "true",
-            "GPU/image_recycle_mb": "512"
-          }
-        }
-      ],
-      "defaults": {
-        "GPU/system_ram_gb": "32",
-        "Vulkan/pipeline_cache_enabled": "true",
-        "GPU/image_recycle_mb": "512"
-      }
-    },
-    {
-      "id": "gts_fps_counter",
-      "label": "GT Sport FPS Counter",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"General/show_fps_counter": "false"}},
-        {"label": "On", "set": {"General/show_fps_counter": "true"}}
-      ],
-      "defaults": {"General/show_fps_counter": "false"}
-    },
-    {
-      "id": "gts_splash",
-      "label": "GT Sport Splash Screen While the Game Starts",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"General/show_splash": "false"}},
-        {"label": "On", "set": {"General/show_splash": "true"}}
-      ],
-      "defaults": {"General/show_splash": "false"}
-    },
-    {
-      "id": "gts_discord",
-      "label": "GT Sport on Discord (Rich Presence)",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"General/discord_rpc_enabled": "false"}},
-        {"label": "On", "set": {"General/discord_rpc_enabled": "true"}}
-      ],
-      "defaults": {"General/discord_rpc_enabled": "true"}
-    },
-    {
-      "id": "gts_fast_flips",
-      "label": "GT Sport Fast Flips (improves frame pacing)",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/fast_flips": "false"}},
-        {"label": "On", "set": {"GPU/fast_flips": "true"}}
-      ],
-      "defaults": {"GPU/fast_flips": "false"}
-    },
-    {
-      "id": "gts_opening_movie",
-      "label": "GT Sport Opening Movie",
-      "group": "GT Sport: Display",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"General/opening_movie": "false"}},
-        {"label": "On", "set": {"General/opening_movie": "true"}}
-      ],
-      "defaults": {"General/opening_movie": "true"}
-    },
-    {
-      "id": "gts_pro",
-      "label": "GT Sport PS4 Pro Mode",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "help": "4K and Full can't be used with DLSS.",
-      "choices": [
-        {
-          "label": "PS4 (no Pro mode)",
-          "set": {
-            "GPU/ps4_pro_mode": "\"off\"",
-            "GPU/ps4_pro_checkerboard": "false",
-            "GPU/ps4_pro_blur": "false",
-            "GPU/ps4_pro_replays60": "false",
-            "GPU/ps4_pro_lod": "false",
-            "GPU/ps4_pro": "false"
-          }
-        },
-        {
-          "label": "PS4 Pro, 4K TV",
-          "set": {
-            "GPU/ps4_pro_mode": "\"4k\"",
-            "GPU/ps4_pro_checkerboard": "true",
-            "GPU/ps4_pro_blur": "false",
-            "GPU/ps4_pro_replays60": "false",
-            "GPU/ps4_pro_lod": "false",
-            "GPU/ps4_pro": "true"
-          }
-        },
-        {
-          "label": "PS4 Pro, 1080p TV",
-          "set": {
-            "GPU/ps4_pro_mode": "\"1080p\"",
-            "GPU/ps4_pro_checkerboard": "false",
-            "GPU/ps4_pro_blur": "true",
-            "GPU/ps4_pro_replays60": "true",
-            "GPU/ps4_pro_lod": "true",
-            "GPU/ps4_pro": "true"
-          }
-        },
-        {
-          "label": "Full (everything on)",
-          "set": {
-            "GPU/ps4_pro_mode": "\"full\"",
-            "GPU/ps4_pro_checkerboard": "true",
-            "GPU/ps4_pro_blur": "true",
-            "GPU/ps4_pro_replays60": "true",
-            "GPU/ps4_pro_lod": "true",
-            "GPU/ps4_pro": "true"
-          }
-        },
-        {"label": "Custom (the options below)", "set": {"GPU/ps4_pro_mode": "\"custom\""}}
-      ],
-      "defaults": {
-        "GPU/ps4_pro_mode": "\"off\"",
-        "GPU/ps4_pro_checkerboard": "false",
-        "GPU/ps4_pro_blur": "false",
-        "GPU/ps4_pro_replays60": "false",
-        "GPU/ps4_pro_lod": "false",
-        "GPU/ps4_pro": "false"
-      }
-    },
-    {
-      "id": "gts_pro_checkerboard",
-      "label": "GT Sport Pro: 3200 x 1800 Checkerboard with the 4K Interface",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/ps4_pro_checkerboard": "false", "GPU/ps4_pro": "false"}},
-        {"label": "On", "set": {"GPU/ps4_pro_checkerboard": "true", "GPU/ps4_pro": "true"}}
-      ],
-      "defaults": {"GPU/ps4_pro_checkerboard": "false"},
-      "when": {"GPU/ps4_pro_mode": "\"custom\""},
-      "advanced": true
-    },
-    {
-      "id": "gts_ps4_pro_blur",
-      "label": "GT Sport Pro: Motion Blur in Races",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/ps4_pro_blur": "false"}},
-        {"label": "On", "set": {"GPU/ps4_pro_blur": "true"}}
-      ],
-      "defaults": {"GPU/ps4_pro_blur": "false"},
-      "when": {"GPU/ps4_pro_mode": "\"custom\""},
-      "advanced": true
-    },
-    {
-      "id": "gts_ps4_pro_replays60",
-      "label": "GT Sport Pro: 60 FPS in Reduced-Rate Views",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/ps4_pro_replays60": "false"}},
-        {"label": "On", "set": {"GPU/ps4_pro_replays60": "true"}}
-      ],
-      "defaults": {"GPU/ps4_pro_replays60": "false"},
-      "when": {"GPU/ps4_pro_mode": "\"custom\""},
-      "advanced": true
-    },
-    {
-      "id": "gts_ps4_pro_lod",
-      "label": "GT Sport Pro: Level-of-Detail Distance x1.3",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/ps4_pro_lod": "false"}},
-        {"label": "On", "set": {"GPU/ps4_pro_lod": "true"}}
-      ],
-      "defaults": {"GPU/ps4_pro_lod": "false"},
-      "when": {"GPU/ps4_pro_mode": "\"custom\""},
-      "advanced": true
-    },
-    {
-      "id": "gts_upscaler",
-      "label": "GT Sport Upscaling Method",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "help": "FSR 4, DLSS and XeSS need their files: download them once on Turismo7's Graphics page (Libraries).",
-      "choices": [
-        {"label": "Off", "set": {"GPU/dlss_enabled": "false", "GPU/fsr_enabled": "false"}},
-        {
-          "label": "AMD FSR 4",
-          "set": {
-            "GPU/fsr_enabled": "true",
-            "GPU/fsr3_enabled": "true",
-            "GPU/fsr_upscaler": "\"fsr4\"",
-            "GPU/dlss_enabled": "false"
-          }
-        },
-        {
-          "label": "AMD FSR 3",
-          "set": {
-            "GPU/fsr_enabled": "true",
-            "GPU/fsr3_enabled": "true",
-            "GPU/fsr_upscaler": "\"fsr3\"",
-            "GPU/dlss_enabled": "false"
-          }
-        },
-        {
-          "label": "AMD FSR 1",
-          "set": {"GPU/fsr_enabled": "true", "GPU/fsr3_enabled": "false", "GPU/dlss_enabled": "false"}
-        },
-        {"label": "NVIDIA DLSS", "set": {"GPU/dlss_enabled": "true", "GPU/fsr_enabled": "false"}},
-        {
-          "label": "Intel XeSS",
-          "set": {
-            "GPU/fsr_enabled": "true",
-            "GPU/fsr3_enabled": "true",
-            "GPU/fsr_upscaler": "\"xess\"",
-            "GPU/dlss_enabled": "false"
-          }
-        }
-      ],
-      "defaults": {
-        "GPU/dlss_enabled": "false",
-        "GPU/fsr_enabled": "false",
-        "GPU/fsr3_enabled": "true",
-        "GPU/fsr_upscaler": "\"fsr3\""
-      }
-    },
-    {
-      "id": "gts_upscale_quality",
-      "label": "GT Sport Upscaling Quality",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "help": "For FSR and XeSS. DLSS has its own below.",
-      "choices": [
-        {
-          "label": "Auto (window size)",
-          "set": {"GPU/experimental_render_scale": "false", "GPU/upscale_ratio": "\"0\""}
-        },
-        {
-          "label": "Ultra Performance - 33%",
-          "set": {
-            "GPU/experimental_render_scale": "true",
-            "GPU/experimental_render_preset": "\"ultra_performance\"",
-            "GPU/upscale_ratio": "\"0\""
-          }
-        },
-        {
-          "label": "Performance - 50%",
-          "set": {
-            "GPU/experimental_render_scale": "true",
-            "GPU/experimental_render_preset": "\"performance\"",
-            "GPU/upscale_ratio": "\"0\""
-          }
-        },
-        {
-          "label": "Balanced - 59%",
-          "set": {
-            "GPU/experimental_render_scale": "true",
-            "GPU/experimental_render_preset": "\"balanced\"",
-            "GPU/upscale_ratio": "\"0\""
-          }
-        },
-        {
-          "label": "Quality - 67%",
-          "set": {
-            "GPU/experimental_render_scale": "true",
-            "GPU/experimental_render_preset": "\"quality\"",
-            "GPU/upscale_ratio": "\"0\""
-          }
-        },
-        {
-          "label": "Ultra Quality - 77%",
-          "set": {
-            "GPU/experimental_render_scale": "true",
-            "GPU/experimental_render_preset": "\"ultra_quality\"",
-            "GPU/upscale_ratio": "\"0\""
-          }
-        },
-        {
-          "label": "Native - 100% (1920 x 1080)",
-          "set": {"GPU/experimental_render_scale": "false", "GPU/upscale_ratio": "\"1\""}
-        },
-        {
-          "label": "Supersampling - 150%",
-          "set": {"GPU/experimental_render_scale": "false", "GPU/upscale_ratio": "\"1.5\""}
-        },
-        {
-          "label": "Supersampling - 170%",
-          "set": {"GPU/experimental_render_scale": "false", "GPU/upscale_ratio": "\"1.7\""}
-        },
-        {
-          "label": "Supersampling - 200%",
-          "set": {"GPU/experimental_render_scale": "false", "GPU/upscale_ratio": "\"2\""}
-        },
-        {
-          "label": "Supersampling - 300%",
-          "set": {"GPU/experimental_render_scale": "false", "GPU/upscale_ratio": "\"3\""}
-        }
-      ],
-      "defaults": {
-        "GPU/experimental_render_scale": "false",
-        "GPU/experimental_render_preset": "\"performance\"",
-        "GPU/upscale_ratio": "\"0\""
-      },
-      "when": {"GPU/dlss_enabled": "false"}
-    },
-    {
-      "id": "gts_dlss_quality",
-      "label": "GT Sport DLSS Quality",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Auto", "set": {"GPU/dlss_preset": "\"auto\""}},
-        {"label": "DLAA (native resolution)", "set": {"GPU/dlss_preset": "\"native\""}},
-        {"label": "Quality", "set": {"GPU/dlss_preset": "\"quality\""}},
-        {"label": "Balanced", "set": {"GPU/dlss_preset": "\"balanced\""}},
-        {"label": "Performance", "set": {"GPU/dlss_preset": "\"performance\""}},
-        {"label": "Ultra Performance", "set": {"GPU/dlss_preset": "\"ultra_performance\""}}
-      ],
-      "defaults": {"GPU/dlss_preset": "\"auto\""},
-      "when": {"GPU/dlss_enabled": "true"}
-    },
-    {
-      "id": "gts_framegen",
-      "label": "GT Sport Frame Generation",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "help": "DLSS frame generation needs its files from Turismo7's Graphics page.",
-      "choices": [
-        {"label": "Off", "set": {"GPU/framegen_enabled": "false", "GPU/dlssg_enabled": "false"}},
-        {
-          "label": "AMD FSR - about 2x frames",
-          "set": {"GPU/framegen_enabled": "true", "GPU/dlssg_enabled": "false"}
-        },
-        {
-          "label": "NVIDIA DLSS - about 2x frames (RTX 40+)",
-          "set": {"GPU/framegen_enabled": "false", "GPU/dlssg_enabled": "true"}
-        }
-      ],
-      "defaults": {"GPU/framegen_enabled": "false", "GPU/dlssg_enabled": "false"}
-    },
-    {
-      "id": "gts_anti_lag",
-      "label": "GT Sport AMD Anti-Lag (lower input lag, AMD GPUs)",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "help": "Not used with frame generation.",
-      "choices": [
-        {"label": "Off", "set": {"GPU/anti_lag": "false"}},
-        {"label": "On", "set": {"GPU/anti_lag": "true"}}
-      ],
-      "defaults": {"GPU/anti_lag": "false"}
-    },
-    {
-      "id": "gts_fsr_sharpening",
-      "label": "GT Sport FSR Sharpening",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/rcas_enabled": "false"}},
-        {
-          "label": "Light (50%)",
-          "set": {"GPU/rcas_enabled": "true", "GPU/rcas_attenuation": "1000"}
-        },
-        {
-          "label": "Default (88%)",
-          "set": {"GPU/rcas_enabled": "true", "GPU/rcas_attenuation": "250"}
-        },
-        {"label": "Strong (100%)", "set": {"GPU/rcas_enabled": "true", "GPU/rcas_attenuation": "0"}}
-      ],
-      "defaults": {"GPU/rcas_enabled": "true", "GPU/rcas_attenuation": "250"}
-    },
-    {
-      "id": "gts_dlss_sharpening",
-      "label": "GT Sport DLSS Sharpening (%)",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "slider": {"key": "GPU/dlss_sharpening", "min": 0, "max": 100, "step": 1, "format": "%d"},
-      "defaults": {"GPU/dlss_sharpening": "0"},
-      "when": {"GPU/dlss_enabled": "true"}
-    },
-    {
-      "id": "gts_wet",
-      "label": "GT Sport Wet-Road Reflections in the Rain (off: much faster in rain)",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/wet_reflections": "false"}},
-        {"label": "On", "set": {"GPU/wet_reflections": "true"}}
-      ],
-      "defaults": {"GPU/wet_reflections": "true"}
-    },
-    {
-      "id": "gts_mirror",
-      "label": "GT Sport Rear-View Mirror at Half Rate (a little faster)",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "help": "Not used with DLSS.",
-      "choices": [
-        {"label": "Off", "set": {"GPU/mirror_half_rate": "false"}},
-        {"label": "On", "set": {"GPU/mirror_half_rate": "true"}}
-      ],
-      "defaults": {"GPU/mirror_half_rate": "false"}
-    },
-    {
-      "id": "gts_motion_blur_off",
-      "label": "GT Sport: Disable Motion Blur",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/disable_motion_blur": "false"}},
-        {"label": "On", "set": {"GPU/disable_motion_blur": "true"}}
-      ],
-      "defaults": {"GPU/disable_motion_blur": "false"}
-    },
-    {
-      "id": "gts_ui_hires",
-      "label": "GT Sport UI at Screen Resolution",
-      "group": "GT Sport: Graphics",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/ui_hires": "false"}},
-        {"label": "On", "set": {"GPU/ui_hires": "true"}}
-      ],
-      "defaults": {"GPU/ui_hires": "false"}
-    },
-    {
-      "id": "gts_hdd",
-      "label": "GT Sport HDD Streaming Read-Ahead (experimental)",
-      "group": "GT Sport: Shaders",
-      "in": "gts_ini",
-      "help": "For game data on a hard drive. May help sequential loads.",
-      "choices": [
-        {"label": "Off", "set": {"hdd_streaming": "0"}},
-        {"label": "On", "set": {"hdd_streaming": "1"}}
-      ],
-      "defaults": {"hdd_streaming": "0"}
-    },
-    {
-      "id": "gts_precompile",
-      "label": "GT Sport Precompile Shaders on the Splash Screen",
-      "group": "GT Sport: Shaders",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/precompile_shaders": "false"}},
-        {"label": "On", "set": {"GPU/precompile_shaders": "true"}}
-      ],
-      "defaults": {"GPU/precompile_shaders": "true"}
-    },
-    {
-      "id": "gts_pretranslate",
-      "label": "GT Sport Rebuild Translated Shaders in the Background After a Renderer Update",
-      "group": "GT Sport: Shaders",
-      "in": "gts",
-      "choices": [
-        {"label": "Off", "set": {"GPU/shader_pretranslate": "false"}},
-        {"label": "On", "set": {"GPU/shader_pretranslate": "true"}}
-      ],
-      "defaults": {"GPU/shader_pretranslate": "true"}
-    },
-    {
-      "id": "gts_compile_mode",
-      "label": "GT Sport When New Shaders Compile",
-      "group": "GT Sport: Shaders",
-      "in": "gts",
-      "choices": [
-        {"label": "Pause the game", "set": {"GPU/compile_mode": "0"}},
-        {"label": "Slow motion", "set": {"GPU/compile_mode": "1"}},
-        {"label": "Keep going (objects pop in)", "set": {"GPU/compile_mode": "2"}}
-      ],
-      "defaults": {"GPU/compile_mode": "1"}
-    },
-    {
-      "id": "gts_compile_batch",
-      "label": "GT Sport Compile Batching (when pausing)",
-      "group": "GT Sport: Shaders",
-      "in": "gts",
-      "choices": [
-        {"label": "Off (only what is needed)", "set": {"GPU/compile_batch_ms": "0"}},
-        {"label": "Short (up to 0.1 s)", "set": {"GPU/compile_batch_ms": "100"}},
-        {"label": "Medium (up to 0.3 s)", "set": {"GPU/compile_batch_ms": "300"}},
-        {"label": "Long (up to 1 s)", "set": {"GPU/compile_batch_ms": "1000"}}
-      ],
-      "defaults": {"GPU/compile_batch_ms": "0"},
-      "when": {"GPU/compile_mode": "0"},
-      "advanced": true
-    },
-    {
-      "id": "gts_wheel_rotation",
-      "label": "GT Sport Wheel Rotation (degrees)",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "slider": {"key": "Rotation", "min": 90, "max": 2880, "step": 10, "format": "%d"},
-      "defaults": {"Rotation": "900"}
-    },
-    {
-      "id": "gts_wheel_ffb",
-      "label": "GT Sport Wheel Force Feedback Strength (%)",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "slider": {"key": "FfbGain", "min": 0, "max": 200, "step": 5, "format": "%d"},
-      "defaults": {"FfbGain": "100"}
-    },
-    {
-      "id": "gts_wheel_damping",
-      "label": "GT Sport Wheel Damping (%)",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "slider": {"key": "FfbDamping", "min": 0, "max": 100, "step": 5, "format": "%d"},
-      "defaults": {"FfbDamping": "10"}
-    },
-    {
-      "id": "gts_wheel_detail",
-      "label": "GT Sport Wheel Road Detail (%)",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "slider": {"key": "FfbDetail", "min": 0, "max": 200, "step": 5, "format": "%d"},
-      "defaults": {"FfbDetail": "0"}
-    },
-    {
-      "id": "gts_wheel_invert",
-      "label": "GT Sport Wheel: Reverse the Force Direction",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "choices": [{"label": "Off", "set": {"FfbInvert": "0"}}, {"label": "On", "set": {"FfbInvert": "1"}}],
-      "defaults": {"FfbInvert": "0"}
-    },
-    {
-      "id": "gts_wheel_present",
-      "label": "GT Sport: The Game Sees",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "choices": [
-        {"label": "Fanatec direct drive (recommended)", "set": {"Present": "0eb7:0e05"}},
-        {"label": "Logitech G29", "set": {"Present": "046d:c24f"}},
-        {"label": "Thrustmaster T300RS (experimental)", "set": {"Present": "044f:b66d"}}
-      ],
-      "defaults": {"Present": "0eb7:0e05"}
-    },
-    {
-      "id": "gts_pad_is_wheel",
-      "label": "GT Sport: Pad Reports as the Wheel (experimental)",
-      "group": "GT Sport: Wheel",
-      "in": "gts_wheel",
-      "choices": [{"label": "Off", "set": {"PadIsWheel": "0"}}, {"label": "On", "set": {"PadIsWheel": "1"}}],
-      "defaults": {"PadIsWheel": "0"},
-      "advanced": true
-    },
-    {
-      "id": "gts_log_level",
-      "label": "GT Sport stdout.log Minimum Level",
-      "group": "GT Sport: About",
-      "in": "gts_ini",
-      "choices": [
-        {"label": "Trace", "set": {"stdout_level": "Trace"}},
-        {"label": "Debug", "set": {"stdout_level": "Debug"}},
-        {"label": "Info", "set": {"stdout_level": "Info"}},
-        {"label": "Warning", "set": {"stdout_level": "Warning"}},
-        {"label": "Error", "set": {"stdout_level": "Error"}}
-      ],
-      "defaults": {"stdout_level": "Warning"},
-      "advanced": true
-    },
     {
       "id": "gt7_display",
       "label": "GT7 Display Mode",
@@ -1546,7 +787,7 @@
     {
       "id": "pad_trigger_strength",
       "label": "Controller Adaptive Triggers: Overall (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/trigger_strength", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/trigger_strength": "100"}
@@ -1554,7 +795,7 @@
     {
       "id": "pad_trigger_brake",
       "label": "Controller Adaptive Triggers: Brake (L2) (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/trigger_brake", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/trigger_brake": "100"}
@@ -1562,7 +803,7 @@
     {
       "id": "pad_trigger_throttle",
       "label": "Controller Adaptive Triggers: Accelerator (R2) (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/trigger_throttle", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/trigger_throttle": "100"}
@@ -1570,7 +811,7 @@
     {
       "id": "pad_trigger_dynamic",
       "label": "Controller Adaptive Triggers: Follows the Car (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/trigger_dynamic", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/trigger_dynamic": "100"}
@@ -1578,7 +819,7 @@
     {
       "id": "pad_trigger_lock",
       "label": "Controller Adaptive Triggers: ABS (L2) (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/trigger_lock", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/trigger_lock": "100"}
@@ -1586,7 +827,7 @@
     {
       "id": "pad_trigger_spin",
       "label": "Controller Adaptive Triggers: Wheelspin (R2) (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/trigger_spin", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/trigger_spin": "100"}
@@ -1594,7 +835,7 @@
     {
       "id": "pad_haptics_strength",
       "label": "Controller HD Rumble: Overall (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_strength", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_strength": "100"}
@@ -1602,7 +843,7 @@
     {
       "id": "pad_haptics_engine",
       "label": "Controller HD Rumble: Engine (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_engine", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_engine": "100"}
@@ -1610,7 +851,7 @@
     {
       "id": "pad_haptics_road",
       "label": "Controller HD Rumble: Road and Kerbs (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_road", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_road": "100"}
@@ -1618,7 +859,7 @@
     {
       "id": "pad_haptics_slip",
       "label": "Controller HD Rumble: Wheel Slip (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_slip", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_slip": "100"}
@@ -1626,7 +867,7 @@
     {
       "id": "pad_haptics_shift",
       "label": "Controller HD Rumble: Gear Changes (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_shift", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_shift": "100"}
@@ -1634,7 +875,7 @@
     {
       "id": "pad_haptics_limiter",
       "label": "Controller HD Rumble: Rev Limiter (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_limiter", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_limiter": "100"}
@@ -1642,7 +883,7 @@
     {
       "id": "pad_haptics_impact",
       "label": "Controller HD Rumble: Crashes and Hits (%)",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "slider": {"key": "Input/haptics_impact", "min": 0, "max": 200, "step": 5, "format": "%d"},
       "defaults": {"Input/haptics_impact": "100"}
@@ -1650,7 +891,7 @@
     {
       "id": "pad_keyboard_player",
       "label": "Keyboard Plays As",
-      "group": "Controller (both games)",
+      "group": "Controller",
       "in": "controller",
       "choices": [
         {"label": "Player 1", "set": {"Input/keyboard_player": "1"}},
@@ -1660,18 +901,6 @@
     }
   ],
   "games": [
-    {
-      "id": "gts",
-      "name": "Gran Turismo Sport",
-      "args": ["--game", "gts", "--play"],
-      "saves": [
-        "{install}/user/savedata/CUSA03220/_sd",
-        "{install}/user/savedata/CUSA03220/download0/APP_DATA/db",
-        "{install}/user/savedata/CUSA03220/download0/APP_DATA/car",
-        "{install}/user/savedata/CUSA03220/download0/APP_DATA/livery"
-      ],
-      "inputs": ["gts_game", "gts_update"]
-    },
     {
       "id": "gt7",
       "name": "Gran Turismo 7",
