@@ -96,9 +96,11 @@ bool g_renderer_ready = false;
 // "Gran Turismo 7": since /app0 is read from the game folders (FEAT-GTS-259) that file is usually
 // not next to the exe. -DSHADGT_BRANDING=RyGT7 still gives every game GT7's.
 std::string WindowTitle() {
+    // FEAT-SGT-472: identify the host application while retaining the selected game's title.
+    constexpr std::string_view product = "Turismo7 - ";
 #ifndef SHADGT_BRANDING_RYGT7
     if (!Common::IsGt7()) {
-        return "GTSport";
+        return std::string(product) + "Gran Turismo Sport";
     }
 #endif
     {
@@ -107,11 +109,11 @@ std::string WindowTitle() {
     std::error_code error;
     if (PSF psf; std::filesystem::exists(sfo, error) && psf.Open(sfo)) {
         if (const auto name = psf.GetString("TITLE"); name && !name->empty()) {
-            return std::string(name->begin(), name->end());
+            return std::string(product) + std::string(name->begin(), name->end());
         }
     }
     }
-    return "Gran Turismo 7";
+    return std::string(product) + "Gran Turismo 7";
 }
 
 // FIX-SGT-037: the window's icon is the game's own sce_sys\icon0.png, found as /app0 is: app0\<serial>
@@ -370,7 +372,7 @@ std::string BuildWatermark() {
         return {};
     }
     if (!Common::IsGt7()) {
-        return fmt::format("GT Sport | {} | {}", Common::g_scm_desc, BuildType());
+        return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
     }
     // GT7: the revision, after the prerelease's name when this is that prerelease's renderer
     // (manifest.json beside the exe has its commit; a test renderer copied into a release leaves
@@ -390,7 +392,7 @@ std::string BuildWatermark() {
                                BuildType());
         }
     }
-    return fmt::format("GT7 | {} | {}", revision, BuildType());
+    return fmt::format("Turismo7 | GT7 | {} | {}", revision, BuildType());
 }
 
 std::string g_watermark;

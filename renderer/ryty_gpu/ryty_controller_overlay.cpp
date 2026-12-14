@@ -525,7 +525,7 @@ void DrawControllerOverlay() {
                 ImGui::PopID();
             }
             ImGui::PushTextWrapPos(0.0f);
-            ImGui::TextDisabled("The keyboard plays as player %d (change it in RyGT.exe, Button "
+            ImGui::TextDisabled("The keyboard plays as player %d (change it in Turismo7, Button "
                                 "bindings).",
                                 KeyboardPlayerSetting());
             if (controllers.size() > 2) {
