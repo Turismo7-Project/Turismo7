@@ -56,7 +56,7 @@ namespace RyGT
                     Check(Array.Exists(archives, path => File.ReadAllText(path) == "legacy"), "legacy contents retained");
                     Check(Array.Exists(archives, path => File.ReadAllText(path) == "old"), "prior contents retained");
                 }
-                var assembly = System.Reflection.Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "RyGTLauncher.exe"));
+                var assembly = System.Reflection.Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Turismo7.exe"));
                 var settingsType = assembly.GetType("RyGT.Settings", true);
                 string ini = Path.Combine(root, "CUSA03220.RyGT.ini"); // FEAT-GTS-291: GT Sport's settings file
                 var settings = Activator.CreateInstance(settingsType, new object[] { ini });

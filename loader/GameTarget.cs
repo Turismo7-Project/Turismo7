@@ -50,9 +50,9 @@ namespace RyGT
             Kind = GameKind.GTSport, Key = "gts", Name = "Gran Turismo Sport", Short = "GT Sport", TitleId = "CUSA03220",
             ExeName = "Gran Turismo Sport.exe", ProcessName = "Gran Turismo Sport",
             LegacyExeName = "GTSport.exe", LegacyProcessName = "GTSport",
-            IniName = "CUSA03220.RyGT.ini", Product = "RyGT", TitleAccent = "SPORT",
-            WindowTitle = "RyGT Launcher - Gran Turismo Sport",
-            Accent = Color.FromArgb(178, 24, 36), AccentHover = Color.FromArgb(206, 40, 52), AccentText = Color.FromArgb(240, 92, 76)
+            IniName = "CUSA03220.RyGT.ini", Product = LauncherVersion.Product, TitleAccent = "SPORT",
+            WindowTitle = LauncherVersion.Product + " - Gran Turismo Sport",
+            Accent = Color.FromArgb(199, 32, 43), AccentHover = Color.FromArgb(230, 52, 65), AccentText = Color.FromArgb(255, 117, 122)
         };
 
         public static readonly GameInfo GT7 = new GameInfo
@@ -60,8 +60,8 @@ namespace RyGT
             Kind = GameKind.GT7, Key = "gt7", Name = "Gran Turismo 7", Short = "GT7", TitleId = "CUSA24769",
             ExeName = "Gran Turismo 7.exe", ProcessName = "Gran Turismo 7",
             LegacyExeName = "GT7.exe", LegacyProcessName = "GT7",
-            IniName = "CUSA24769.RyGT.ini", Product = "RyGT", TitleAccent = "7",
-            WindowTitle = "RyGT Launcher - Gran Turismo 7",
+            IniName = "CUSA24769.RyGT.ini", Product = LauncherVersion.Product, TitleAccent = "7",
+            WindowTitle = LauncherVersion.Product + " - Gran Turismo 7",
             Accent = Color.FromArgb(24, 96, 196), AccentHover = Color.FromArgb(44, 120, 224), AccentText = Color.FromArgb(92, 162, 255)
         };
 

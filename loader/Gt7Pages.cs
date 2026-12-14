@@ -256,7 +256,7 @@ namespace RyGT
                 if (!has("nvngx_dlssg.dll")) missing.Add("nvngx_dlssg.dll");
                 bool none = !has("nvngx_dlss.dll") && !has("sl.interposer.dll") && !has("nvngx_dlssg.dll");
                 dlssStatus.Text = none
-                    ? "NVIDIA DLSS files: not installed. RyGT7 does not include them; the button downloads NVIDIA's own signed files from NVIDIA's GitHub."
+                    ? "NVIDIA DLSS files: not installed. Turismo7 does not include them; the button downloads NVIDIA's own signed files from NVIDIA's GitHub."
                     : "NVIDIA DLSS files: " + (has("nvngx_dlss.dll") ? "DLSS " + FileVersion(Path.Combine(dlssDir, "nvngx_dlss.dll")) : "no DLSS") +
                       ", " + (has("sl.interposer.dll") ? "Streamline " + FileVersion(Path.Combine(dlssDir, "sl.interposer.dll")) : "no Streamline") +
                       (missing.Count == 0 ? ". Ready." : ". Missing: " + string.Join(", ", missing) + ".");
@@ -365,7 +365,7 @@ namespace RyGT
                         "Download NVIDIA DLSS " + DlssDownload.DlssVersion + " and Streamline " + DlssDownload.StreamlineVersion +
                         " (about 70 MB) into the dlss folder?\n\n" +
                         "From: NVIDIA's own GitHub repositories (github.com/NVIDIA/DLSS and github.com/NVIDIA-RTX/Streamline). " +
-                        "RyGT7 does not ship these files.\n\n" +
+                        "Turismo7 does not ship these files.\n\n" +
                         "Checks: each file must match a pinned SHA-256 hash and carry NVIDIA Corporation's digital " +
                         "signature, or it is not used.\n\n" +
                         "Needs an NVIDIA RTX card (frame generation: RTX 40 or newer). The files are NVIDIA's, under " +
@@ -779,13 +779,13 @@ namespace RyGT
             // FIX-RT-034: RyGT runs update 1.71 only; another update fails to start or crashes
             // (code is patched at 1.71's addresses), so Set up stops here.
             if (layout.Update == null)
-                Log("Warning: the game's param.sfo does not say which update it is. RyGT needs GT7 update 1.71; any other update will not run.");
+                Log("Warning: the game's param.sfo does not say which update it is. Turismo7 needs GT7 update 1.71; any other update will not run.");
             else if (layout.Update != GameLayout.RequiredUpdate)
-                throw new Exception("RyGT needs GT7 update 1.71, but the selected game is update " + layout.Update.TrimStart('0') +
+                throw new Exception("Turismo7 needs GT7 update 1.71, but the selected game is update " + layout.Update.TrimStart('0') +
                                     ". Pick a 1.71 update folder too, or a dump merged with update 1.71.");
             foreach (string name in new[] { "libSceVideoOut.prx", "libSceMbus.prx", "libSceTextToSpeech.prx" })
                 if (!File.Exists(Path.Combine(root, "libs", name)))
-                    throw new Exception("The RyGT runtime is incomplete: libs\\" + name + " is missing. Extract the full release archive first.");
+                    throw new Exception("The Turismo7 runtime is incomplete: libs\\" + name + " is missing. Extract the full release archive first.");
 
             string fontDir, font2Dir;
             FindFonts(settings.Fonts, out fontDir, out font2Dir);
@@ -835,7 +835,7 @@ namespace RyGT
             // 2. Convert.
             SetStatus("Converting the game for Windows (this takes a while)...");
             string converter = Path.Combine(root, "converter", "ryty.exe");
-            if (!File.Exists(converter)) throw new Exception("converter\\ryty.exe is missing from the RyGT folder.");
+            if (!File.Exists(converter)) throw new Exception("converter\\ryty.exe is missing from the Turismo7 folder.");
             string convertedRoot = Path.Combine(work, "runtime-" + Guid.NewGuid().ToString("N"));
             string convertedExe = Path.Combine(convertedRoot, "GT7.exe");
             // FEAT-GTS-291: the converted modules go in app0\CUSA24769 (App0Layout), and GT7.exe loads them from there.
@@ -944,11 +944,11 @@ namespace RyGT
                     if (!format.Equals("NTFS", StringComparison.OrdinalIgnoreCase) &&
                         !format.Equals("ReFS", StringComparison.OrdinalIgnoreCase))
                         return text + drive.Name + " is formatted " + format + ", and Windows can only link files on NTFS. " +
-                               "Put the game files and RyGT on an NTFS drive (or convert this one to NTFS).";
+                               "Put the game files and Turismo7 on an NTFS drive (or convert this one to NTFS).";
                 }
                 catch { }
             }
-            return text + "Keep RyGT on the game's drive or enable Windows Developer Mode.";
+            return text + "Keep Turismo7 on the game's drive or enable Windows Developer Mode.";
         }
 
         // With a runtime that can't read the game folders (see RuntimeReadsGameFolders), app0 is linked

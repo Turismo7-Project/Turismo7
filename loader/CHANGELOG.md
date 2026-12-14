@@ -51,6 +51,11 @@ release here and `Version.cs` disagree.
   not. Under Wine the launcher now writes a symbol only where a font draws it: capitals without the hair space,
   "Up" or "X" for an arrow, » and × for → and ✕, and drawn triangles. Windows and Proton are unchanged.
 
+## 1.0.0 - Turismo7
+
+- FEAT-RT-170: Turismo7 identity, icon and revised Windows launcher styling.
+- FIX-RT-171: Remote updates are unavailable while releases use a private repository.
+
 ## 0.4.1 - 2026-12-03
 
 * No launcher changes: released with the rygt-2026-12-03 hotfix (AMD GPU losses, GT7 tyres on NVIDIA 600+ drivers, first Scapes photo).

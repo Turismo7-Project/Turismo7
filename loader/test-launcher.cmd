@@ -1,5 +1,5 @@
 @echo off
-rem FEAT-GTS-290: builds RyGTLauncher.exe (GT Sport and GT7) and runs the launcher's checks: the unified launcher's
+rem FEAT-GTS-290: builds Turismo7.exe (GT Sport and GT7) and runs the launcher's checks: the unified launcher's
 rem (UnifiedLauncherTests.cs), GT7's Set up (GT7SetupTests.cs, from ryGT7's test-gt7.cmd), logging and settings
 rem (LoggingTests.cs) and the render scale (shader-cache-tests\RenderScaleTests.cs).
 rem Usage: test-launcher.cmd <output folder> [GT7SetupTests arguments: <ELF> <verified ELF> or --offline ...]
@@ -20,12 +20,12 @@ set SOURCES="%~dp0RenderResolution.cs" "%~dp0ProSettings.cs" "%~dp0VulkanDevices
 call "%~dp0build.cmd" "%OUT%"
 if errorlevel 1 exit /b 1
 
-"%CSC%" /nologo /target:exe /main:RyGT.UnifiedLauncherTests /resource:"%~dp0ryGT.ico",ryGT.ico /out:"%OUT%\UnifiedLauncherTests.exe" %REFS% %SOURCES% "%~dp0UnifiedLauncherTests.cs"
+"%CSC%" /nologo /target:exe /main:RyGT.UnifiedLauncherTests /resource:"%~dp0..\assets\turismo7\turismo7.ico",turismo7.ico /resource:"%~dp0..\assets\turismo7\wordmark.png",turismo7-logo.png /out:"%OUT%\UnifiedLauncherTests.exe" %REFS% %SOURCES% "%~dp0UnifiedLauncherTests.cs"
 if errorlevel 1 exit /b 1
 "%OUT%\UnifiedLauncherTests.exe"
 if errorlevel 1 exit /b 1
 
-"%CSC%" /nologo /target:exe /main:RyGT.GT7SetupTests /resource:"%~dp0ryGT.ico",ryGT.ico /resource:"%~dp0trophy_assets\bronze.png",trophy.bronze.png /resource:"%~dp0trophy_assets\silver.png",trophy.silver.png /resource:"%~dp0trophy_assets\gold.png",trophy.gold.png /resource:"%~dp0trophy_assets\platinum.png",trophy.platinum.png /resource:"%~dp0trophy_assets\trophy.wav",trophy.trophy.wav /resource:"%~dp0trophy_assets\platinum.wav",trophy.platinum.wav /resource:"%~dp0trophy_assets\font.ttf",trophy.font.ttf /resource:"%~dp0trophy_assets\font-LICENSE.txt",trophy.font-LICENSE.txt /out:"%OUT%\GT7SetupTests.exe" %REFS% %SOURCES% "%~dp0GT7SetupTests.cs"
+"%CSC%" /nologo /target:exe /main:RyGT.GT7SetupTests /resource:"%~dp0..\assets\turismo7\turismo7.ico",turismo7.ico /resource:"%~dp0..\assets\turismo7\wordmark.png",turismo7-logo.png /resource:"%~dp0trophy_assets\bronze.png",trophy.bronze.png /resource:"%~dp0trophy_assets\silver.png",trophy.silver.png /resource:"%~dp0trophy_assets\gold.png",trophy.gold.png /resource:"%~dp0trophy_assets\platinum.png",trophy.platinum.png /resource:"%~dp0trophy_assets\trophy.wav",trophy.trophy.wav /resource:"%~dp0trophy_assets\platinum.wav",trophy.platinum.wav /resource:"%~dp0trophy_assets\font.ttf",trophy.font.ttf /resource:"%~dp0trophy_assets\font-LICENSE.txt",trophy.font-LICENSE.txt /out:"%OUT%\GT7SetupTests.exe" %REFS% %SOURCES% "%~dp0GT7SetupTests.cs"
 if errorlevel 1 exit /b 1
 "%OUT%\GT7SetupTests.exe" %2 %3 %4 %5 %6 %7
 if errorlevel 1 exit /b 1

@@ -1,5 +1,5 @@
 @echo off
-rem Builds RyGTLauncher.exe (the launcher for GT Sport and GT7, FEAT-GTS-290) with the C# compiler that ships
+rem Builds Turismo7.exe (the launcher for GT Sport and GT7, FEAT-GTS-290) with the C# compiler that ships
 rem with Windows' .NET Framework 4.x.
 rem Usage: build.cmd [output folder] [Release|Diagnostics]
 setlocal
@@ -8,10 +8,10 @@ if "%OUT%"=="" set OUT=%~dp0
 set CSC=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe
 if not exist "%CSC%" set CSC=%WINDIR%\Microsoft.NET\Framework\v4.0.30319\csc.exe
 set SYMBOLS=
-if /i "%~2"=="Diagnostics" set SYMBOLS=/debug:full /pdb:"%OUT%\RyGTLauncher.pdb"
-"%CSC%" /nologo /target:winexe /optimize+ %SYMBOLS% /win32icon:"%~dp0ryGT.ico" /resource:"%~dp0ryGT.ico",ryGT.ico ^
+if /i "%~2"=="Diagnostics" set SYMBOLS=/debug:full /pdb:"%OUT%\Turismo7.pdb"
+"%CSC%" /nologo /target:winexe /platform:x64 /optimize+ %SYMBOLS% /win32icon:"%~dp0..\assets\turismo7\turismo7.ico" /resource:"%~dp0..\assets\turismo7\turismo7.ico",turismo7.ico ^
     /resource:"%~dp0launcher\background.png",gts-background.png /resource:"%~dp0launcher-gt7\background.png",gt7-background.png ^
-    /resource:"%~dp0launcher-gt7\logo.png",gt7-logo.png /resource:"%~dp0launcher\logo.png",gts-logo.png /out:"%OUT%\RyGTLauncher.exe" ^
+    /resource:"%~dp0..\assets\turismo7\wordmark.png",turismo7-logo.png /out:"%OUT%\Turismo7.exe" ^
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Xml.dll ^
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Security.dll ^
     "%~dp0RenderResolution.cs" "%~dp0ProSettings.cs" "%~dp0VulkanDevices.cs" "%~dp0Version.cs" "%~dp0GameTarget.cs" "%~dp0RyGTLoader.cs" "%~dp0GtsPages.cs" "%~dp0Gt7Pages.cs" ^

@@ -1,9 +1,9 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "RyGT",
-  "repo": "RyGT-Team/RyGT",
-  "start": {"program": ["RyGTLauncher.exe"]},
+  "name": "Turismo7",
+  "repo": "ms-fastt/Turismo7",
+  "start": {"program": ["Turismo7.exe"]},
   "inputs": [
     {
       "id": "gts_game",
@@ -48,7 +48,7 @@
     }
   ],
   "prepare": {
-    "program": ["RyGTLauncher.exe"],
+    "program": ["Turismo7.exe"],
     "label": "Converting the game for Windows",
     "args": [
       "--recomp-setup",
@@ -228,7 +228,7 @@
       "label": "GT Sport Vulkan Device",
       "group": "GT Sport: Display",
       "in": "gts",
-      "help": "The graphics card the game draws with. This PC's cards are listed by name once RyGT Launcher has started here.",
+      "help": "The graphics card the game draws with. This PC's cards are listed by name once Turismo7 has started here.",
       "choices": [
         {
           "label": "Automatic",
@@ -455,7 +455,7 @@
       "label": "GT Sport Upscaling Method",
       "group": "GT Sport: Graphics",
       "in": "gts",
-      "help": "FSR 4, DLSS and XeSS need their files: download them once on RyGT Launcher's Graphics page (Libraries).",
+      "help": "FSR 4, DLSS and XeSS need their files: download them once on Turismo7's Graphics page (Libraries).",
       "choices": [
         {"label": "Off", "set": {"GPU/dlss_enabled": "false", "GPU/fsr_enabled": "false"}},
         {
@@ -598,7 +598,7 @@
       "label": "GT Sport Frame Generation",
       "group": "GT Sport: Graphics",
       "in": "gts",
-      "help": "DLSS frame generation needs its files from RyGT Launcher's Graphics page.",
+      "help": "DLSS frame generation needs its files from Turismo7's Graphics page.",
       "choices": [
         {"label": "Off", "set": {"GPU/framegen_enabled": "false", "GPU/dlssg_enabled": "false"}},
         {
@@ -971,7 +971,7 @@
       "label": "GT7 Vulkan Device",
       "group": "GT7: Display",
       "in": "gt7",
-      "help": "The graphics card the game draws with. This PC's cards are listed by name once RyGT Launcher has started here.",
+      "help": "The graphics card the game draws with. This PC's cards are listed by name once Turismo7 has started here.",
       "choices": [
         {
           "label": "Automatic",
@@ -1260,7 +1260,7 @@
       "label": "GT7 Upscaling Method",
       "group": "GT7: Graphics",
       "in": "gt7",
-      "help": "DLSS needs its files: download them once on RyGT Launcher's Graphics page.",
+      "help": "DLSS needs its files: download them once on Turismo7's Graphics page.",
       "choices": [
         {"label": "Off", "set": {"GPU/fsr_enabled": "false", "GPU/dlss_enabled": "false"}},
         {
@@ -1322,7 +1322,7 @@
       "label": "GT7 Frame Generation",
       "group": "GT7: Graphics",
       "in": "gt7",
-      "help": "DLSS frame generation needs its files from RyGT Launcher's Graphics page.",
+      "help": "DLSS frame generation needs its files from Turismo7's Graphics page.",
       "choices": [
         {"label": "Off", "set": {"GPU/framegen_enabled": "false", "GPU/dlssg_enabled": "false"}},
         {
@@ -1402,7 +1402,7 @@
       "label": "GT7 Precompile Shaders on the Splash Screen",
       "group": "GT7: Shaders",
       "in": "gt7",
-      "help": "The splash screen waits until every stored shader is built: up to 15 minutes after a driver or RyGT update.",
+      "help": "The splash screen waits until every stored shader is built: up to 15 minutes after a driver or Turismo7 update.",
       "choices": [
         {"label": "Off", "set": {"GPU/precompile_shaders": "false"}},
         {"label": "On", "set": {"GPU/precompile_shaders": "true"}}

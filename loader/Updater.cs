@@ -92,7 +92,9 @@ namespace RyGT
         static readonly string[] TagPrefixes = { "rygt-", "gt-sport-", "gts-" }, PackagePrefixes = { "GTSport-", "RyGTS-", "RyGT-" };
         const string Product = "RyGT"; // FIX-RT-015: packages are RyGT-<version> (RyGTS-<version> before)
         // FEAT-GTS-291: the launcher started after an update (RyGTS.exe and ryGT7's RyGT7.exe before it).
-        public const string LauncherExe = "RyGTLauncher.exe";
+        public const string LauncherExe = "Turismo7.exe";
+        public static readonly bool RemoteAvailable = false; // FIX-RT-171: the private repository needs authenticated updates.
+        public const string UnavailableMessage = "Automatic updates are temporarily unavailable. Download a Turismo7 release from the project repository.";
         // Either game, in whichever folder is updated: its process, its settings and its converted game.
         static readonly string[] GameProcesses = { "Gran Turismo Sport", "Gran Turismo 7", "GTSport", "GT7" }; // FEAT-RT-082: both names
         // FEAT-GTS-291: each game's settings are <serial>.RyGT.ini now; the old names stay protected for
@@ -308,6 +310,7 @@ namespace RyGT
         /// and artifacts without signing in (60 requests an hour per address).
         public static ReleaseInfo Latest(string channel)
         {
+            if (!RemoteAvailable) return null;
             return channel == Nightly ? LatestNightly() : LatestRelease(channel == Prerelease);
         }
 

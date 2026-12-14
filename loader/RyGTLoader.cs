@@ -13,12 +13,10 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyCompany("RyGT-Team")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright © 2026 RyGT-Team")]
-[assembly: System.Reflection.AssemblyProduct("RyGT Launcher")]
-[assembly: System.Reflection.AssemblyTitle("RyGT Launcher")]
 [assembly: System.Reflection.AssemblyDescription("Gran Turismo Sport and Gran Turismo 7 launcher for Windows")]
 
 namespace RyGT
@@ -213,26 +211,27 @@ namespace RyGT
     /// and cards, white text with grey secondary text, white main buttons and grey rounded ones.
     static class Dark
     {
-        public static readonly Color Back = Color.FromArgb(17, 18, 22);       // the window
-        public static readonly Color Panel = Color.FromArgb(22, 24, 29);      // the settings pages
-        public static readonly Color Sidebar = Color.FromArgb(13, 14, 18);    // the settings' category list
-        public static readonly Color Card = Color.FromArgb(28, 30, 36);       // cards on a page
-        public static readonly Color Field = Color.FromArgb(32, 35, 42);
-        public static readonly Color Button = Color.FromArgb(32, 35, 42);
-        public static readonly Color ButtonHover = Color.FromArgb(44, 48, 56);
-        public static readonly Color ButtonDown = Color.FromArgb(26, 28, 34);
-        public static readonly Color Hover = Color.FromArgb(30, 33, 40);      // list rows under the mouse
-        public static readonly Color Line = Color.FromArgb(38, 41, 48);       // between settings rows
+        // FEAT-RT-172: blue-tinted neutrals with a red or blue accent for the selected game.
+        public static readonly Color Back = Color.FromArgb(13, 17, 27);
+        public static readonly Color Panel = Color.FromArgb(19, 24, 37);
+        public static readonly Color Sidebar = Color.FromArgb(11, 15, 24);
+        public static readonly Color Card = Color.FromArgb(24, 31, 46);
+        public static readonly Color Field = Color.FromArgb(31, 40, 58);
+        public static readonly Color Button = Field;
+        public static readonly Color ButtonHover = Color.FromArgb(44, 56, 78);
+        public static readonly Color ButtonDown = Color.FromArgb(25, 33, 50);
+        public static readonly Color Hover = Color.FromArgb(33, 43, 62);
+        public static readonly Color Line = Color.FromArgb(40, 51, 70);
         public static readonly Color Disabled = Color.FromArgb(96, 101, 112);
         // FEAT-GTS-290: the accent follows the target game (red GT Sport, blue GT7) and fades between
         // them, so these three are set by LoaderForm.FadeAccent; everything reads them when it paints.
         public static Color Accent = Color.FromArgb(178, 24, 36);
         public static Color AccentHover = Color.FromArgb(206, 40, 52);
         public static Color AccentText = Color.FromArgb(240, 92, 76);
-        public static readonly Color Heading = Color.FromArgb(128, 134, 146);
-        public static readonly Color Border = Color.FromArgb(44, 47, 55);
-        public static readonly Color Text = Color.FromArgb(236, 238, 242);
-        public static readonly Color DimText = Color.FromArgb(132, 138, 150);
+        public static readonly Color Heading = Color.FromArgb(157, 171, 194);
+        public static readonly Color Border = Color.FromArgb(52, 64, 85);
+        public static readonly Color Text = Color.FromArgb(241, 245, 252);
+        public static readonly Color DimText = Color.FromArgb(165, 178, 200);
         public const int Radius = 4;
 
         // FIX-RT-095: the launcher's fonts are Windows ones. Wine and Proton have no Segoe UI, Bahnschrift,
@@ -1525,7 +1524,7 @@ namespace RyGT
             TextRenderer.DrawText(g, Caption, captionFont, new Point(Left_ + 3, captionY), Color.FromArgb(190, 194, 204), TextFormatFlags.NoPrefix);
             if (Logo != null)
             {
-                int w = 330, h = w * Logo.Height / Logo.Width;
+                int w = Math.Min(420, Width / 2), h = w * Logo.Height / Logo.Width;
                 g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                 g.DrawImage(Logo, new Rectangle(Left_, captionY - 12 - h, w, h));
             }
@@ -1673,7 +1672,7 @@ namespace RyGT
             {
                 return "Set up couldn't use this file:\n" + (File ?? "(unknown)") + "\n\n" + Message + "\n\n" +
                        "It is not a decrypted dump and is most likely still encrypted, for example a file copied " +
-                       "out of an FPKG or PKG folder. RyGT needs decrypted game files and system modules.\n\n" +
+                       "out of an FPKG or PKG folder. Turismo7 needs decrypted game files and system modules.\n\n" +
                        "Decrypt your dump first: dump the game (and sys_modules) from your PS4 with a dumper that " +
                        "writes decrypted files, select those folders, then run Set up again.";
             }
@@ -1880,9 +1879,9 @@ namespace RyGT
 
         static byte[] EmbeddedIcon()
         {
-            using (var stream = typeof(GameExe).Assembly.GetManifestResourceStream("ryGT.ico"))
+            using (var stream = typeof(GameExe).Assembly.GetManifestResourceStream("turismo7.ico"))
             {
-                if (stream == null) throw new Exception("RyGTLauncher.exe has no embedded icon.");
+                if (stream == null) throw new Exception("Turismo7.exe has no embedded icon.");
                 var ico = new byte[stream.Length];
                 stream.Read(ico, 0, ico.Length);
                 return ico;
@@ -2471,9 +2470,9 @@ namespace RyGT
                 if (pagesStale) BuildPages(); // GT7's online play uses its pages' fields
                 if (target == GameKind.GT7) PlayFromSwitch(); else Play();
             };
-            var gear = new GlowButton { Text = ((char)0xE713).ToString(), Glyph = true, Size = new Size(46, 46), Font = new Font(Dark.Icons, 13f) };
+            var gear = new GlowButton { Text = ((char)0xE713).ToString(), Glyph = true, Size = new Size(46, 46), Font = new Font(Dark.Icons, 13f), AccessibleName = "Settings" };
             gear.Click += delegate { ShowSettings(lastPage); };
-            home = new HomeView(pictures, (GlowButton)play, gear) { Dock = DockStyle.Fill, Title = "GRAN TURISMO" };
+            home = new HomeView(pictures, (GlowButton)play, gear) { Dock = DockStyle.Fill, Title = LauncherVersion.Product.ToUpperInvariant() };
             // FEAT-GTS-290: the target game, at the top left of the home view. Changing it fades the
             // accent (red GT Sport, blue GT7) and the pictures, and makes the settings that game's.
             gameChooser = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 236, FlatStyle = FlatStyle.Flat, AccessibleName = "Game" };
@@ -2482,9 +2481,9 @@ namespace RyGT
             gameChooser.SelectedIndexChanged += delegate { SwitchGame((GameKind)gameChooser.SelectedIndex); };
             home.GameChooser = gameChooser;
             home.Controls.Add(gameChooser);
-            // FEAT-GTS-272: the update button, shown when a newer build is found; leftovers of an update go.
-            if (RootReady(GameKind.GTSport)) Updater.CleanUp(state.RootOf(GameKind.GTSport));
-            if (RootReady(GameKind.GT7)) Updater.CleanUp(state.RootOf(GameKind.GT7));
+            // FIX-RT-171: leave pending updates in an existing installation alone.
+            if (Updater.RemoteAvailable && RootReady(GameKind.GTSport)) Updater.CleanUp(state.RootOf(GameKind.GTSport));
+            if (Updater.RemoteAvailable && RootReady(GameKind.GT7)) Updater.CleanUp(state.RootOf(GameKind.GT7));
             updateButton = new GlowButton { Text = "Update", Size = new Size(230, 40), Font = Dark.Caps(10f), Visible = false };
             updateButton.Click += delegate { InstallUpdate(); };
             home.UpdateButton = updateButton;
@@ -2697,8 +2696,10 @@ namespace RyGT
                 }
                 catch { }
             }
-            home.Accent = info.TitleAccent;
-            home.Logo = LoadLogo(); // the game folder's, else the RY logo built into RyGTLauncher.exe
+            home.Accent = "";
+            var oldLogo = home.Logo;
+            home.Logo = LoadLogo();
+            if (oldLogo != null) oldLogo.Dispose();
             home.Player = "";
             home.PlayerLogo = null;
             if (target == GameKind.GT7)
@@ -2714,16 +2715,14 @@ namespace RyGT
                 }
                 catch { }
                 home.Caption = Dark.Spaced("CUSA24769   " + (char)183 + "   " + (update != null ? "UPDATE " + update : "PS4"));
-                string release = ready ? Updater.ReleaseVersion(root) : null;
-                home.Version = "RyGT Launcher " + LauncherVersion.Value + "  " + (char)183 + "  RyGT" + (release == null ? "" : " " + Updater.Display(release)) +
+                home.Version = LauncherVersion.Banner +
                                "  " + (char)183 + "  GT7" + (update != null ? " " + update : "") + " " + (char)183 + " CUSA24769";
                 try { home.PlayerLogo = gameIcon ?? Icon.ToBitmap(); } catch { }
             }
             else
             {
-                string installed = ready ? Updater.InstalledVersion(root) : null;
                 home.Caption = Dark.Spaced("CUSA03220   " + (char)183 + "   UPDATE 1.69");
-                home.Version = "RyGT Launcher " + LauncherVersion.Value + "  " + (char)183 + "  RyGT" + (installed == null ? "" : " " + Updater.Display(installed)) +
+                home.Version = LauncherVersion.Banner +
                                "  " + (char)183 + "  GT Sport 1.69 " + (char)183 + " CUSA03220";
             }
             if (fadePictures) home.ReplacePictures(LoadBackgrounds());
@@ -2761,7 +2760,7 @@ namespace RyGT
                       : new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Advanced", "About" };
 
             // The sidebar: the game's logo, or its title as text.
-            var logoImage = LoadLogo();
+            var logoImage = EmbeddedPicture("turismo7-logo.png");
             if (logoImage != null)
             {
                 sidebarParts.Add(new PictureBox
@@ -2775,10 +2774,10 @@ namespace RyGT
                 var logo = new PictureBox { Size = new Size(34, 34), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(28, 78) };
                 try { logo.Image = new Icon(Icon, 48, 48).ToBitmap(); } catch { }
                 sidebarParts.Add(logo);
-                sidebarParts.Add(new Label { Text = "GRAN TURISMO", AutoSize = true, Font = Dark.Caps(12f), Location = new Point(70, 76) });
+                sidebarParts.Add(new Label { Text = LauncherVersion.Product.ToUpperInvariant(), AutoSize = true, Font = Dark.Caps(12f), Location = new Point(70, 76) });
                 sidebarParts.Add(new Label { Text = info.TitleAccent, AutoSize = true, Font = Dark.Caps(12f), ForeColor = Dark.AccentText, Tag = "heading", Location = new Point(70, 95) });
             }
-            sideVersion.Text = info.Product + " for Windows";
+            sideVersion.Text = LauncherVersion.Banner;
             foreach (var name in pageNames)
             {
                 string page = name;
@@ -2898,7 +2897,7 @@ namespace RyGT
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
             if (!ready)
                 files.Controls.Add(Hint(game == GameKind.GT7
-                    ? "GT7 uses this launcher's folder, like GT Sport. It doesn't have GT7's files yet (libs\\libSceTextToSpeech.prx, patches\\CUSA24769.xml): update it to a RyGT build that carries them (Settings > About > Updates), or copy them in from the ryGT7 release."
+                    ? "GT7 uses this launcher's folder, like GT Sport. It doesn't have GT7's files yet (libs\\libSceTextToSpeech.prx, patches\\CUSA24769.xml): extract the Turismo7 release package to get them."
                     : "The launcher's folder can't be used (it must hold converter, libs and tools)."));
             else if (game == GameKind.GTSport)
                 files.Controls.Add(Hint("Without PS4 dumped fonts, some in-game UI fonts may not draw or appear correctly."));
@@ -3003,30 +3002,37 @@ namespace RyGT
         void BuildAboutPage(bool ready)
         {
             bool gt7 = target == GameKind.GT7;
-            var aboutPage = NewPage("About", "About", gt7
-                ? "RyGT Launcher " + LauncherVersion.Value + " " + (char)183 + " Gran Turismo 7 (CUSA24769)"
-                : "RyGT Launcher " + LauncherVersion.Value + " " + (char)183 + " Gran Turismo Sport (CUSA03220) " + (char)183 + " update 1.69");
-            aboutPage.Controls.Add(new Label
+            // FEAT-RT-170: product provenance comes from the package beside this executable.
+            var aboutPage = NewPage("About", "About", LauncherVersion.Banner + " · Windows x64 · " + info.Name + " (" + info.TitleId + ")");
+            var wordmark = EmbeddedPicture("turismo7-logo.png");
+            if (wordmark != null)
             {
-                AutoSize = true, MaximumSize = new Size(860, 0), ForeColor = Dark.DimText, Tag = "heading", Margin = new Padding(1, 0, 0, 6),
-                // FEAT-GTS-273: the copyright and trademark notice.
-                Text = gt7
-                    // FIX-RT-009: the same notice as GT Sport's, with the RyGT-Team copyright.
-                    ? "RyGT converts your own copy of Gran Turismo 7 to run on Windows. You need your own copy of the game." +
-                      Environment.NewLine + Environment.NewLine +
-                      "Copyright © 2026 RyGT-Team." + Environment.NewLine +
-                      "Gran Turismo is a trademark of Sony Interactive Entertainment. " +
-                      "This project is independent of Sony and Polyphony Digital." + Environment.NewLine +
-                      // FEAT-GTS-269: the attribution the NVIDIA RTX SDKs License asks for (the DLSS plugin).
-                      "This software uses NVIDIA DLSS. NVIDIA, the NVIDIA logo and DLSS are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries."
-                    : "RyGT converts your own copy of Gran Turismo Sport to run on Windows. You need your own copy of the game." +
-                      Environment.NewLine + Environment.NewLine +
-                      "Copyright © 2026 RyGT-Team." + Environment.NewLine +
-                      "Gran Turismo is a trademark of Sony Interactive Entertainment. " +
-                      "This project is independent of Sony and Polyphony Digital." + Environment.NewLine +
-                      // FEAT-GTS-287: the attribution the NVIDIA RTX SDKs License asks for (the DLSS plugin).
-                      "This software uses NVIDIA DLSS. NVIDIA, the NVIDIA logo and DLSS are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries."
-            });
+                var picture = new PictureBox { Image = wordmark, SizeMode = PictureBoxSizeMode.Zoom, Size = new Size(280, 96) };
+                picture.Disposed += delegate { wordmark.Dispose(); };
+                aboutPage.Controls.Add(picture);
+            }
+            try
+            {
+                string manifest = Path.Combine(launcherRoot, "Turismo7-BuildManifest.json");
+                if (File.Exists(manifest))
+                {
+                    var build = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(File.ReadAllText(manifest));
+                    aboutPage.Controls.Add(Hint("Build " + build["commit"] + " · " + build["built_at"]));
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+            catch (ArgumentException) { }
+            catch (InvalidOperationException) { }
+            catch (KeyNotFoundException) { }
+
+            aboutPage.Controls.Add(Hint(LauncherVersion.Product + " converts your own copy of " + info.Name + " to run on Windows."));
+            var licenses = Section(aboutPage, "Licenses and third-party components");
+            licenses.Controls.Add(Hint("Based on RyGT. Copyright © 2026 RyGT-Team and contributors. The main source uses GPL-2.0-only."));
+            licenses.Controls.Add(Hint("Gran Turismo is a trademark of Sony Interactive Entertainment. This project is independent of Sony and Polyphony Digital."));
+            licenses.Controls.Add(Hint("This software uses NVIDIA DLSS. NVIDIA, the NVIDIA logo and DLSS are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries."));
+            var updates = Section(aboutPage, "Updates");
+            AddUpdateSettings(updates);
             if (!ready)
             {
                 aboutPage.Controls.Add(Hint(info.Name + " has no folder yet: pick it on the Game page."));
@@ -3037,10 +3043,6 @@ namespace RyGT
             folders.Controls.Add(OpenRow("Logs (stdout.log, stderr.log, setup.log)", delegate { OpenSubfolder(Path.Combine("logs", info.TitleId)); }, "Open log folder"));
             folders.Controls.Add(OpenRow("Shaders", delegate { OpenSubfolder("shaders"); }, "Open folder"));
             if (gt7) folders.Controls.Add(OpenRow("Photos (exported from the game's gallery)", delegate { OpenSubfolder("Photos"); }, "Open folder"));
-
-            // ---- About > Updates (FEAT-GTS-272): the check at start, the channel, Check now and Roll back
-            var updates = Section(aboutPage, "Updates");
-            AddUpdateSettings(updates);
 
             // ---- About > Logging, and whether the Advanced page shows
             var logging = Section(aboutPage, "Logging");
@@ -3143,6 +3145,11 @@ namespace RyGT
         /// Asks for the newest build for the selected game's folder in the background; never holds up Play.
         void CheckForUpdate(bool manual)
         {
+            if (!Updater.RemoteAvailable)
+            {
+                if (manual) MessageBox.Show(this, Updater.UnavailableMessage);
+                return;
+            }
             // FIX-RT-071: under RecompLauncher no check at start, on a game or channel change, or by hand.
             if (Updater.ManagedElsewhere)
             {
@@ -3239,7 +3246,7 @@ namespace RyGT
         void InstallUpdate()
         {
             var release = pendingUpdate;
-            if (release == null || busy || Updater.ManagedElsewhere) return; // FIX-RT-071
+            if (release == null || busy || Updater.ManagedElsewhere || !Updater.RemoteAvailable) return; // FIX-RT-071
             if (MessageBox.Show(this, "Update RyGT to " + Updater.Display(release.Version) + (release.Prerelease ? " (prerelease)" : "") + "?" +
                                 Environment.NewLine + Environment.NewLine +
                                 "The launcher restarts when it is done. Your game, saves and settings are kept, and you can roll back " +
@@ -3279,6 +3286,11 @@ namespace RyGT
         /// selected game's folder's last update.
         void AddUpdateSettings(TableLayoutPanel panel)
         {
+            if (!Updater.RemoteAvailable)
+            {
+                panel.Controls.Add(Hint(Updater.UnavailableMessage));
+                return;
+            }
             // FIX-RT-071: under RecompLauncher one line in place of the check, the channel, Check now and Roll back.
             if (Updater.ManagedElsewhere)
             {
@@ -3699,7 +3711,7 @@ namespace RyGT
                     catch { }
                 }
             // FEAT-GTS-290: the game's RY logo built into RyGTLauncher.exe (RY GTS, RY GT7).
-            return EmbeddedPicture(target == GameKind.GT7 ? "gt7-logo.png" : "gts-logo.png");
+            return EmbeddedPicture("turismo7-logo.png");
         }
 
 
@@ -4050,7 +4062,7 @@ namespace RyGT
         }
 
 
-        internal const string PageFileTitle = "Page file too small: RyGT will crash";
+        internal const string PageFileTitle = "Page file too small: Turismo7 will crash";
 
 
         internal static string PageFileMessage(long ramMb, long most, bool managed)
@@ -4059,13 +4071,13 @@ namespace RyGT
             long wantedGb = (PageFileWantedMb - ramMb + 1023) / 1024;
             string pageText = pageMb <= 0 ? "no page file"
                             : "a " + (pageMb + 512) / 1024 + " GB page file" + (managed ? " that Windows sizes itself" : "");
-            string text = "Windows can give RyGT and your other programs " + (managed ? "" : "at most ") + (most + 512) / 1024 +
+            string text = "Windows can give Turismo7 and your other programs " + (managed ? "" : "at most ") + (most + 512) / 1024 +
                           " GB of memory" + (managed ? " right now" : "") + ": " + (ramMb + 512) / 1024 + " GB of RAM and " + pageText +
                           ". That is not enough.\n\n" +
                           (managed ? "Windows grows its page file when memory runs short, but while it grows it refuses memory to programs, " +
-                                     "and RyGT asks for a lot at once (loading a race, compiling shaders). "
+                                     "and Turismo7 asks for a lot at once (loading a race, compiling shaders). "
                                    : "") +
-                          "RyGT will run out of memory: shaders compile very slowly, then the game crashes " +
+                          "Turismo7 will run out of memory: shaders compile very slowly, then the game crashes " +
                           "(\"The paging file is too small\"). When Windows runs out of memory, other programs can crash or freeze too, " +
                           "and the screen can go black.\n\n" +
                           "Untick \"Automatically manage paging file size\", choose \"Custom size\" and set both Initial and Maximum size " +
@@ -5622,7 +5634,7 @@ namespace RyGT
 
             // Hold the lock for the entire UI/setup lifetime. WaitOne is atomic across launches;
             // an abandoned lock from a crashed launcher can safely be acquired again.
-            using (var instance = new Mutex(false, @"Local\RyGT.Launcher.SingleInstance"))
+            using (var instance = new Mutex(false, @"Local\Turismo7.Launcher.SingleInstance"))
             {
                 bool owns;
                 try { owns = instance.WaitOne(0, false); }
@@ -5630,14 +5642,14 @@ namespace RyGT
                 if (!owns && args.Contains("--recomp-setup"))
                 {
                     // FEAT-RT-079: RecompLauncher's setup step has no window; it shows this line.
-                    Console.WriteLine("RyGT Launcher is open. Close it, then press Set Up again.");
+                    Console.WriteLine("Turismo7 is open. Close it, then press Set Up again.");
                     return 2;
                 }
                 if (!owns)
                 {
-                    MessageBox.Show("RyGT Launcher is already running.\n\n" +
-                        "Please close the existing launcher, then open RyGT Launcher again.",
-                        "RyGT Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    MessageBox.Show("Turismo7 is already running.\n\n" +
+                        "Please close the existing launcher, then open Turismo7 again.",
+                        LauncherVersion.Product, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 2;
                 }
                 // FEAT-GTS-291: an older launcher (RyGTS.exe, RyGT7.exe) beside this one goes to <name>.old.
