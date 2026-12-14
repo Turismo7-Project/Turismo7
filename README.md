@@ -1,9 +1,16 @@
-# RyGT
+# Turismo7
 
-<h1 align="center">
-  <sub>Gran Turismo Sport and Gran Turismo 7 on PC</sub>
-</h1>
+![Logomarca Turismo7](assets/turismo7/wordmark.png)
 
+Turismo7 é uma distribuição Windows x64 para usar suas próprias cópias do Gran Turismo Sport (CUSA03220, atualização 1.69) e Gran Turismo 7 (CUSA24769, atualização 1.71). A revisão de origem é a build RyGT #228. O launcher, o conversor, o runtime e o renderer Vulkan usam a mesma base técnica.
+
+A primeira versão está em validação para a candidatura `1.0.0-rc.1`. Consulte a [revisão de origem](docs/BASELINE.md), a [compilação](docs/BUILDING.md), o [relatório de validação](docs/VALIDATION_REPORT.md) e as [licenças de terceiros](THIRD_PARTY_NOTICES.md).
+
+No pacote Turismo7, execute `Turismo7.exe`, selecione o jogo, indique as pastas da cópia e da atualização e use **Set up**. A versão candidata usa os nomes de configuração por serial da base. A atualização automática fica indisponível enquanto a distribuição usar o repositório privado sem atualização autenticada.
+
+## Documentação técnica da revisão de origem
+
+As instruções abaixo descrevem o RyGT #228. A configuração interna, os nomes de módulos e os recursos da revisão servem de referência técnica para o Turismo7.
 
 **Gran Turismo Sport and Gran Turismo 7 running as native Windows programs.**
 

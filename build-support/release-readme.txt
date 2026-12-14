@@ -16,7 +16,7 @@ Quick start
      zip, or from a deep folder, makes Set up fail on paths longer than Windows allows.
      For GT7, keep it on the SAME NTFS DRIVE as the GT7 dump: Set up links GT7's files into
      app0 instead of copying them, and on another drive Windows Developer Mode must be on.
-  2. Run RyGTLauncher.exe and pick the game at the top left.
+  2. Run Turismo7.exe and pick the game at the top left.
   3. On its Game page, pick your folders:
        Game                    your decrypted base game folder (eboot.bin, sce_sys\param.sfo,
                                sce_module, ...): GT Sport CUSA03220 or GT7 CUSA24769
@@ -55,7 +55,7 @@ State of this build ({date})
   a new track or car can stutter or pause (later visits are smooth; a driver update starts
   over); occasional crashes and GPU device losses, more often on AMD GPUs.
 
-Options (RyGTLauncher.exe)
+Options (Turismo7.exe)
   Each game has its own pages: Display, Graphics (upscaling and frame generation: AMD FSR,
   NVIDIA DLSS and others; HDR), Shaders (what happens while new shaders compile), Controls
   (controllers and steering wheels), Advanced (renderer switches, saved per game), and for
@@ -82,10 +82,10 @@ Offline mode patch for GT7 (included)
 Photos (GT7)
   GT7 keeps Scapes and race photos in its own format. To get a picture you can open, pick the
   photo in the game's gallery and choose Export: it is written as a JPEG to the Photos folder
-  next to RyGTLauncher.exe (About > Folders in the launcher opens it).
+  next to Turismo7.exe (About > Folders in the launcher opens it).
 
 Files and licenses
-  RyGTLauncher.exe is the launcher, converter\ryty.exe the converter, libs\ the runtime
+  Turismo7.exe is the launcher, converter\ryty.exe the converter, libs\ the runtime
   libraries including the shadGT renderer (libSceVideoOut.prx); the GCC runtime DLLs and AMD
   FidelityFX (amd_fidelityfx_vk.dll) are redistributed with their notices. GPL version 2
   applies to RyGT and shadGT: LICENSE and the licenses folder hold the notices of everything

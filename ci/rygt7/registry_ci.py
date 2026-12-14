@@ -20,7 +20,7 @@ CONFIGURED = 'https://github.com/RyGT-Team/shadgt7.git'
 FETCHED = 'https://github.com/RyGT-Team/shadgt7.git'
 SHA = re.compile(r'^[0-9a-f]{40}$')
 DIGEST = re.compile(r'^[0-9a-f]{64}$')
-REQUIRED = {'RyGTLauncher.exe', 'converter/ryty.exe', 'libs/libSceVideoOut.prx', 'libs/libSceFiber.prx', 'BUILD_INFO.json',
+REQUIRED = {'Turismo7.exe', 'converter/ryty.exe', 'libs/libSceVideoOut.prx', 'libs/libSceFiber.prx', 'BUILD_INFO.json',
             # FEAT-GTS-269: the DLSS plugin and both its licences.
             'dlss/ryGT_dlss.dll', 'licenses/ryGT_dlss/LICENSE', 'licenses/NVIDIA-DLSS-SDK/LICENSE.txt'}
 BAD = {'game', 'games', 'firmware', 'saves', 'save', 'savedata', 'shader-cache', 'shadercache', 'cache', 'caches', 'sce_sys', 'system_modules', 'fonts', 'app0', 'convert', 'sys', '_sd', 'user', 'shaders', 'logs', 'sce_module', 'eboot.bin'}

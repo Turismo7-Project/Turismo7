@@ -2,6 +2,8 @@ param([Parameter(Mandatory=$true)][ValidateSet('Launcher','Renderer','Runtime','
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Set-Location (Split-Path $PSScriptRoot -Parent)
+$commit = & git rev-parse HEAD
+if ($LASTEXITCODE -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot read source revision' }
 function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
@@ -11,8 +13,8 @@ $out = Join-Path (Get-Location) ("artifacts/" + $Target.ToLowerInvariant() + $su
 New-Item -ItemType Directory -Force $out | Out-Null
 if ($Target -eq 'Launcher') {
     Invoke-Checked 'cmd.exe' @('/d','/c', 'loader\build.cmd', $out, $Flavor)
-    if (!(Test-Path "$out/RyGTLauncher.exe")) { throw 'Launcher output missing' }
-    if ($env:RYGT_CODESIGN -eq '1') { & (Join-Path $PSScriptRoot 'sign-windows.ps1') -Path "$out/RyGTLauncher.exe" }
+    if (!(Test-Path "$out/Turismo7.exe")) { throw 'Launcher output missing' }
+    if ($env:RYGT_CODESIGN -eq '1') { & (Join-Path $PSScriptRoot 'sign-windows.ps1') -Path "$out/Turismo7.exe" }
 } elseif ($Target -eq 'Runtime') {
     # FEAT-GTS-260: the runtime libraries (libs/*.prx) and the MinGW runtime DLLs beside GTSport.exe,
     # built with the pinned MSYS2 UCRT64 GCC and FFmpeg package in ci/runtime-toolchain.json. Only the
@@ -237,12 +239,12 @@ int rygt_ndebug_probe(void) { return 0; }
 }
 if ($Flavor -eq 'Diagnostics' -and $Target -ne 'Runtime') {
     if (!$env:LLVM_ROOT) { throw 'LLVM_ROOT required to verify diagnostics symbols' }
-    $name = if ($Target -eq 'Launcher') { 'RyGTLauncher' } else { 'libSceVideoOut' }
+    $name = if ($Target -eq 'Launcher') { 'Turismo7' } else { 'libSceVideoOut' }
     $extension = if ($Target -eq 'Launcher') { 'exe' } else { 'prx' }
     Invoke-Checked 'python' @('ci/diagnostics/verify-symbols.py', "$out/$name.$extension", "$out/$name.pdb", "$env:LLVM_ROOT/bin", "$out/SYMBOLS.json")
 }
-$commit = & git rev-parse HEAD
-if ($LASTEXITCODE) { throw 'Cannot record source revision' }
+$current = & git rev-parse HEAD
+if ($LASTEXITCODE -or $current -cne $commit) { throw 'Source revision changed during the build' }
 $commit | Set-Content "$out/RYGT-COMMIT.txt"
 @{schema=1;flavor=$Flavor;commit=$commit;optimized=$true;full_symbols=($Flavor -eq 'Diagnostics')} | ConvertTo-Json | Set-Content "$out/BUILD-PROFILE.json"
 Get-ChildItem $out -File | Where-Object Name -ne 'SHA256SUMS.txt' | ForEach-Object {

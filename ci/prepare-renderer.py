@@ -12,7 +12,7 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-IN_REPO_REPOSITORY = "https://github.com/RyGT-Team/RyGT.git"
+IN_REPO_REPOSITORY = "https://github.com/ms-fastt/Turismo7.git"
 
 
 def prepare_in_repo(root, source, destination):

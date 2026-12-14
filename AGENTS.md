@@ -1,3 +1,7 @@
+# Desenvolvimento do Turismo7
+
+Comece por [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). A origem é `upstream-baseline-228`. Publicações usam o repositório privado Turismo7, com tag derivada de `loader/Version.cs` e artefatos da revisão indicada por ela. O fluxo de atualização do RyGT abaixo é documentação histórica. Preserve nomes técnicos, configuração, licenças e autoria.
+
 # Notes for agents working on RyGTS
 
 ## Ticket IDs: SGT for the renderer, RT for everything else

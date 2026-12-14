@@ -1,5 +1,15 @@
 # Changelog
 
+## Turismo7 1.0.0-rc.1
+
+- FEAT-RT-170: nome Turismo7, logomarca oficial, ícone, metadados Windows e página Sobre.
+- FIX-RT-171: atualização remota indisponível no repositório privado, com indicação no launcher.
+- FEAT-RT-172: estilo renovado da tela inicial e dos controles WinForms existentes.
+- FEAT-SGT-472: identidade Turismo7 no título e no indicador de compilação do renderer.
+- FEAT-RT-173: workflows próprios, pacote Windows x64 e manifesto com a revisão de origem.
+
+## Histórico do RyGT
+
 Releases before 1.0.7 predate this file; their history lives in the commit
 log and the existing documentation.
 

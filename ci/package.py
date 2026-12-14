@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import zipfile
+from datetime import datetime, timezone
 
 # Never packaged: game executables and data, firmware, logs (and symbols, except the verified ones).
 FORBIDDEN = {'.self', '.elf', '.sprx', '.pkg', '.vol', '.adc', '.log', '.pdb'}
@@ -26,6 +27,11 @@ REPOSITORY_TREES = (('server/shadnet', 'server/shadnet'), ('server/data', 'serve
 DEFAULTS = 'launcher/defaults/'
 # Files that come from this repository.
 REPOSITORY_FILES = (('loader/launcher/background.png', 'launcher/background.png'),
+                    ('assets/turismo7/logo.png', 'launcher/turismo7.png'),
+                    ('assets/turismo7/turismo7.ico', 'launcher/turismo7.ico'),
+                    ('AUTHORS.md', 'AUTHORS.md'),
+                    ('THIRD_PARTY_NOTICES.md', 'THIRD_PARTY_NOTICES.md'),
+                    ('renderer/LICENSE', 'licenses/renderer-LICENSE.txt'),
                     ('loader/launcher/README.txt', 'launcher/README.txt'),
                     ('docs/user/LINUX.md', 'LINUX.txt'),
                     ('docs/user/CAMERA_MANAGER.md', 'CAMERA_MANAGER.txt'),
@@ -74,8 +80,10 @@ def launcher_version(source_root):
     path = Path(source_root) / 'loader/Version.cs'
     if not path.is_file():
         return None
-    match = re.search(r'public const string Value = "([^"]+)";', path.read_text(encoding='utf-8-sig'))
-    return match.group(1) if match else None
+    text = path.read_text(encoding='utf-8-sig')
+    match = re.search(r'public const string Value = "([^"]+)";', text)
+    prerelease = re.search(r'public const string Prerelease = "([^"]+)";', text)
+    return match.group(1) + ('-' + prerelease.group(1) if prerelease else '') if match else None
 
 
 def sha(path):
@@ -238,7 +246,7 @@ def check_package_imports(stage):
 def assemble(commit, flavor, channel, suffix):
     launcher_folder = Path('artifacts/launcher' + suffix)
     renderer_folder = Path('artifacts/renderer' + suffix)
-    launcher = verify_bundle(launcher_folder, 'RyGTLauncher.exe', commit, flavor)
+    launcher = verify_bundle(launcher_folder, 'Turismo7.exe', commit, flavor)
     renderer = verify_bundle(renderer_folder, 'libSceVideoOut.prx', commit, flavor)
     root = Path(__file__).resolve().parent.parent
     pin = json.loads((root / 'renderer/source.json').read_text())
@@ -253,7 +261,12 @@ def assemble(commit, flavor, channel, suffix):
     expected = lines[1]
     if b'1440140585595047977' not in renderer.read_bytes() or b'DISCORD-RPC: compiled in;' not in renderer.read_bytes():
         raise RuntimeError('Discord RPC missing or application ID incorrect')
-    name = f'RyGT-{channel}-{commit[:8]}'  # FIX-RT-015: RyGT, one package for both games
+    version = launcher_version(root)
+    release_tag = os.environ.get('TURISMO7_RELEASE_TAG')
+    if release_tag and (release_tag != f'v{version}' or flavor != 'Release'):
+        raise RuntimeError('The release tag must match the product version and package flavor')
+    name = (f'Turismo7-{version}-Windows-x64' if release_tag else
+            f'Turismo7-{channel}-{commit[:8]}')  # FEAT-RT-173: independent package names
     destination = Path('dist'); stage = destination / name
     stage.mkdir(parents=True, exist_ok=False)
 
@@ -267,7 +280,7 @@ def assemble(commit, flavor, channel, suffix):
     tree_files = repository_tree_files(root)
     for repository_file, relative in REPOSITORY_FILES + tuple(tree_files):
         place(root / repository_file, relative)
-    place(launcher, 'RyGTLauncher.exe')
+    place(launcher, 'Turismo7.exe')
     place(renderer, 'libs/libSceVideoOut.prx')
     runtime_folder = Path('artifacts/runtime')
     libraries, dlls = verify_runtime(runtime_folder, commit)
@@ -316,7 +329,7 @@ def assemble(commit, flavor, channel, suffix):
         renderer_sha256=sha(renderer),
         runtime_toolchain=json.loads((runtime_folder / 'RUNTIME-TOOLCHAIN.json').read_text(encoding='utf-8-sig')),
         sources=dict(
-            built=['RyGTLauncher.exe', 'libs/libSceVideoOut.prx', 'converter/ryty.exe', 'tools/ryty-wheel-probe.exe',
+            built=['Turismo7.exe', 'libs/libSceVideoOut.prx', 'converter/ryty.exe', 'tools/ryty-wheel-probe.exe',
                    'tools/adcpatch/adcpatch.exe'] + sorted('libs/' + library.name for library in libraries) +
                   ['libs/' + name for name in RENDERER_LIBRARIES if name not in {library.name for library in libraries}] +
                   ['tools/' + name for name in RENDERER_TOOLS] + ['dlss/' + DLSS_PLUGIN] +
@@ -328,7 +341,7 @@ def assemble(commit, flavor, channel, suffix):
     if suffix:
         # PDBs are not packaged. Only these explicitly verified same-build
         # symbols are admitted to debug-ci, adjacent to their matching modules.
-        for folder, pdb_name, target in ((launcher_folder, 'RyGTLauncher.pdb', 'RyGTLauncher.pdb'),
+        for folder, pdb_name, target in ((launcher_folder, 'Turismo7.pdb', 'Turismo7.pdb'),
                                         (renderer_folder, 'libSceVideoOut.pdb', 'libs/libSceVideoOut.pdb')):
             shutil.copy2(verify_artifact(folder, pdb_name, commit, 'pdb'), stage / target)
         tools = stage / 'tools/diagnostics'; tools.mkdir(parents=True)
@@ -343,16 +356,22 @@ def assemble(commit, flavor, channel, suffix):
         shutil.copy2(root / 'ci/diagnostics/DEBUG-README.txt', stage / 'README.txt')
     else:
         (stage / 'README.txt').write_text(
-            'RyGT Release CI package (ci)\n\nRun RyGTLauncher.exe to set up your own decrypted GT Sport CUSA03220 v1.69 and/or\n'
+            f'Turismo7 {version}\n\nRun Turismo7.exe to set up your own decrypted GT Sport CUSA03220 v1.69 and/or\n'
             'Gran Turismo 7 CUSA24769 v1.71 dumps; both games run from this one folder.\n'
             'Debug/Diagnostics is distributed separately as debug-ci.\n'
             'Game executable/data, firmware, saves, logs, caches and NVIDIA SDK DLLs are excluded.\n'
             'Supply required firmware modules and optional NVIDIA upscaler files yourself.\n'
             'Everything here is built from this pipeline revision, downloaded pinned by checksum\n'
             '(AMD FidelityFX runtime) or taken from the source repository: see BUILD_INFO.txt.\n'
-            'This is a CI artifact, not a tagged release. See BUILD_INFO.txt and SHA256SUMS.txt.\n', encoding='utf-8')
+            'See Turismo7-BuildManifest.json and SHA256SUMS.txt for provenance and integrity.\n', encoding='utf-8')
     (stage / 'BUILD_INFO.txt').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
-    allowed_pdb = {'RyGTLauncher.pdb', 'libs/libSceVideoOut.pdb'} if suffix else set()
+    build_manifest = dict(product='Turismo7', version=version, platform='Windows x64',
+        upstream_commit='aa79a9a07a24e667ce5c024a38e0f6af8445551d',
+        renderer_commit=expected, built_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
+        workflow=os.environ.get('GITHUB_WORKFLOW'), run_id=os.environ.get('GITHUB_RUN_ID'), **provenance)
+    manifest_text = json.dumps(build_manifest, indent=2) + '\n'
+    (stage / 'Turismo7-BuildManifest.json').write_text(manifest_text, encoding='utf-8')
+    allowed_pdb = {'Turismo7.pdb', 'libs/libSceVideoOut.pdb'} if suffix else set()
     for file in stage.rglob('*'):
         if file.is_file() and file.suffix.lower() == '.pdb' and file.relative_to(stage).as_posix() not in allowed_pdb:
             raise RuntimeError('Unexpected packaged symbols')
@@ -370,6 +389,9 @@ def assemble(commit, flavor, channel, suffix):
             if hashlib.sha256(archive.read(name + '/' + file)).hexdigest() != digest: raise RuntimeError('Packaged checksum mismatch')
     digest = sha(result)
     (destination / (result.name + '.sha256')).write_text(digest + '  ' + result.name + '\n')
+    if release_tag:
+        (destination / 'Turismo7-SHA256.txt').write_text(digest + '  ' + result.name + '\n', encoding='utf-8')
+        (destination / 'Turismo7-BuildManifest.json').write_text(manifest_text, encoding='utf-8')
     return dict(channel=channel, flavor=flavor, archive=result.name, sha256=digest, files=len(manifest)+1, renderer_commit=expected)
 
 

@@ -19,13 +19,17 @@ class GitHubSourceTests(unittest.TestCase):
         environment.start(); self.addCleanup(environment.stop)
         source.os.environ.pop('GITHUB_TOKEN', None)  # FIX-GTS-295: requests stay plain URLs here
 
-    def test_package_workflows_fetch_only_github_runtime(self):
-        root = HERE.parent
-        for folder in (root / '.github/workflows', HERE / 'github-registry'):
-            for channel in ('release', 'debug'):
-                workflow = (folder / ('ci-package-' + channel + '.yml')).read_text()
-                self.assertEqual(workflow.count('git remote add origin https://github.com/RyGT-Team/RyGT.git'), 3)
-                self.assertNotIn('gitlab.com/rygt-team/RyGTS.git', workflow)
+    def test_package_workflows_build_the_triggering_turismo7_revision(self):
+        folder = HERE.parent / '.github/workflows'
+        release = (folder / 'ci-package-release.yml').read_text()
+        diagnostics = (folder / 'ci-package-debug.yml').read_text()
+        self.assertIn('test "$(git rev-parse HEAD)" = "$GITHUB_SHA"', release)
+        self.assertEqual(release.count('ref: ${{ needs.source.outputs.commit }}'), 3)
+        self.assertIn('uses: ./.github/workflows/ci-package-release.yml', diagnostics)
+        self.assertIn('diagnostics: true', diagnostics)
+        for workflow in release, diagnostics:
+            self.assertNotIn('RyGT-Team/RyGT', workflow)
+            self.assertNotIn('gitlab.com', workflow)
 
     def test_exact_revision_waits_for_github(self):
         missing=urllib.error.HTTPError('url',404,'Not Found',{},None)

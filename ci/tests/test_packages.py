@@ -86,7 +86,7 @@ class PackageTests(unittest.TestCase):
     def fixture(self):
         pin = json.loads((ROOT / 'renderer/source.json').read_text())
         for flavor, _, suffix in pkg.VARIANTS:
-            for target, binary in (('launcher', 'RyGTLauncher.exe'), ('renderer', 'libSceVideoOut.prx')):
+            for target, binary in (('launcher', 'Turismo7.exe'), ('renderer', 'libSceVideoOut.prx')):
                 folder = Path('artifacts/' + target + suffix)
                 folder.mkdir(parents=True)
                 (folder / binary).write_bytes(pe())
@@ -158,7 +158,7 @@ class PackageTests(unittest.TestCase):
                 with zipfile.ZipFile(archive) as z:
                     names = {n.removeprefix(prefix) for n in z.namelist()}
                     pdbs = {n for n in names if n.endswith('.pdb')}
-                    self.assertEqual(pdbs, {'RyGTLauncher.pdb', 'libs/libSceVideoOut.pdb'} if variant['channel'] == 'debug-ci' else set())
+                    self.assertEqual(pdbs, {'Turismo7.pdb', 'libs/libSceVideoOut.pdb'} if variant['channel'] == 'debug-ci' else set())
                     self.assertEqual('tools/diagnostics/Start-Capture.cmd' in names, bool(pdbs))
                     # FIX-RT-072: the player's settings and shadNet's keys are never shipped live, only as defaults.
                     self.assertFalse({'user/custom_configs/CUSA03220.json', 'server/shadnet/shadnet.cfg'} & names)
@@ -200,13 +200,13 @@ class PackageTests(unittest.TestCase):
                                              ('server/shadnet/shadnet.exe', str(ROOT / 'server/shadnet/shadnet.exe')),
                                              (pkg.DEFAULTS + 'server/shadnet/shadnet.cfg', str(ROOT / 'server/shadnet/shadnet.cfg')),
                                              ('LINUX.txt', str(ROOT / 'docs/user/LINUX.md')),
-                                             # FEAT-RT-070: RecompLauncher's file, beside RyGTLauncher.exe.
+                                             # FEAT-RT-070: RecompLauncher's file, beside Turismo7.exe.
                                              ('recomplauncher.json', str(ROOT / 'recomplauncher.json'))):
                         self.assertEqual(z.read(prefix + packaged), Path(source).read_bytes(), packaged)
                     config = json.loads(z.read(prefix + pkg.DEFAULTS + 'user/custom_configs/CUSA03220.json'))
                     self.assertTrue(config['GPU']['native_renderer'])  # the repository's defaults, then the packaged ones
                     self.assertEqual(info['renderer_source'].splitlines(), [
-                        'https://github.com/RyGT-Team/RyGT.git', RENDERER_SHA])
+                        prepare_renderer.IN_REPO_REPOSITORY, RENDERER_SHA])
                     self.assertNotIn('runtime_overlay', info)
                     for line in z.read(prefix + 'SHA256SUMS.txt').decode().splitlines():
                         digest, name = line.split('  ', 1)
@@ -261,9 +261,9 @@ class PackageTests(unittest.TestCase):
                     pkg.package()
                 manifest = json.loads(Path('dist/CI-PACKAGES.json').read_text())
                 self.assertEqual([variant['channel'] for variant in manifest['variants']], [selected])
-                self.assertTrue((Path('dist') / f'RyGT-{selected}-{SHA[:8]}.zip').exists())
+                self.assertTrue((Path('dist') / f'Turismo7-{selected}-{SHA[:8]}.zip').exists())
                 other = 'debug-ci' if selected == 'ci' else 'ci'
-                self.assertFalse((Path('dist') / f'RyGT-{other}-{SHA[:8]}.zip').exists())
+                self.assertFalse((Path('dist') / f'Turismo7-{other}-{SHA[:8]}.zip').exists())
 
     def test_missing_or_wrong_symbols_and_source_revision_rejected(self):
         for mutation in ('identity', 'missing', 'commit'):
@@ -324,7 +324,7 @@ class PackageTests(unittest.TestCase):
             (root / 'ci').mkdir()
             (root / 'renderer/CMakeLists.txt').write_text('')
             (root / 'renderer/source.json').write_text(json.dumps({
-                'repository': 'https://github.com/RyGT-Team/RyGT.git', 'path': 'renderer'}))
+                'repository': prepare_renderer.IN_REPO_REPOSITORY, 'path': 'renderer'}))
             prepared = Path(temp) / 'prepared'
 
             def run(*args):
