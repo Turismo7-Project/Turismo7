@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace RyGT
+namespace Turismo7
 {
     static class LoggingTests
     {
@@ -57,7 +57,7 @@ namespace RyGT
                     Check(Array.Exists(archives, path => File.ReadAllText(path) == "old"), "prior contents retained");
                 }
                 var assembly = System.Reflection.Assembly.LoadFrom(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Turismo7.exe"));
-                var settingsType = assembly.GetType("RyGT.Settings", true);
+                var settingsType = assembly.GetType("Turismo7.Settings", true);
                 string ini = Path.Combine(root, "CUSA03220.RyGT.ini"); // FEAT-GTS-291: GT Sport's settings file
                 var settings = Activator.CreateInstance(settingsType, new object[] { ini });
                 var levelField = settingsType.GetField("StdoutLevel");

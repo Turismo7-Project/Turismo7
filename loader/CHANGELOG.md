@@ -9,6 +9,18 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 1.0.1 - 2026-12-16
+
+- FEAT-RT-184: document the Turismo7 launcher, ultrawide setup, profiling method and Windows release process, and include the dependency patches from the validated build.
+- FEAT-RT-182: add a compact settings button, use the Turismo7 logo palette across the launcher and offer English (US) by default with a Portuguese (Brazil) launcher translation.
+- FEAT-RT-182: use Turismo7 branding in launcher text, launcher preferences and distributed tools. Keep support for existing installations and invite codes.
+- FIX-RT-183: rename launcher and server source files, game profiles, the packaged DLSS plugin and the network bridge file. Keep compatibility with profiles and plugins created by earlier versions and preserve the network bridge exports.
+- FEAT-RT-181: fill the home window with the Turismo7 photograph, center the Play button at the bottom and place the wordmark in the lower right. Settings open with F2 or the home context menu.
+- FEAT-RT-180: give Turismo7 a full-width garage home, Portuguese navigation, profile shortcuts and a horizontal settings workspace.
+- FEAT-RT-179: show the configured output resolution and race frame-rate limit on the Turismo7 home screen.
+- FIX-GT7-269: pass GT7's selected DLSS frame multiplier and upscaling quality to the renderer (backported from RyGT, Sergey Samsonov).
+- FEAT-RT-178: replace the GT7 launcher home and settings styling with the Turismo7 wordmark, original track photography, and a dedicated settings navigation.
+- FEAT-GT7-263: GT7 keeps native 21:9 output through loading, menus, the garage and races. The race interface and HUD use the full output width.
 - FEAT-RT-177: focus normal startup on GT7 and remove GT Sport from the launcher and RecompLauncher selection.
 
 * FIX-RT-168: the Graphics page advises against AMD FSR for now. While an FSR upscaler or FSR frame generation is

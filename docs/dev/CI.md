@@ -54,7 +54,7 @@ The runtime libraries (`libs/*.prx`, except the renderer's) are built by
 `ci/build-windows.ps1 -Target Runtime` with the MSYS2 UCRT64 GCC 16.2.0 pinned in
 `ci/runtime-toolchain.json`: every MSYS2 package and the FFmpeg prebuilt by file name
 and SHA-256, unpacked by `ci/runtime_toolchain.py`. The same build makes the
-converter (`converter/ryty.exe`) and the wheel probe (`tools/ryty-wheel-probe.exe`); they ship
+converter (`converter/Turismo7Converter.exe`) and the wheel probe (`tools/Turismo7WheelProbe.exe`); they ship
 with that toolchain's `libgcc_s_seh-1.dll`, `libstdc++-6.dll` and `libwinpthread-1.dll`. That includes the placeholder libraries for PS4 libraries the
 game loads but RyGTS does not implement (NP dialogs, USB, VR, `libSceGnmDriver.prx`,
 ...), generated from the export lists in `core/libs/placeholders`. The renderer step

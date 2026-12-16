@@ -46,7 +46,7 @@ One folder for both games
   launcher settings (<serial>.RyGT.ini), the game settings (user\custom_configs\<serial>.json),
   the saves (user\savedata\<serial>), shaders\<serial>*, logs\<serial>, and Set up's work in
   convert\<serial>. Shared on purpose: libs, converter, dlss, the controller bindings and
-  RyGT-Launcher.ini (the game picked last).
+  Turismo7-Launcher.ini (the game picked last).
 
 State of this build ({date})
   The release notes on github.com/RyGT-Team/RyGT/releases list what changed in this build.
@@ -85,7 +85,7 @@ Photos (GT7)
   next to Turismo7.exe (About > Folders in the launcher opens it).
 
 Files and licenses
-  Turismo7.exe is the launcher, converter\ryty.exe the converter, libs\ the runtime
+  Turismo7.exe is the launcher, converter\Turismo7Converter.exe the converter, libs\ the runtime
   libraries including the shadGT renderer (libSceVideoOut.prx); the GCC runtime DLLs and AMD
   FidelityFX (amd_fidelityfx_vk.dll) are redistributed with their notices. GPL version 2
   applies to RyGT and shadGT: LICENSE and the licenses folder hold the notices of everything

@@ -116,14 +116,17 @@ foreach(LIB_DIR ${LIBS_DIRS})
                 ARCHIVE_OUTPUT_DIRECTORY ${IMPLIB_DIR}
         )
 
-        set(UNPATCHED_FILE ${UNPATCHED_DIR}/${LIB_NAME}.prx)
-        set(PATCHED_FILE ${PATCHED_DIR}/${LIB_NAME}.prx)
-
+        set(LIB_FILENAME ${LIB_NAME})
         set(PRESERVE_BRIDGE_EXPORTS)
         if(LIB_NAME STREQUAL "libRytyNet")
+            # FIX-RT-183: rename the file while keeping the library identity used for NIDs.
+            set(LIB_FILENAME libTurismo7Net)
+            set_target_properties(${LIB_NAME} PROPERTIES OUTPUT_NAME ${LIB_FILENAME})
             # Native HTTP and NP libraries import these C++ bridge symbols by name.
             set(PRESERVE_BRIDGE_EXPORTS --preserve-prefix _ZN7RytyNet)
         endif()
+        set(UNPATCHED_FILE ${UNPATCHED_DIR}/${LIB_FILENAME}.prx)
+        set(PATCHED_FILE ${PATCHED_DIR}/${LIB_FILENAME}.prx)
 
         add_custom_command(
                 OUTPUT ${PATCHED_FILE}

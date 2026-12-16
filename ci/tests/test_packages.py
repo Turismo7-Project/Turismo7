@@ -169,7 +169,7 @@ class PackageTests(unittest.TestCase):
                     self.assertEqual(info['commit'], SHA)
                     self.assertEqual(info['channel'], variant['channel'])
                     sources = info['sources']
-                    self.assertIn('converter/ryty.exe', sources['built'])
+                    self.assertIn('converter/Turismo7Converter.exe', sources['built'])
                     self.assertIn('tools/adcpatch/adcpatch.exe', sources['built'])
                     self.assertTrue({'libs/libc.prx', 'libs/libkernel.prx', 'libs/libScePad.prx'} <= set(sources['built']))
                     self.assertTrue({'libs/' + name for name in pkg.RENDERER_LIBRARIES} <= set(sources['built']))
@@ -182,11 +182,11 @@ class PackageTests(unittest.TestCase):
                     # FEAT-GTS-263: every file comes from an artifact of this pipeline or the repository.
                     for packaged, source in (('libs/libc.prx', 'artifacts/runtime/libc.prx'),
                                              ('libstdc++-6.dll', 'artifacts/runtime/libstdc++-6.dll'),
-                                             ('converter/ryty.exe', 'artifacts/runtime/ryty.exe'),
+                                             ('converter/Turismo7Converter.exe', 'artifacts/runtime/ryty.exe'),
                                              ('converter/libstdc++-6.dll', 'artifacts/runtime/libstdc++-6.dll'),
-                                             ('tools/ryty-wheel-probe.exe', 'artifacts/runtime/ryty-wheel-probe.exe'),
-                                             ('tools/ryty-feel-test.exe', 'artifacts/renderer' + ('' if variant['channel'] == 'ci' else '-diagnostics') + '/ryty-feel-test.exe'),
-                                             ('dlss/ryGT_dlss.dll', 'artifacts/renderer' + ('' if variant['channel'] == 'ci' else '-diagnostics') + '/ryGT_dlss.dll'),
+                                             ('tools/Turismo7WheelProbe.exe', 'artifacts/runtime/ryty-wheel-probe.exe'),
+                                             ('tools/Turismo7WheelTest.exe', 'artifacts/renderer' + ('' if variant['channel'] == 'ci' else '-diagnostics') + '/ryty-feel-test.exe'),
+                                             ('dlss/Turismo7DLSS.dll', 'artifacts/renderer' + ('' if variant['channel'] == 'ci' else '-diagnostics') + '/ryGT_dlss.dll'),
                                              ('NVIDIA-RTX-SDKs-LICENSE.txt', 'artifacts/renderer' + ('' if variant['channel'] == 'ci' else '-diagnostics') + '/NVIDIA-RTX-SDKs-LICENSE.txt'),
                                              ('tools/adcpatch/adcpatch.exe', 'artifacts/tools/adcpatch.exe'),
                                              ('tools/adcpatch/README.txt', 'artifacts/tools/adcpatch-README.txt'),
@@ -194,7 +194,7 @@ class PackageTests(unittest.TestCase):
                                              ('launcher/background.png', str(ROOT / 'loader/launcher/background.png')),
                                              # FEAT-RT-006: GT7's files, so one folder runs both games.
                                              ('libs/libSceTextToSpeech.prx', 'artifacts/tools/libSceTextToSpeech.prx'),
-                                             ('server/RyGTServer.exe', 'artifacts/tools/RyGTServer.exe'),
+                                             ('server/Turismo7Server.exe', 'artifacts/tools/Turismo7Server.exe'),
                                              ('server/libzstd.dll', 'artifacts/runtime/libzstd.dll'),
                                              ('patches/CUSA24769.xml', str(ROOT / 'patches/CUSA24769.xml')),
                                              ('server/shadnet/shadnet.exe', str(ROOT / 'server/shadnet/shadnet.exe')),

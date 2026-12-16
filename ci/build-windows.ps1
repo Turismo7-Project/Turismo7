@@ -8,6 +8,12 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed with exit code $LASTEXITCODE" }
 }
+# FEAT-RT-184: reproduce the dependency changes from the validated Windows build at the pinned gitlinks.
+function Apply-DependencyPatch([string]$Directory, [string]$PatchName) {
+    $patch = (Resolve-Path (Join-Path $PSScriptRoot "../build-support/dependency-patches/$PatchName")).Path
+    & git -C $Directory apply --reverse --check $patch 2>$null
+    if ($LASTEXITCODE -ne 0) { Invoke-Checked 'git' @('-C', $Directory, 'apply', $patch) }
+}
 $suffix = if ($Flavor -eq 'Diagnostics') { '-diagnostics' } else { '' }
 $out = Join-Path (Get-Location) ("artifacts/" + $Target.ToLowerInvariant() + $suffix)
 New-Item -ItemType Directory -Force $out | Out-Null
@@ -29,14 +35,15 @@ if ($Target -eq 'Launcher') {
     if ("$compiler" -notmatch '\b16\.2\.0\b') { throw "Unexpected runtime compiler: $compiler" }
     $submodules = @('LibAtrac9','SDL2','SPIRV-Headers','Vulkan-Headers','ffmpeg-core','freetype','glslang','stb') | ForEach-Object { "3rdparty/$_" }
     Invoke-Checked 'git' (@('submodule','update','--init','--depth','1','--') + $submodules)
+    Apply-DependencyPatch '3rdparty/SDL2' 'windows-input.patch'
     $build = Join-Path (Get-Location) 'build/ci-runtime'
     Invoke-Checked 'cmake' @('-S','.','-B',$build,'-G','Ninja','-DCMAKE_BUILD_TYPE=Release','-DBUILD_TESTING=OFF',
         '-DRTY_BUILD_GUI=OFF','-DRTY_ENABLE_LTO=OFF',"-DCMAKE_C_COMPILER=$toolchain/gcc.exe",
         "-DCMAKE_CXX_COMPILER=$toolchain/g++.exe","-DFFMPEG_PREBUILT_DIR=$ffmpeg")
     # FEAT-GTS-263: the converter (ryty.exe) and the wheel probe too; they came from the archive before.
     Invoke-Checked 'cmake' @('--build',$build,'--target','libs','ryty','ryty-wheel-probe')
-    $libraries = @(Get-ChildItem "$build/core/libs/libs" -Filter *.prx -File | Where-Object Name -ne 'libSceVideoOut.prx')
-    foreach ($required in 'libc.prx','libkernel.prx','libScePad.prx') {
+    $libraries = @(Get-ChildItem "$build/core/libs/libs" -Filter *.prx -File | Where-Object { $_.Name -notin @('libSceVideoOut.prx', 'libRytyNet.prx') })  # FIX-RT-183: ignore the old output in incremental builds.
+    foreach ($required in 'libc.prx','libkernel.prx','libScePad.prx','libTurismo7Net.prx') {
         if (!($libraries | Where-Object Name -eq $required)) { throw "Runtime build is missing $required" }
     }
     $libraries | Copy-Item -Destination $out
@@ -46,7 +53,7 @@ if ($Target -eq 'Launcher') {
         Copy-Item $built[0].FullName $out
     }
     foreach ($dll in 'libgcc_s_seh-1.dll','libstdc++-6.dll','libwinpthread-1.dll') { Copy-Item "$toolchain/$dll" $out }
-    # FEAT-RT-006: GT7's RyGTServer decompresses GT7's messages with zstd (server\libzstd.dll), the pinned
+    # FEAT-RT-006: GT7's Turismo7Server decompresses GT7's messages with zstd (server\libzstd.dll), the pinned
     # toolchain's own, with its licence.
     $zstdLicense = Join-Path (Split-Path $toolchain -Parent) 'share/licenses/zstd/LICENSE'
     if (!(Test-Path "$toolchain/libzstd.dll") -or !(Test-Path $zstdLicense)) { throw 'Pinned toolchain has no libzstd.dll or its licence' }
@@ -84,7 +91,7 @@ if ($Target -eq 'Launcher') {
     }
     # FEAT-RT-006: GT7's own files, so one RyGTS folder runs both games: its stub library (runtime/gt7,
     # libs\libSceTextToSpeech.prx), built with the pinned LLVM and the Visual Studio x64 libraries, and
-    # RyGTServer.exe (server/, online play), built with Windows' .NET Framework C# compiler.
+    # Turismo7Server.exe (server/, online play), built with Windows' .NET Framework C# compiler.
     if (!$env:LLVM_ROOT) { throw 'Set LLVM_ROOT to the LLVM 23.1.3 distribution (GT7 stubs; see docs/dev/CI.md)' }
     $llvm = (Resolve-Path $env:LLVM_ROOT).Path
     if (!$env:VCINSTALLDIR) {
@@ -102,9 +109,9 @@ if ($Target -eq 'Launcher') {
     $server = Join-Path (Get-Location) 'build/ci-server'
     New-Item -ItemType Directory -Force $server | Out-Null
     Invoke-Checked 'cmd.exe' @('/d','/c','server\build.cmd',$server)
-    if (!(Test-Path "$server/RyGTServer.exe")) { throw 'RyGTServer output missing' }
-    Copy-Item "$server/RyGTServer.exe" $out
-    Write-Host "Tools: adcpatch, AMD FidelityFX $($amd.version), GT7's stub library and RyGTServer"
+    if (!(Test-Path "$server/Turismo7Server.exe")) { throw 'Turismo7Server output missing' }
+    Copy-Item "$server/Turismo7Server.exe" $out
+    Write-Host "Tools: adcpatch, AMD FidelityFX $($amd.version), GT7's stub library and Turismo7Server"
 } else {
     if (!$env:LLVM_ROOT) { throw 'Set LLVM_ROOT to the LLVM 23.1.3 distribution (see docs/dev/CI.md)' }
     $llvm = (Resolve-Path $env:LLVM_ROOT).Path
@@ -120,6 +127,7 @@ if ($Target -eq 'Launcher') {
     $prepared = Join-Path (Get-Location) ('.ci-renderer' + $suffix)
     Invoke-Checked 'python' @('ci/prepare-renderer.py', $prepared)
     $source = if (Test-Path -LiteralPath "$prepared/SOURCE-DIR.txt") { (Get-Content -LiteralPath "$prepared/SOURCE-DIR.txt" -TotalCount 1).Trim() } else { $prepared }
+    Apply-DependencyPatch (Join-Path $source 'externals/vma') 'empty-pool-trim.patch'
     $rendererIdentity = @(Get-Content -LiteralPath "$prepared/CI-SOURCE.txt")
     if ($rendererIdentity.Count -ne 2 -or $rendererIdentity[1] -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid prepared renderer identity' }
     if ($env:RENDERER_SHA -and $env:RENDERER_SHA -cne $rendererIdentity[1]) { throw 'Prepared renderer revision mismatch' }

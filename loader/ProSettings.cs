@@ -5,7 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     partial class LoaderForm
     {

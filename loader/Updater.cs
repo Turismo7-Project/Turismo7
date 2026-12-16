@@ -17,7 +17,7 @@ using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace RyGT
+namespace Turismo7
 {
     /// A build the launcher can update to.
     class ReleaseInfo
@@ -99,7 +99,7 @@ namespace RyGT
         static readonly string[] GameProcesses = { "Gran Turismo Sport", "Gran Turismo 7", "GTSport", "GT7" }; // FEAT-RT-082: both names
         // FEAT-GTS-291: each game's settings are <serial>.RyGT.ini now; the old names stay protected for
         // folders not moved yet.
-        static readonly string[] ProtectedFiles = { "CUSA03220.RyGT.ini", "CUSA24769.RyGT.ini", "RyGT.ini", "RyGT7.ini", "RyGT-Launcher.ini", "GTSport.exe", "GTSport.exe.converted", "Gran Turismo Sport.exe", "Gran Turismo Sport.exe.converted", "Gran Turismo Sport.registry.json",
+        static readonly string[] ProtectedFiles = { "CUSA03220" + GameInfo.SettingsSuffix, "CUSA24769" + GameInfo.SettingsSuffix, "CUSA03220.RyGT.ini", "CUSA24769.RyGT.ini", "RyGT.ini", "RyGT7.ini", LauncherState.FileName, LauncherState.LegacyFileName, "GTSport.exe", "GTSport.exe.converted", "Gran Turismo Sport.exe", "Gran Turismo Sport.exe.converted", "Gran Turismo Sport.registry.json",
                                                     "GT7.exe", "GT7.exe.converted", "GT7.registry.json", "Gran Turismo 7.exe", "Gran Turismo 7.exe.converted", "Gran Turismo 7.registry.json", "setup-out.txt",
                                                     // FEAT-RT-006: RyGTS packages carry GT7's server; its shadNet settings hold
                                                     // the keys the Online page made for this player (EnsureShadNetKeys).
@@ -126,7 +126,7 @@ namespace RyGT
             get { return Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1"; }
         }
 
-        public const string ManagedElsewhereText = "RecompLauncher keeps RyGT up to date.";
+        public const string ManagedElsewhereText = "RecompLauncher keeps Turismo7 up to date.";
 
         /// The installed version: the version this updater installed (update\installed.json), while
         /// the installed build is still the one it recorded (a release can be a nightly repackaged,
@@ -526,7 +526,8 @@ namespace RyGT
             // and the old settings files kept beside the new one (RyGT7.ini.moved-<date>, a .RyGT.ini.partial).
             if (slash > 0 && path.Substring(0, slash).IndexOf(".moving-", StringComparison.OrdinalIgnoreCase) >= 0) return true;
             if (slash < 0 && (path.IndexOf(".ini.moved-", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                              path.EndsWith(".RyGT.ini.partial", StringComparison.OrdinalIgnoreCase))) return true;
+                              path.EndsWith(".RyGT.ini.partial", StringComparison.OrdinalIgnoreCase) ||
+                              path.EndsWith(GameInfo.SettingsSuffix + ".partial", StringComparison.OrdinalIgnoreCase))) return true;
             return ProtectedFiles.Any(f => string.Equals(f, path, StringComparison.OrdinalIgnoreCase));
         }
 

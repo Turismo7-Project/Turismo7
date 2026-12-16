@@ -11,7 +11,7 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     class ControlsForm : Form
     {
@@ -290,7 +290,7 @@ namespace RyGT
             int player = keyboardPlayer.SelectedIndex + 1;
             string keyboardTarget = player > 1 ? ":" + player : "";
             var text = new StringBuilder();
-            text.AppendLine("# Made by RyGT Launcher (Controls). Lines it does not manage are kept at the end.");
+            text.AppendLine("# Made by Turismo7 (Controls). Lines it does not manage are kept at the end.");
             text.AppendLine();
             text.AppendLine("# Keyboard bindings" + (player > 1 ? " (player " + player + ")" : ""));
             foreach (var row in Rows)

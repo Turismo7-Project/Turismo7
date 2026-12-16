@@ -13,7 +13,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 
-namespace RyGT
+namespace Turismo7
 {
     class Wheel
     {
@@ -149,8 +149,7 @@ namespace RyGT
         {
             inputPath = Path.Combine(root, "ryty-input.ini");
             wheelPath = SettingsPath(root, game);
-            probePath = Path.Combine(root, "tools", "ryty-wheel-probe.exe");
-            if (!File.Exists(probePath)) probePath = Path.Combine(root, "ryty-wheel-probe.exe");
+            probePath = DistributionTools.WheelProbe(root);
             Load();
         }
 
@@ -168,8 +167,8 @@ namespace RyGT
             if (probe != null) return;
             if (!File.Exists(probePath))
             {
-                Status = "tools\\ryty-wheel-probe.exe is missing, so the wheel cannot be detected here. " +
-                         "You can still edit ryty-input.ini by hand.";
+                Status = "The Turismo7 wheel probe is missing. " +
+                         "The game can still read your wheel settings.";
                 return;
             }
             try
@@ -768,7 +767,7 @@ namespace RyGT
                 { "Present", PresentIds[Math.Max(0, Math.Min(PresentIds.Length - 1, Present))] },
             };
             var settingsSource = SettingsSource(wheelPath);
-            var lines = File.Exists(settingsSource) ? File.ReadAllLines(settingsSource).ToList() : new List<string> { "# Racing wheel settings for RyGT (also editable in the launcher)." };
+            var lines = File.Exists(settingsSource) ? File.ReadAllLines(settingsSource).ToList() : new List<string> { "# Racing wheel settings for Turismo7 (also editable in the launcher)." };
             var written = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             for (int i = 0; i < lines.Count; ++i)
             {

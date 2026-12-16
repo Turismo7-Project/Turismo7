@@ -28,7 +28,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace RyGT.Server
+namespace Turismo7.Server
 {
     /// A Vegas message: 01 01 | flags (0x80: not compressed) | 00 | 12-byte nonce |
     /// HMAC-SHA256 of the ciphertext | ChaCha20 (RFC 8439, counter 0) of the payload, which is a

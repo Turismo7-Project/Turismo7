@@ -24,7 +24,7 @@ using System.Linq;
 using System.Text;
 using System.Web.Script.Serialization;
 
-namespace RyGT
+namespace Turismo7
 {
     static class SharedControls
     {
@@ -236,7 +236,7 @@ namespace RyGT
 
         public FeelTest(string root)
         {
-            helperPath = Path.Combine(root, "tools", "ryty-feel-test.exe");
+            helperPath = DistributionTools.WheelTest(root);
             if (!File.Exists(helperPath)) helperPath = Path.Combine(root, "ryty-feel-test.exe");
         }
 

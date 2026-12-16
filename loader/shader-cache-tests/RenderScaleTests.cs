@@ -1,5 +1,5 @@
 using System; using System.Linq; using System.IO; using System.Drawing; using System.Diagnostics;
-namespace RyGT { class RenderScaleTests {
+namespace Turismo7 { class RenderScaleTests {
 static void Check(bool value,string message){if(!value)throw new Exception(message);}
 static void SizeIs(int w,int h,string p,int sw,int sh){Check(RenderResolution.Calculate(w,h,p)==new Size(sw,sh),p+" size");}
 static void Main(){
@@ -121,6 +121,11 @@ bool gt7TallMenus=true;
 Func<bool,string,string,string,Size,RenderResolution.ScenePlan> plan=(g,preset,mode,pro,output)=>RenderResolution.Plan(g,preset,mode,pro,output,saved,name=>name=="RYGT_TALL_SCREEN"?tallRenderer:name=="RYGT_GT7_TALL_MENUS"?gt7TallMenus:name=="RYGT_TALL_SCENE"&&tallScene);
 Func<RenderResolution.ScenePlan,string> told=p=>String.Join(" ",new[]{p.Scene.HasValue?p.Scene.Value.Width+"x"+p.Scene.Value.Height:"game",p.Aspect,p.Kind,p.Wide?"wide":"",p.Tall?"tall":"",p.FromShape?"shape":"",p.SportPicture?"picture":"",p.Refusal!=null?"refused":""}.Where(s=>s!=""));
 Size wide1080 = new Size(2560,1080), wide1600 = new Size(3840,1600), superwide = new Size(5120,1440), tall = new Size(1920,1200);
+Check(RenderResolution.UseNativeGt7Ultrawide(false,"21:9",wide1080),"the GT7 21:9 profile selects native 2560x1080");
+Check(RenderResolution.UseNativeGt7Ultrawide(false,"auto",wide1080),"GT7 Match the window selects native 2560x1080");
+Check(!RenderResolution.UseNativeGt7Ultrawide(false,"16:9",wide1080) &&
+      !RenderResolution.UseNativeGt7Ultrawide(false,"21:9",fhd) &&
+      !RenderResolution.UseNativeGt7Ultrawide(true,"21:9",wide1080),"other shapes, outputs and GT Sport keep their normal settings");
 Check(RenderResolution.SportFillRefusal(saved)==null,"GT Sport fills with the native renderer by default");
 Check(RenderResolution.SavedShape(saved,"game")=="16:9" && !RenderResolution.SavedStretch(saved,"game") && told(plan(false,null,"game","off",wide1440))=="game 16:9" && told(plan(true,null,"game","off",wide1440))=="game 16:9","no saved shape is 16:9 in both games, and Native is the default");
 profile["aspect_ratio"]="auto";

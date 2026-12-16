@@ -13,4 +13,8 @@ A primeira candidata está disponível na [Release privada v1.0.0-rc.1](https://
 
 A branch `main` agora abre diretamente no GT7 e oferece apenas o GT7 no RecompLauncher. A compatibilidade técnica do GT Sport, incluindo o comando explícito e a cobertura de backup dos saves no manifesto, continua disponível.
 
-Priorizar o GT7 em testes de corrida, persistência, dispositivos de entrada e medições de tempo de quadro, uso de VRAM e cache de shaders. Repetir as medições na mesma pista, carro, resolução e perfil gráfico antes de comparar mudanças no renderer. Também faltam um Windows limpo e validação em AMD RDNA2, NVIDIA e Intel. O atualizador remoto permanece indisponível no repositório privado. A release candidata permanece com a tag atual.
+A integração local do [RyGT #229](https://github.com/RyGT-Team/RyGT/actions/runs/49440499599), revisão `e7799f6a7fdaf766a52d39379d9ff2171a62c571`, reúne o HDR híbrido da [PR #338](https://github.com/RyGT-Team/RyGT/pull/338) e a correção `FIX-GT7-269` de Sergey Samsonov. A cópia de testes fica em `.git/gt7-rygt229-runtime`. A validação visual inclui abertura, menus, garagem, carregamento e HUD em 2560 × 1080, com HDR ligado e desligado quando a tela suportar os dois modos.
+
+Os arquivos da candidata 1.0.1 estão descritos em [Notas da versão](RELEASE-1.0.1.md). Os patches de SDL2 e VMA que acompanham essa integração estão versionados e são aplicados sobre os gitlinks fixados durante a compilação Windows.
+
+Repetir as medições na mesma pista, carro, resolução e perfil gráfico antes de comparar mudanças no renderer. A lista de validação inclui um Windows limpo, sessão online completa, uma medição pareada em ultrawide e a ampliação do teste de hardware para NVIDIA e Intel. O atualizador remoto permanece indisponível no repositório privado.

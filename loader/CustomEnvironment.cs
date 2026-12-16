@@ -1,4 +1,4 @@
-﻿// FEAT-GTS-433: custom environment variables for GTSport.exe (FEAT-GTS-290: or GT7.exe), set in the launcher instead of a shell
+// FEAT-GTS-433: custom environment variables for GTSport.exe (FEAT-GTS-290: or GT7.exe), set in the launcher instead of a shell
 // (SHADGT_SO_CACHE, SHADGT_SO_HASH_MASK and the other renderer and runtime switches).
 // Saved in the game's <TitleId>.RyGT.ini (FEAT-GTS-291) as "env=<1|0>|NAME=VALUE" lines; enabled rows are applied last when the game starts.
 using System;
@@ -7,7 +7,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     class EnvVar
     {

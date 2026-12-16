@@ -1,0 +1,59 @@
+# Manual de pista do Turismo7
+
+[Voltar ao início](../README.md) · [Desempenho e qualidade](DESEMPENHO.md) · [Notas da versão](RELEASE-1.0.1.md)
+
+## 1. Preparar a garagem
+
+| Você precisa de | Onde usar |
+| --- | --- |
+| Windows x64 e driver gráfico com Vulkan | O renderer usa a GPU selecionada no launcher. Consulte a documentação da versão para conhecer o hardware testado. |
+| Cópia descriptografada do GT7, CUSA24769 | Em **Installation**, selecione a pasta que contém o executável e os dados do jogo. |
+| Atualização 1.71 | Indique a pasta de atualização se a cópia base ainda não a tiver incorporada. |
+| Módulos e fontes de sistema | Preencha os campos de firmware exigidos pelo preparador usando seus próprios arquivos. |
+| Pasta de instalação gravável | Extraia o ZIP inteiro. Reserve espaço para o perfil, logs, cache e arquivos temporários. |
+
+Na primeira abertura, use a engrenagem no canto superior direito ou **F2**. Clique em **Installation → Set up** e acompanhe o registro da preparação. Quando estiver pronto, volte ao início e clique em **Play**. A tela inicial usa o fundo fotográfico, o botão de jogar no centro inferior e a logomarca no canto inferior direito.
+
+**English (US)** é o padrão. Em **About → Launcher language**, escolha **Português (Brasil)**. A troca é imediata e fica salva em **Turismo7-Launcher.ini**. O idioma do jogo tem ajuste próprio. Algumas mensagens técnicas e opções experimentais aparecem em inglês.
+
+## 2. Ajustar a tela e os gráficos
+
+- Em **Display**, escolha o modo de janela. **Borderless fullscreen** usa a resolução atual da área de trabalho. Em tela cheia exclusiva, escolha a resolução e a taxa de atualização no launcher.
+- Em um monitor **2560 × 1080**, selecione essa resolução no Windows para usar o modo sem bordas. Escolha **21:9** ou a opção que acompanha a tela. A resolução interna e a resolução de saída têm controles separados.
+- O modo **Nativo** desenha a cena ultrawide nos perfis compatíveis. **Esticado** preenche a tela expandindo a imagem e pode distorcer elementos. A saída 21:9 cobre menus, corrida e transições.
+- Em **Graphics**, ajuste o modo de console, os efeitos, a reconstrução de imagem, a geração de quadros e o limite de FPS, conforme as opções disponíveis no seu hardware.
+- **HDR** depende da saída, driver e monitor. Confira a luminância de pico e compare com SDR ao diagnosticar cores ou brilho. A maioria dos ajustes de vídeo passa a valer na próxima abertura do GT7.
+
+## 3. Controles, câmera e recursos do GT7
+
+Em **Controls**, escolha teclado, gamepad ou volante. Use a detecção de entrada antes de reatribuir botões, pedais ou eixos. Vibração, força e gatilhos dependem do dispositivo. Durante a corrida, **F4** abre o menu de câmera nos modos compatíveis. [Referência da câmera](user/CAMERA_MANAGER.md)
+
+A aba **Trophies** lê os arquivos de troféus extraídos da sua cópia. O painel mostra a pasta e os arquivos esperados. Em **About → Folders**, estão os atalhos para os logs, shaders e fotos exportadas, quando disponíveis.
+
+Em **Online**, o anfitrião inicia os serviços incluídos e compartilha um convite. Quem entra usa a aba **Account** para autenticação e convite. A sessão depende da conectividade entre os jogadores. A candidata teve verificação de codificação e leitura de convites, inclusive os antigos. Uma partida online completa ainda precisa de validação. [Documentação do servidor](../server/README.md)
+
+## 4. Atualizar e preservar o progresso
+
+Feche o jogo e o launcher antes de atualizar. Extraia a candidata nova em uma pasta separada e restaure seus dados após conferir a versão. O launcher e o runtime conseguem ler ou migrar perfis anteriores. Se mover o jogo base ou a atualização, ajuste os caminhos em **Installation**.
+
+| Arquivo ou pasta | Conteúdo |
+| --- | --- |
+| **user/savedata/CUSA24769/** | Progresso local do GT7 |
+| **Turismo7-Launcher.ini** | Preferências do launcher |
+| **CUSA24769.Turismo7.ini** | Perfil do GT7, caminhos e opções por jogo |
+| **user/custom_configs/CUSA24769.json** | Configuração usada pelo runtime |
+| **user/input_config/** | Configurações de entrada |
+| **shaders/** | Cache reutilizável quando as revisões são compatíveis |
+| **Photos/** | Fotos exportadas |
+
+Os perfis podem conter caminhos locais e dados de conta. Remova esses dados de uma cópia antes de compartilhá-la.
+
+## 5. Diagnóstico rápido
+
+| Sintoma | O que conferir |
+| --- | --- |
+| **Play** indisponível | Resultado da preparação, pastas selecionadas e se existe outra instância do jogo. |
+| Resolução muda ao entrar na pista | Resolução do Windows no modo sem bordas, resolução de saída, resolução interna e proporção no painel **Display**. |
+| Primeira passagem tem travadas | Repita a mesma pista com o cache preenchido e compare os tempos de quadro. |
+| FPS semelhante em resoluções diferentes | Confira limite de FPS, sincronização, carga da GPU e núcleos e processadores lógicos do Windows. [Como medir](DESEMPENHO.md) |
+| Erro ao iniciar | Abra a pasta de logs em **About**. Ao relatar o erro, inclua versão do Turismo7, GPU, driver e a etapa em que ocorreu. |

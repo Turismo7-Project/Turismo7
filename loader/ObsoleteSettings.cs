@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     static class ObsoleteSettings
     {
@@ -103,8 +103,8 @@ namespace RyGT
                 Text = (renames ? "Your settings contain one or more obsolete entries:\n\n    "
                                 : "Your config file contains one or more obsolete entries:\n\n    ") +
                        string.Join("\n    ", Shorten(entries)) +
-                       "\n\nNothing in this version of RyGTS reads them" + (renames ? " under these names" : "") +
-                       ". Consider that an older RyGTS may still use them." +
+                       "\n\nNothing in this version of Turismo7 reads them" + (renames ? " under these names" : "") +
+                       ". Consider that an older launcher may still use them." +
                        (renames ? "\n\nThe switches are now named after where they take effect: SHADGT_ for the renderer, " +
                                   "RYGT_ for the runtime, SHARED_ for both." : "") +
                        "\n\nDo you wish to let the launcher " + (renames ? "update" : "remove") + " them for you now? " +

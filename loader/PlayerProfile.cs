@@ -1,4 +1,4 @@
-﻿// FEAT-RT-154: the Game page's Player section, the player's name and country (flag) as a PS4 gives them
+// FEAT-RT-154: the Game page's Player section, the player's name and country (flag) as a PS4 gives them
 // to the game.
 //   Name: General.player_names, its first entry, in the selected game's settings (the controller ports
 //         window edits the same list). libSceUserService answers sceUserServiceGetUserName with it.
@@ -15,7 +15,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     static class PlayerProfile
     {

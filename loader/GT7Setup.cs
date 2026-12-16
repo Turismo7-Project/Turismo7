@@ -8,7 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Xml;
 
-namespace RyGT
+namespace Turismo7
 {
     internal sealed class GameLayout
     {

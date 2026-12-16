@@ -11,7 +11,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
 
-namespace RyGT
+namespace Turismo7
 {
     /// The order is the home view's game list.
     enum GameKind { GTSport = 0, GT7 = 1 }
@@ -38,9 +38,7 @@ namespace RyGT
         /// folder; until then (and for a copy started by hand) both names count.
         public string LegacyExeName;
         public string LegacyProcessName;
-        public string IniName;      // "CUSA03220.RyGT.ini" (FEAT-GTS-291: <TitleId>.RyGT.ini)
         public string Product;      // "RyGT" for both (FIX-RT-010: one launcher, one name in its UI)
-        public string TitleAccent;  // "SPORT": the home view's title is GRAN TURISMO <accent>
         public string WindowTitle;
         /// The launcher's accent while this game is picked: red for GT Sport, blue for GT7.
         public Color Accent, AccentHover, AccentText;
@@ -50,7 +48,7 @@ namespace RyGT
             Kind = GameKind.GTSport, Key = "gts", Name = "Gran Turismo Sport", Short = "GT Sport", TitleId = "CUSA03220",
             ExeName = "Gran Turismo Sport.exe", ProcessName = "Gran Turismo Sport",
             LegacyExeName = "GTSport.exe", LegacyProcessName = "GTSport",
-            IniName = "CUSA03220.RyGT.ini", Product = LauncherVersion.Product, TitleAccent = "SPORT",
+            Product = LauncherVersion.Product,
             WindowTitle = LauncherVersion.Product + " - Gran Turismo Sport",
             Accent = Color.FromArgb(199, 32, 43), AccentHover = Color.FromArgb(230, 52, 65), AccentText = Color.FromArgb(255, 117, 122)
         };
@@ -60,9 +58,9 @@ namespace RyGT
             Kind = GameKind.GT7, Key = "gt7", Name = "Gran Turismo 7", Short = "GT7", TitleId = "CUSA24769",
             ExeName = "Gran Turismo 7.exe", ProcessName = "Gran Turismo 7",
             LegacyExeName = "GT7.exe", LegacyProcessName = "GT7",
-            IniName = "CUSA24769.RyGT.ini", Product = LauncherVersion.Product, TitleAccent = "7",
+            Product = LauncherVersion.Product,
             WindowTitle = LauncherVersion.Product + " - Gran Turismo 7",
-            Accent = Color.FromArgb(24, 96, 196), AccentHover = Color.FromArgb(44, 120, 224), AccentText = Color.FromArgb(92, 162, 255)
+            Accent = Color.FromArgb(194, 32, 50), AccentHover = Color.FromArgb(217, 44, 62), AccentText = Color.FromArgb(255, 118, 126)
         };
 
         public static GameInfo Of(GameKind kind) { return kind == GameKind.GT7 ? GT7 : GTSport; }
@@ -101,7 +99,34 @@ namespace RyGT
 
         /// FEAT-GTS-291: the launcher's settings for the game in a folder, <TitleId>.RyGT.ini, which the runtime
         /// reads too (game=, update=, stdout_level=, online play's keys; core/libs/GameSerial.hpp).
-        public string IniPath(string folder) { return Path.Combine(folder, IniName); }
+        // FIX-RT-183: keep the installed runtime and launcher on the same settings file.
+        internal const string SettingsSuffix = ".Turismo7.ini";
+        const string ProfileMarker = "TURISMO7_PROFILE_INI/1";
+        static readonly Dictionary<string, Tuple<long, DateTime, bool>> profileSupport =
+            new Dictionary<string, Tuple<long, DateTime, bool>>(StringComparer.OrdinalIgnoreCase);
+
+        internal string LegacyIniPath(string folder) { return Path.Combine(folder, TitleId + ".RyGT.ini"); }
+        public string IniPath(string folder)
+        {
+            var runtime = new FileInfo(Path.Combine(folder, "libs", "libc.prx"));
+            return runtime.Exists && !SupportsProfileName(runtime)
+                ? LegacyIniPath(folder) : Path.Combine(folder, TitleId + SettingsSuffix);
+        }
+
+        static bool SupportsProfileName(FileInfo runtime)
+        {
+            lock (profileSupport)
+            {
+                Tuple<long, DateTime, bool> cached;
+                long size = runtime.Length;
+                DateTime time = runtime.LastWriteTimeUtc;
+                if (profileSupport.TryGetValue(runtime.FullName, out cached) && cached.Item1 == size && cached.Item2 == time)
+                    return cached.Item3;
+                bool supported = App0Layout.FileContains(runtime.FullName, ProfileMarker);
+                profileSupport[runtime.FullName] = Tuple.Create(size, time, supported);
+                return supported;
+            }
+        }
 
         /// FEAT-GTS-291: the game's own folder in a runtime folder's convert (Set up's work folder), temp0 or
         /// data: convert\<TitleId>, temp0\<TitleId>, data\<TitleId>.
@@ -422,12 +447,13 @@ namespace RyGT
         }
     }
 
-    /// RyGT-Launcher.ini beside the launcher: "game=gts|gt7" (the game picked last) and "gts_root=" /
+    /// Turismo7-Launcher.ini beside the launcher: "game=gts|gt7" (the game picked last) and "gts_root=" /
     /// "gt7_root=" (each game's folder; empty: found as below). Other lines are kept as they are. Each
     /// game's own settings stay in its folder's <TitleId>.RyGT.ini (FEAT-GTS-291; RyGT.ini and RyGT7.ini before).
     sealed class LauncherState
     {
-        public const string FileName = "RyGT-Launcher.ini";
+        public const string FileName = "Turismo7-Launcher.ini";
+        public const string LegacyFileName = "RyGT-Launcher.ini"; // FEAT-RT-182: read preferences saved by older launchers.
         readonly string launcherRoot, path;
         readonly List<string> otherLines = new List<string>();
         readonly Dictionary<GameKind, string> roots = new Dictionary<GameKind, string> { { GameKind.GTSport, "" }, { GameKind.GT7, "" } };
@@ -436,6 +462,7 @@ namespace RyGT
         public GameKind Last;
         /// Set for the tests and --setup --game: nothing is written back.
         public bool Transient;
+        public string Language = LauncherText.English; // FEAT-RT-182: independent of the game's system language.
 
         public LauncherState(string launcherRoot)
         {
@@ -443,14 +470,16 @@ namespace RyGT
             path = Path.Combine(launcherRoot, FileName);
             // Without a file: the game whose folder the launcher is in (GT Sport unless it is a ryGT7 folder).
             Last = LooksLikeGt7(launcherRoot) ? GameKind.GT7 : GameKind.GTSport;
-            if (!File.Exists(path)) return;
+            string source = File.Exists(path) ? path : Path.Combine(launcherRoot, LegacyFileName);
+            if (!File.Exists(source)) return;
             try
             {
-                foreach (var line in File.ReadAllLines(path))
+                foreach (var line in File.ReadAllLines(source))
                 {
                     int eq = line.IndexOf('=');
                     string key = eq < 0 ? "" : line.Substring(0, eq).Trim(), value = eq < 0 ? "" : line.Substring(eq + 1).Trim();
                     if (key == "game") { var game = GameInfo.Parse(value); if (game.HasValue) Last = game.Value; }
+                    else if (key == "launcher_language") Language = LauncherText.Normalize(value);
                     else if (key == "gts_root") roots[GameKind.GTSport] = value;
                     else if (key == "gt7_root") roots[GameKind.GT7] = value;
                     else otherLines.Add(line);
@@ -463,6 +492,7 @@ namespace RyGT
         {
             if (Transient) return;
             var lines = new List<string> { "game=" + GameInfo.Of(Last).Key, "gts_root=" + roots[GameKind.GTSport], "gt7_root=" + roots[GameKind.GT7] };
+            lines.Add("launcher_language=" + Language);
             lines.AddRange(otherLines);
             File.WriteAllLines(path, lines);
         }
@@ -536,6 +566,44 @@ namespace RyGT
         }
     }
 
+    // FEAT-RT-182: packaged tools carry Turismo7 names. Existing installations can still use their original binaries.
+    static class DistributionTools
+    {
+        public const string ServerExecutable = "Turismo7Server.exe", LegacyServerExecutable = "RyGTServer.exe";
+
+        public static string Converter(string root)
+        {
+            return Find(Path.Combine(root, "converter", "Turismo7Converter.exe"), Path.Combine(root, "converter", "ryty.exe"));
+        }
+
+        public static string WheelProbe(string root)
+        {
+            return Find(Path.Combine(root, "tools", "Turismo7WheelProbe.exe"),
+                Path.Combine(root, "tools", "ryty-wheel-probe.exe"), Path.Combine(root, "ryty-wheel-probe.exe"));
+        }
+
+        public static string Server(string folder)
+        {
+            return Find(Path.Combine(folder, ServerExecutable), Path.Combine(folder, LegacyServerExecutable));
+        }
+
+        public static string WheelTest(string root)
+        {
+            return Find(Path.Combine(root, "tools", "Turismo7WheelTest.exe"), Path.Combine(root, "tools", "ryty-feel-test.exe"));
+        }
+
+        public static string DlssPlugin(string folder)
+        {
+            return Find(Path.Combine(folder, "Turismo7DLSS.dll"), Path.Combine(folder, "ryGT_dlss.dll"));
+        }
+
+        static string Find(string primary, params string[] legacy)
+        {
+            if (File.Exists(primary)) return primary;
+            return Array.Find(legacy, File.Exists) ?? primary;
+        }
+    }
+
     /// FEAT-GTS-291: each game's own app0 in a runtime folder is app0\<serial> (app0\CUSA03220 for GT Sport,
     /// app0\CUSA24769 for GT7), so two games can share one folder. It is the first layer of the game's /app0
     /// (the update and the base game folders come after it; core/libs/prx/libc/include/AppOverlay.hpp) and
@@ -570,7 +638,7 @@ namespace RyGT
         public static bool Supported(string root)
         {
             return FileContains(Path.Combine(root, "libs", "libc.prx"), RuntimeMarker) &&
-                   FileContains(Path.Combine(root, "converter", "ryty.exe"), ConverterMarker);
+                   FileContains(DistributionTools.Converter(root), ConverterMarker);
         }
 
         /// The folder Set up writes the converted modules' folder (sce_module) into, and the converter's --app0
@@ -787,12 +855,19 @@ namespace RyGT
         /// Renames (GT Sport) or merges (GT7) the old settings files into <TitleId>.RyGT.ini.
         public static void MoveIni(string root, GameInfo game, bool owns, List<string> notes, string date, string stamp)
         {
-            if (!owns) return;
             bool gt7 = game.Kind == GameKind.GT7;
             string target = game.IniPath(root), old = Path.Combine(root, OldIni), old7 = Path.Combine(root, OldGt7Ini);
+            string legacy = game.LegacyIniPath(root);
+            string name = Path.GetFileName(target);
+            // FIX-RT-183: the serial identifies the owner even when both games share the folder.
+            if (target != legacy && !File.Exists(target) && File.Exists(legacy))
+            {
+                File.Move(legacy, target);
+                notes.Add("Settings: renamed the original game profile to " + name + ".");
+            }
+            if (!owns) return;
             bool hasOld = File.Exists(old), hasOld7 = gt7 && File.Exists(old7);
             if (!hasOld && !hasOld7) return;
-            string name = game.IniName;
             if (!File.Exists(target))
             {
                 if (!gt7)

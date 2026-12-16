@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace RyGT
+namespace Turismo7
 {
     static class LogFiles
     {

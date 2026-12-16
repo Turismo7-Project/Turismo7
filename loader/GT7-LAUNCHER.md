@@ -1,12 +1,12 @@
-# ryGT7 launcher
+# Turismo7 launcher
 
 The Windows launcher is based on ryGT's launcher at upstream commit `a42bb529` (2026-10-24).
 It uses Windows' .NET Framework 4.x and does not require Python for setup or play.
 
 ## Player setup
 
-1. Extract the complete ryGT7 release to a writable folder, separate from the source game folders.
-2. Run `RyGTLauncher.exe`.
+1. Extract the complete Turismo7 release to a writable folder, separate from the source game folders.
+2. Run `Turismo7.exe`.
 3. Select your decrypted **Gran Turismo 7 base game, CUSA24769**. Select the folder containing
    `eboot.bin`, `sce_sys/param.sfo`, `sce_module`, and `contents` with `gt.idx` and the `gt*.vol` archives.
 4. If your update is already merged into that folder, leave **Update** empty. Otherwise select the
@@ -15,7 +15,7 @@ It uses Windows' .NET Framework 4.x and does not require Python for setup or pla
 5. Select your PS4 firmware's system modules and the fonts folder containing `font` and `font2`.
 6. Press **Set up**. Once it finishes, press **Play**.
 
-ryGT7 can be on any drive. Keep the source game/update folders in place after setup: the game reads
+Turismo7 can be on any drive. Keep the source game/update folders in place after setup: the game reads
 its files from them (nothing is copied or linked). Source game files are never patched. Conversion fixes apply only to the temporary ELF.
 
 Setup rejects other title IDs, malformed metadata, incomplete folders, and updates older than
@@ -62,7 +62,7 @@ extraction, opening-movie patch, widescreen camera patch, wet-reflection toggle,
 and old-renderer selection are removed. The inactive splash-screen precompile control is also
 omitted for this renderer build. GT7 uses the native renderer and precise readbacks.
 
-Paths are stored locally in `CUSA24769.RyGT.ini` (FEAT-GTS-291; `RyGT7.ini` and the `RyGT.ini` it was mirrored
+Paths are stored locally in `CUSA24769.Turismo7.ini` (FEAT-GTS-291; `RyGT7.ini` and the `RyGT.ini` it was mirrored
 into are merged into it), which the runtime reads too. Logs, shaders, converted output (`convert\CUSA24769`) and
 saves stay in the game's folder, each under GT7's serial, so GT Sport may share the folder.
 GT7's settings are `user/custom_configs/CUSA24769.json`, its shader files `shaders/CUSA24769*` and its
@@ -78,7 +78,7 @@ The **Account** page holds the online account: your online ID, joining a friend'
 FEAT-GTS-291: GT7 has the same updater as GT Sport (`Updater.cs`, RyGT-Team/RyGT releases on GitHub; ryGT7's GitLab updater is gone). Settings > About > Updates has the check at start, the Stable, Prerelease and Nightly channels, Check now and Roll back. A newer build shows a notice and an **Update** button on the home view; it downloads the package, checks its SHA-256 and every file against the package's list, moves the files it replaces to `update\backup-<old version>`, copies the new ones in and restarts RyGTLauncher.exe. Only a package with GT7's files (`patches\CUSA24769.xml`) updates a ryGT7 folder; `user\`, `shaders\`, the converted game and the .ini files are never written. A ryGT7 folder from a GitLab release can't be updated this way until a RyGTS package for GT7 is published and installed in it.
 
 - **Host:** with the online ID from the Account page, pick the address friends reach you at, then **Start hosting**. It starts
-  `server\shadnet\shadnet.exe` (PSN sign-in) and `server\RyGTServer.exe` (GT7's online service and
+  `server\shadnet\shadnet.exe` (PSN sign-in) and `server\Turismo7Server.exe` (GT7's online service and
   rooms), makes your account, and shows an invite code (`RYGT-...`: your address, the server's port
   and the invite token). For friends over the internet, press **Find my internet address** and forward
   TCP 7890, 31313 and 31315 and TCP and UDP 3658 on your router to this PC.
@@ -87,13 +87,13 @@ FEAT-GTS-291: GT7 has the same updater as GT Sport (`Updater.cs`, RyGT-Team/RyGT
 - **Play online** sets `online=1` and starts the game; **Allow through firewall** adds Windows Firewall
   rules for `GT7.exe` (players' games connect to each other on port 3658) and the server ports.
 
-The settings go into `CUSA24769.RyGT.ini` (`online`, `online_id`, `online_server`, `online_address`,
+The settings go into `CUSA24769.Turismo7.ini` (`online`, `online_id`, `online_server`, `online_address`,
 `game_log=1`, which also turns on the hook that signs GT7 in), `user\users.json` (player 1's shadNet
 account) and the shadNet addresses in the game's config. See [the server README](../server/README.md#gt7).
 
 ## Build and check
 
-Run `build.cmd <output-folder>` from a Windows command prompt. It builds `RyGTLauncher.exe` using the
+Run `build.cmd <output-folder>` from a Windows command prompt. It builds `Turismo7.exe` using the
 C# compiler included with .NET Framework; it does not copy runtime libraries or game files.
 
 Run `test-gt7.cmd <temporary-output-folder>` for synthetic setup regression checks. Optionally
@@ -103,6 +103,6 @@ to verify the conversion fix byte for byte. Or verify the Offline mode patch byt
 The tests retain their temporary fixtures for inspection.
 
 `RyGTLauncher.exe --snapshot <output.png> home --game gt7` renders the Home page; `settings` and `controls` select
-the other pages. `RyGTLauncher.exe --setup --game gt7` performs setup using the paths in `CUSA24769.RyGT.ini`.
+the other pages. `RyGTLauncher.exe --setup --game gt7` performs setup using the paths in `CUSA24769.Turismo7.ini`.
 
 GPL-2.0-only, retaining the upstream launcher license.

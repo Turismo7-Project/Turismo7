@@ -95,14 +95,26 @@ bool Load() {
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
     std::wstring dir{exe};
     dir = dir.substr(0, dir.find_last_of(L"\\/"));
-    const std::wstring path = dir + L"\\dlss\\ryGT_dlss.dll";
+    // FIX-RT-183: try the renamed package plugin while accepting old installations.
+    const std::wstring path = dir + L"\\dlss\\Turismo7DLSS.dll";
     HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!module) {
-        LOG_WARNING(Render_Vulkan,
-                    "ryGT DLSS: dlss_enabled is on but neither dlss\\sl.dlss.dll (the "
-                    "launcher's Download NVIDIA DLSS button) nor dlss\\ryGT_dlss.dll could be "
+        const std::wstring legacy = dir + L"\\dlss\\ryGT_dlss.dll";
+        module = LoadLibraryExW(legacy.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    }
+    if (!module) {
+        if (RytyDlssG::HybridRequested()) {
+            // FEAT-GT7-267
+            LOG_WARNING(Render_Vulkan,
+                        "Hybrid HDR DLSS: cannot load the Turismo7 DLSS plugin (error {}); using FSR",
+                        GetLastError());
+        } else {
+            LOG_WARNING(Render_Vulkan,
+                    "Turismo7 DLSS: dlss_enabled is on but neither dlss\\sl.dlss.dll (the "
+                    "launcher's Download NVIDIA DLSS button) nor the Turismo7 plugin could be "
                     "loaded (error {}); using FSR",
                     GetLastError());
+        }
         return false;
     }
     const auto version = reinterpret_cast<PFN_RygtDlss_ApiVersion>(

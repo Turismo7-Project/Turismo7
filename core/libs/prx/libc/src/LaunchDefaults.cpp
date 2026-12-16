@@ -128,7 +128,7 @@ void Apply() {
     const std::string configPath;
     const std::string config;
 #endif
-    // As the launcher's StartGame (loader/RyGTLoader.cs) sets them; keep the two in step.
+    // As the launcher's StartGame (loader/Turismo7Launcher.cs) sets them; keep the two in step.
     SetIfMissing("RYTY_INTEROP_BASE", "8000000000");
     // FIX-RT-002: GT7's GPU culling memory as one range, gap included. In PS4 Pro mode its larger
     // depth pyramid moves visibility data into 0x10201de000-0x1020235000, between the ranges
@@ -144,9 +144,10 @@ void Apply() {
     SetIfMissing("RYGT_DRIVER_CACHE_MAX_MB", std::to_string(cacheMb));
     // FIX-RT-037: the launcher's "AMD graphics fix" is gone; a saved amd_graphics_fix=true no longer
     // sets RYGT_AMD_SINGLE_SAMPLE_BARYCENTRIC (the renderer's default, off, applies).
-    SetIfMissing("RYGT_DLSSG_FRAMES", std::to_string(Clamp(Setting(config, "dlssg_frames"), 1, 1, 5)));
+    // FIX-GT7-269
+    SetIfMissing("SHADGT_DLSSG_FRAMES", std::to_string(Clamp(Setting(config, "dlssg_frames"), 1, 1, 5)));
     const std::string quality = Setting(config, "upscale_quality");
-    SetIfMissing("RYGT_UPSCALE_QUALITY", quality.empty() ? "auto" : quality);
+    SetIfMissing("SHADGT_UPSCALE_QUALITY", quality.empty() ? "auto" : quality);
     const std::string bias = Setting(config, "texture_lod_bias");
     SetIfMissing("RYGT_TEXTURE_LOD_BIAS", bias.empty() ? "0" : bias);
     // FEAT-RT-032: the game language (General.system_language, a PS4 language id).
@@ -169,6 +170,9 @@ const char* RunningGameSerial() { return GameSerial::GameSerial(); }
 
 // FEAT-GTS-291: SettingsIni.hpp.
 extern "C" const char* RuntimeSettingsIni_nid_no_patch() {
+    // FIX-RT-183: keep this marker in the binary so the launcher can recognize the new profile layout.
+    static const volatile char profile_marker[] = "TURISMO7_PROFILE_INI/1";
+    (void)profile_marker[0];
     thread_local std::string path;
     path = GameSerial::SettingsIniPath(std::filesystem::path(), GameSerial::GameSerial()).string();
     return path.c_str();

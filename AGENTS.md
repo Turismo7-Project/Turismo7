@@ -129,7 +129,7 @@ files to the list in `build.cmd` and to `SOURCES` in `loader\test-launcher.cmd`,
 launcher and runs its checks (`loader\test-launcher.cmd <output folder>`).
 
 The launcher is for both GT Sport and GT7 (FEAT-GTS-290, `loader/UNIFIED-LAUNCHER.md`): what both games
-share is in `RyGTLoader.cs`, what only one has in `GtsPages.cs` or `Gt7Pages.cs`. Each game keeps its own
+share is in `Turismo7Launcher.cs`, what only one has in `GtsPages.cs` or `Gt7Pages.cs`. Each game keeps its own
 settings file (`<serial>.RyGT.ini`) and launch environment, and every name it writes in a folder follows its serial,
 so both games may share one folder (FEAT-GTS-291); change one game's launch only in its own file.
 

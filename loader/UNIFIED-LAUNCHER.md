@@ -29,7 +29,7 @@ and says where each feature lives now. FEAT-GTS-291 (0.3.1) gave it its own name
     are clearly the game's; the old files are kept as `.moved-<date>`, folders move in three steps, and each step is in
     `logs\<serial>\setup.log`.
 
-  Only the launcher's own state is new. It lives in `RyGT-Launcher.ini` beside RyGTLauncher.exe: `game=gts|gt7` (the
+  The launcher's own state lives in `Turismo7-Launcher.ini` beside `Turismo7.exe`. Older installations can still provide `RyGT-Launcher.ini`. It stores `game=gts|gt7` (the
   game picked last), and `gts_root=` / `gt7_root=` from older launchers, kept but not used (FEAT-RT-005). The launcher keeps
   any other lines in that file. A GT Sport player who never opens GT7 gets no new file, and nothing in
   their folder changes.
@@ -60,8 +60,8 @@ and says where each feature lives now. FEAT-GTS-291 (0.3.1) gave it its own name
 
 | File | What |
 |---|---|
-| `GameTarget.cs` | `GameKind`, `GameInfo` (names, exe, ini, colours), `LauncherState` (RyGT-Launcher.ini, folders) |
-| `RyGTLoader.cs` | shared look and helpers, the shell (home view, game list, sidebar, fade), the shared pages (Game, Shaders, About, Advanced), Set up and Play dispatch |
+| `GameTarget.cs` | `GameKind`, `GameInfo` (names, exe, ini, colours), `LauncherState` (Turismo7-Launcher.ini, folders) |
+| `Turismo7Launcher.cs` | shared look and helpers, the shell (home view, game list, sidebar, fade), the shared pages (Game, Shaders, About, Advanced), Set up and Play dispatch |
 | `GtsPages.cs` | GT Sport only: Display/Graphics/Controls pages, Set up, launch (from RyGTS's RyGTLoader.cs) |
 | `Gt7Pages.cs` | GT7 only: Display/Graphics/Controls pages, Set up, launch (from ryGT7's RyGTLoader.cs) |
 | `GT7Setup.cs`, `Bindings.cs`, `ControlsPage.cs`, `Wheel.cs`, `DlssDownload.cs`, `Online.cs` | from ryGT7, unchanged except `Online.cs` calling `PlayGt7` |
@@ -89,7 +89,7 @@ and says where each feature lives now. FEAT-GTS-291 (0.3.1) gave it its own name
 | Advanced page | FEAT-GTS-437..275: switch walker (SHADGT_/RYGT_/SHARED_), descriptions, profiles, renames | an older copy (RYGT_/SHADGT_, no profiles) | **shared**: RyGTS's page for both, with each game's launcher-managed variables |
 | Obsolete settings prompt | FEAT-GTS-469/275 | none | GT Sport only |
 | Custom environment | env= lines in CUSA03220.RyGT.ini | env= lines in CUSA24769.RyGT.ini | **shared** (`CustomEnvironment`), saved in the game's ini |
-| Environment written at start | `RYGT_LOG_DIRECTORY`, `RYGT_HDD_STREAMING`, `SHADGT_ANTI_LAG`, `SHADGT_SHADER_OBJECT` (always 0 since FIX-RT-028), `SHADGT_MANIFEST_*`, render scale (`SHADGT_PATCH`, `SHADGT_SCENE_*`), custom | `RYGT_LOG_DIRECTORY`, `RYTY_INTEROP_BASE`, `RYGT_NATIVE_INPLACE_*`, `SHADGT_FPS_LOCK`, `RYGT_DRIVER_CACHE_MAX_MB`, `RYGT_AMD_SINGLE_SAMPLE_BARYCENTRIC`, `RYGT_MANIFEST_*`, `RYGT_COMPILE_PACK`, `RYGT_DLSSG_FRAMES`, `RYGT_UPSCALE_QUALITY`, `RYGT_TEXTURE_LOD_BIAS`, `RYGT_DLSS_TEMPORAL_MIP_*`, `RYGT_NEO*`, custom | unchanged per game |
+| Environment written at start | `RYGT_LOG_DIRECTORY`, `RYGT_HDD_STREAMING`, `SHADGT_ANTI_LAG`, `SHADGT_SHADER_OBJECT` (always 0 since FIX-RT-028), `SHADGT_MANIFEST_*`, render scale (`SHADGT_PATCH`, `SHADGT_SCENE_*`), custom | `RYGT_LOG_DIRECTORY`, `RYTY_INTEROP_BASE`, `RYGT_NATIVE_INPLACE_*`, `SHADGT_FPS_LOCK`, `RYGT_DRIVER_CACHE_MAX_MB`, `RYGT_AMD_SINGLE_SAMPLE_BARYCENTRIC`, `RYGT_MANIFEST_*`, `RYGT_COMPILE_PACK`, `SHADGT_DLSSG_FRAMES`, `SHADGT_UPSCALE_QUALITY`, `RYGT_TEXTURE_LOD_BIAS`, `RYGT_DLSS_TEMPORAL_MIP_*`, `RYGT_NEO*`, custom | unchanged per game |
 | Log rotation, portable temp | yes | yes | **shared** |
 | Device loss | restart once | restart once | no restart, a line in the game's setup log (FIX-GTS-491, 0.3.2) |
 | AMD Software entry, build SHA-256 record | yes | no | GT Sport only |
@@ -100,7 +100,7 @@ and says where each feature lives now. FEAT-GTS-291 (0.3.1) gave it its own name
 `loader\test-launcher.cmd <out>` builds RyGTLauncher.exe and runs:
 
 - `UnifiedLauncherTests.cs`:
-  - RyGT-Launcher.ini defaults, round trip and unknown lines
+  - Launcher preference defaults, legacy filename detection, round trip and unknown lines
   - one folder for both games (GTSport.exe and GT7.exe side by side, each game's files apart) or one each
   - each game's `<serial>.RyGT.ini` written back byte for byte, and the moves of RyGT.ini, RyGT7.ini, convert, temp0 and data
   - the colours and the fade's midpoint

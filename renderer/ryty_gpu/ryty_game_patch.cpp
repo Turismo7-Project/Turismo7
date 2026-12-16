@@ -5176,6 +5176,9 @@ void PS4_SYSV_ABI ConfigureTargets() {
     if (base_targets && (changed || (wide && std::atomic_ref<float>(*aspect).load(std::memory_order_relaxed) != ratio))) {
         const u32 race_flip = PackedExtent(output_width, output_height);
         const u32 menu_flip = PackedExtent(menu_width, menu_height);
+        const auto flip_extent = Gt7MenuLayout::FlipExtent({output_width, output_height},
+                                                         {menu_width, menu_height}, track, dlss_layout);
+        const u32 next_flip = PackedExtent(flip_extent.width, flip_extent.height);
         bool ready = true;
         for (u32 i = 0; i < 3; ++i) {
             const auto flip = *reinterpret_cast<u32*>(game + first_flip_size + i * 0x40);
@@ -5191,7 +5194,7 @@ void PS4_SYSV_ABI ConfigureTargets() {
                     DWORD ignored{};
                     VirtualProtect(aspect, sizeof(float), old, &ignored);
                     for (u32 i = 0; i < 3; ++i)
-                        *reinterpret_cast<u32*>(game + first_flip_size + i * 0x40) = track ? race_flip : menu_flip;
+                        *reinterpret_cast<u32*>(game + first_flip_size + i * 0x40) = next_flip;
                 }
                 scene[0] = width;
                 scene[1] = scene_height;

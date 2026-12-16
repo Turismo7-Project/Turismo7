@@ -5,6 +5,7 @@
 // kept free of the game for the unit tests. FEAT-SGT-243: also a display taller than 16:9.
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 
 namespace Gt7MenuLayout {
@@ -24,6 +25,33 @@ constexpr Extent Panel(std::uint32_t display_width, std::uint32_t display_height
 constexpr bool Shaped(std::uint32_t display_width, std::uint32_t display_height) {
     const Extent panel = Panel(display_width, display_height);
     return panel.width < display_width || panel.height < display_height;
+}
+
+// FEAT-GT7-263: include the actual panel ratios marketed as 21:9, such as 2560x1080.
+constexpr bool Is21By9(float aspect) {
+    constexpr float nominal = 21.0f / 9.0f;
+    return aspect >= nominal * 0.965f && aspect <= nominal * 1.035f;
+}
+
+// Keep the guest's original menu layout and stretch the completed picture only on 21:9 output.
+constexpr bool StretchPresentation(bool is_gt7, float requested_aspect, float output_aspect) {
+    return is_gt7 && Is21By9(requested_aspect) && Is21By9(output_aspect);
+}
+
+// FEAT-GT7-263: retain the full-size flip buffer even when the guest draws a 16:9 menu into it.
+constexpr Extent FlipExtent(Extent output, Extent menu, bool track, bool temporal_layout) {
+    const bool fixed_wide = !temporal_layout && output.height &&
+                            Is21By9(float(output.width) / output.height);
+    return track || fixed_wide ? output : menu;
+}
+
+constexpr std::array<float, 4> HudSpan(float width, float height, bool full_width) {
+    if (full_width || width <= 0.0f || height <= 0.0f) {
+        return {0.0f, 1.0f, 0.0f, 1.0f};
+    }
+    const float across = std::min(1.0f, height * 16.0f / 9.0f / width);
+    const float down = std::min(1.0f, width * 9.0f / 16.0f / height);
+    return {0.5f - across / 2.0f, 0.5f + across / 2.0f, 0.5f - down / 2.0f, 0.5f + down / 2.0f};
 }
 
 } // namespace Gt7MenuLayout

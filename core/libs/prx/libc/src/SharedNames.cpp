@@ -113,7 +113,7 @@ std::string Join(const std::vector<std::string>& names) {
 
 } // namespace
 
-fs::path IniFile(const fs::path& root, const std::string& serial) { return root / (serial + ".RyGT.ini"); }
+fs::path IniFile(const fs::path& root, const std::string& serial) { return GameSerial::PreferredSettingsIniPath(root, serial.c_str()); }
 
 fs::path Folder(const fs::path& root, const std::string& name, const std::string& serial) { return root / name / serial; }
 
@@ -128,12 +128,22 @@ bool OwnsOldFiles(const fs::path& root, const std::string& serial) {
 
 void MoveIni(const fs::path& root, const std::string& serial, bool owns, const Log& log, const std::string& date,
              const std::string& stamp) {
-    if (!owns) return;
     const bool gt7 = serial == kGt7Serial;
     const auto target = IniFile(root, serial), old = root / "RyGT.ini", old7 = root / "RyGT7.ini";
+    const auto legacy = root / (serial + ".RyGT.ini");
+    std::error_code error;
+    if (!Exists(target) && Exists(legacy)) {
+        // FIX-RT-183: this profile is already scoped to the serial.
+        fs::rename(legacy, target, error);
+        if (error) {
+            log("could not rename the original profile: " + error.message());
+            return;
+        }
+        log("renamed the original profile to " + Name(target) + ".");
+    }
+    if (!owns) return;
     const bool hasOld = Exists(old), hasOld7 = gt7 && Exists(old7);
     if (!hasOld && !hasOld7) return;
-    std::error_code error;
     if (!Exists(target)) {
         if (!gt7) {
             fs::rename(old, target, error);

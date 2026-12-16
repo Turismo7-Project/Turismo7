@@ -1,4 +1,4 @@
-﻿// FEAT-GTS-290: what only Gran Turismo Sport has in the unified launcher: its Display, Graphics and
+// FEAT-GTS-290: what only Gran Turismo Sport has in the unified launcher: its Display, Graphics and
 // Controls pages, its Set up (offline livery scripts, shader packs), its updates (GitHub RyGT-Team/RyGT)
 // and how it starts GTSport.exe, all as RyGTS's own launcher had them.
 // SPDX-License-Identifier: GPL-2.0-only
@@ -16,12 +16,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     partial class LoaderForm
     {
         /// GT Sport's Display, Graphics and Controls pages (the Game, Shaders, About and Advanced pages are
-        /// both games'; RyGTLoader.cs).
+        /// both games'; Turismo7Launcher.cs).
         void BuildGtsPages(TableLayoutPanel graphicsPage, TableLayoutPanel pro, TableLayoutPanel upscaling, TableLayoutPanel frameGen)
         {
             // Graphics.
@@ -265,7 +265,7 @@ namespace RyGT
             dlssg.Margin = new Padding(22, 2, 0, 2);
             Action refreshDlss = delegate
             {
-                bool dlssInstalled = File.Exists(Path.Combine(dlssDir, "ryGT_dlss.dll")) &&
+                bool dlssInstalled = File.Exists(DistributionTools.DlssPlugin(dlssDir)) &&
                                      File.Exists(Path.Combine(dlssDir, "nvngx_dlss.dll"));
                 bool dlssgInstalled = File.Exists(Path.Combine(dlssDir, "sl.interposer.dll")) &&
                                       File.Exists(Path.Combine(dlssDir, "nvngx_dlssg.dll"));
@@ -969,8 +969,8 @@ namespace RyGT
 
             // 2. Convert.
             SetStatus("Converting the game for Windows (this takes a while)...");
-            string converter = Path.Combine(root, "converter", "ryty.exe");
-            if (!File.Exists(converter)) throw new Exception("converter\\ryty.exe is missing from the RyGT folder.");
+            string converter = DistributionTools.Converter(root);
+            if (!File.Exists(converter)) throw new Exception("The Turismo7 converter is missing from the installation.");
             string staging = Path.Combine(work, "game-rebuild");
             string stagedExe = Path.Combine(staging, "GTSport.exe");
             // FEAT-GTS-291: the converted modules go in app0\CUSA03220 (App0Layout), and GTSport.exe loads them from there.

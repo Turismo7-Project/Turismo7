@@ -19,7 +19,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     /// Online play's files and settings: GT7's CUSA24769.RyGT.ini (online, online_id, online_server, online_address,
     /// game_log, read by ryGT7's network libraries), user\users.json (the shadNet account player 1
@@ -100,7 +100,8 @@ namespace RyGT
         }
 
         // Invite codes: the host's IPv4 address, RyGTServer's port and the invite token (6 bytes),
-        // in Crockford base 32: RYGT-XXXXX-XXXXX-XXXXX-XXXXX (the same codes as ryGT's).
+        // FEAT-RT-182: unprefixed Crockford base 32 also works in older launchers.
+        const string LegacyInvitePrefix = "RYGT";
         const string Base32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
         /// RyGTServers on this PC's networks (or at `address` when one is given), as invite code
@@ -218,14 +219,16 @@ namespace RyGT
             }
             if (bits > 0) text.Append(Base32[(buffer << (5 - bits)) & 31]);
             string code = text.ToString();
-            return "RYGT-" + string.Join("-", Enumerable.Range(0, code.Length / 5).Select(i => code.Substring(i * 5, 5)));
+            string grouped = string.Join("-", Enumerable.Range(0, code.Length / 5).Select(i => code.Substring(i * 5, 5)));
+            // Older launchers always consume a leading RYGT, even when it belongs to the payload.
+            return code.StartsWith(LegacyInvitePrefix, StringComparison.Ordinal) ? LegacyInvitePrefix + "-" + grouped : grouped;
         }
 
         public static bool ReadCode(string code, out string host, out int port, out string token)
         {
             host = null; port = 0; token = null;
             string text = (code ?? "").ToUpperInvariant().Replace("-", "").Replace(" ", "");
-            if (text.StartsWith("RYGT")) text = text.Substring(4);
+            if (text.Length == 24 && text.StartsWith(LegacyInvitePrefix, StringComparison.Ordinal)) text = text.Substring(LegacyInvitePrefix.Length);
             text = text.Replace('O', '0').Replace('I', '1').Replace('L', '1');
             if (text.Length != 20) return false;
             var bytes = new List<byte>();
@@ -541,7 +544,7 @@ namespace RyGT
 
             // Host.
             var host = Section(page, "Host");
-            host.Controls.Add(Hint("Runs GT7's online service here (RyGTServer and shadNet, in the server folder). " +
+            host.Controls.Add(Hint("Runs GT7's online service on this PC. " +
                                    "Friends join with the invite code below; you play too, with the online ID from Settings > Account."));
             host.Controls.Add(FieldLabel("Friends reach this PC at"));
             var addressRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = Color.Transparent };
@@ -561,7 +564,7 @@ namespace RyGT
             addressRow.Controls.Add(findPublic);
             host.Controls.Add(addressRow);
             host.Controls.Add(Hint("For friends over the internet, forward these ports on your router to this PC: TCP and UDP " +
-                                   OnlinePlay.ServerPort + " (RyGTServer and its relay for players who cannot reach each other), TCP " +
+                                   OnlinePlay.ServerPort + " (online service and its relay for players who cannot reach each other), TCP " +
                                    OnlinePlay.ShadNetPort + " and " + OnlinePlay.ShadNetWebApiPort +
                                    " (shadNet) and TCP and UDP " + OnlinePlay.P2PPort + " (the game), then use your internet address."));
             var hostButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0), BackColor = Color.Transparent };
@@ -585,7 +588,13 @@ namespace RyGT
             var codeRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = Color.Transparent };
             var copyCode = new Button { Text = "Copy", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
             var newCode = new Button { Text = "New code", AutoSize = true, Margin = new Padding(0) };
-            copyCode.Click += delegate { if (inviteCode.Text.StartsWith("RYGT")) { Clipboard.SetText(inviteCode.Text); SetStatus("Invite code copied."); } };
+            copyCode.Click += delegate {
+                string hostAddressText, token;
+                int port;
+                if (!OnlinePlay.ReadCode(inviteCode.Text, out hostAddressText, out port, out token)) return;
+                Clipboard.SetText(inviteCode.Text);
+                SetStatus(Translate("Invite code copied."));
+            };
             newCode.Click += delegate { NewInviteCode(); };
             codeRow.Controls.AddRange(new Control[] { copyCode, newCode });
             host.Controls.Add(codeRow);
@@ -658,7 +667,14 @@ namespace RyGT
             }).ToArray();
         }
 
-        bool Hosting { get { return Running("RyGTServer", ServerFolder).Length > 0 && Running("shadnet", ShadNetFolder).Length > 0; } }
+        // FEAT-RT-182: manage hosted sessions started with either package name.
+        IEnumerable<Process> RunningServers()
+        {
+            return Running(Path.GetFileNameWithoutExtension(DistributionTools.ServerExecutable), ServerFolder)
+                .Concat(Running(Path.GetFileNameWithoutExtension(DistributionTools.LegacyServerExecutable), ServerFolder));
+        }
+
+        bool Hosting { get { return RunningServers().Any() && Running("shadnet", ShadNetFolder).Length > 0; } }
 
         string InviteToken()
         {
@@ -735,7 +751,7 @@ namespace RyGT
             if (InvokeRequired) { BeginInvoke(new Action(RefreshOnline)); return; }
             var ini = OnlinePlay.ReadIni(root);
             bool hosting = Hosting;
-            hostState.Text = hosting ? "Hosting: RyGTServer and shadNet are running." : "Not hosting.";
+            hostState.Text = hosting ? "Hosting: the Turismo7 online services are running." : "Not hosting.";
             startHosting.Text = hosting ? "Restart hosting" : "Start hosting";
             stopHosting.Enabled = hosting;
             string server = OnlinePlay.Get(ini, "online_server");
@@ -769,9 +785,6 @@ namespace RyGT
                 }
             }
             onlineState.Visible = onlineState.Text.Length > 0;
-            home.Player = OnlinePlay.SignedIn(root) ? id : "";
-            home.PerformLayout();
-            home.Invalidate(false);
             if (accountState != null)
             {
                 accountState.Text = !OnlinePlay.SignedIn(root) ? "Not signed in. You can play offline without an account."
@@ -798,10 +811,10 @@ namespace RyGT
             if (!OnlinePlay.SignedIn(root)) { AskForSignIn(delegate { RefreshOnline(); StartHosting(done); }); return; }
             string id = accountId.Text.Trim();
             if (!ValidOnlineId(id)) { AskForOnlineId(); return; }
-            string shadnetExe = Path.Combine(ShadNetFolder, "shadnet.exe"), serverExe = Path.Combine(ServerFolder, "RyGTServer.exe");
+            string shadnetExe = Path.Combine(ShadNetFolder, "shadnet.exe"), serverExe = DistributionTools.Server(ServerFolder);
             if (!File.Exists(shadnetExe) || !File.Exists(serverExe))
             {
-                MessageBox.Show(this, "Hosting needs server\\RyGTServer.exe and server\\shadnet\\shadnet.exe in the ryGT7 folder.");
+                MessageBox.Show(this, "Hosting requires the Turismo7 server and the bundled sign-in service.");
                 return;
             }
             // A VPN address is this PC's address for the other players too; an internet or LAN one
@@ -827,7 +840,7 @@ namespace RyGT
                     if (!OnlinePlay.WaitForPort(OnlinePlay.ShadNetPort, 20)) throw new InvalidOperationException("shadNet did not start (see its window).");
                     // RyGTServer: restarted so it has the current invite token (rooms are kept in
                     // server-data\gt7\rooms.json across the restart).
-                    foreach (var old in Running("RyGTServer", ServerFolder)) { try { old.Kill(); old.WaitForExit(3000); } catch (Exception) { } }
+                    foreach (var old in RunningServers()) { try { old.Kill(); old.WaitForExit(3000); } catch (Exception) { } }
                     // FIX-GTS-271: GT7's online keys are read from the player's own eboot.bin.
                     string eboot = GameFile("eboot.bin");
                     Process.Start(new ProcessStartInfo(serverExe, "--data \"" + ServerData + "\" --invite " + InviteToken() + " --shadnet \"" + ShadNetFolder + "\" --require-pass" +
@@ -893,7 +906,7 @@ namespace RyGT
 
         void StopHosting()
         {
-            foreach (var process in Running("RyGTServer", ServerFolder).Concat(Running("shadnet", ShadNetFolder)))
+            foreach (var process in RunningServers().Concat(Running("shadnet", ShadNetFolder)))
             {
                 try { process.Kill(); process.WaitForExit(3000); } catch (Exception) { }
             }
@@ -977,7 +990,7 @@ namespace RyGT
             if (!ValidOnlineId(id)) { AskForOnlineId(); return; }
             if (!OnlinePlay.ReadCode(joinCode.Text, out host, out port, out token))
             {
-                MessageBox.Show(this, "That is not an invite code. It looks like RYGT-XXXXX-XXXXX-XXXXX-XXXXX.");
+                MessageBox.Show(this, Translate("Enter an invite code in the format XXXXX-XXXXX-XXXXX-XXXXX."));
                 return;
             }
             // Over a VPN, this PC's VPN address is its address for the other players.
@@ -1045,11 +1058,11 @@ namespace RyGT
         /// `done` runs once signed in; Cancel leaves everything as it was.
         void AskForSignIn(Action done)
         {
-            using (var form = new Form { Text = "Your ryGT7 account", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+            using (var form = new Form { Text = "Your Turismo7 account", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
                                          StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(470, 400), BackColor = Dark.Panel })
             {
                 var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16), BackColor = Color.Transparent };
-                layout.Controls.Add(Hint("One account for every ryGT7 server. New here? Fill in everything and press Create account."));
+                layout.Controls.Add(Hint("One account for every compatible Turismo7 server. New here? Fill in everything and press Create account."));
                 var id = OnlineField(layout, "Online ID", OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_id"));
                 var password = OnlineField(layout, "Password (at least 8 characters)", "");
                 password.UseSystemPasswordChar = true;
@@ -1111,7 +1124,7 @@ namespace RyGT
         /// Hosting and joining use the Account page's online ID.
         void AskForOnlineId()
         {
-            MessageBox.Show(this, "Set your online ID in Settings > Account first (3-16 letters, digits, - or _).", "ryGT7");
+            MessageBox.Show(this, "Set your online ID in Settings > Account first (3-16 letters, digits, - or _).", LauncherVersion.Product);
             ShowSettings("Account");
             accountId.Focus();
         }
@@ -1150,7 +1163,7 @@ namespace RyGT
             accountId = OnlineField(create, "Your online ID", OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_id"));
             accountId.ReadOnly = true;  // the signed-in account's
             // Joining a friend lives here only (it was the Online page's "Join a friend").
-            create.Controls.Add(Hint("Enter the invite code your friend's ryGT7 shows. It points GT7 at their server."));
+            create.Controls.Add(Hint("Enter the invite code your friend sees in Turismo7. It points GT7 at their server."));
             joinCode = OnlineField(create, "Invite code (to join a friend)", CommunityCode ?? "");
             var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 12, 0, 0), BackColor = Color.Transparent };
             var joinFriend = new Button { Text = "Join friend", AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
@@ -1198,7 +1211,7 @@ namespace RyGT
                 MessageBox.Show(this, OnlinePlay.SignedIn(root)
                                     ? "You're signed in. Join a friend or host your own server in Settings > Account, or turn Online play off in Settings > Online."
                                     : "Online play needs an account. Sign in or make one in Settings > Account, or turn Online play off in Settings > Online.",
-                                "ryGT7");
+                                LauncherVersion.Product);
                 ShowSettings("Account");
                 return;
             }
@@ -1223,7 +1236,7 @@ namespace RyGT
                 {
                     preparingServer = false;
                     if (open || MessageBox.Show(this, "The server at " + server + " is not answering, so GT7 will take a long time to load. Play anyway?",
-                                                "ryGT7", MessageBoxButtons.YesNo) == DialogResult.Yes) PlayGt7();
+                                                LauncherVersion.Product, MessageBoxButtons.YesNo) == DialogResult.Yes) PlayGt7();
                 }));
             });
             thread.IsBackground = true;
@@ -1244,7 +1257,7 @@ namespace RyGT
                     if (!process.WaitForExit(30000)) { SetStatus("Firewall not changed: netsh did not finish."); return; }
                     if (process.ExitCode != 0) { SetStatus("Firewall not changed: netsh reported an error."); return; }
                 }
-                SetStatus("Windows Firewall now lets ryGT7 online play in (rules named \"ryGT7 online\").");
+                SetStatus("Windows Firewall now allows online play.");
             }
             catch (Exception e) { SetStatus("Firewall not changed: " + e.Message); }
         }

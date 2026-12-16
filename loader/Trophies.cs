@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using System.Xml;
 
-namespace RyGT
+namespace Turismo7
 {
     class TrophyInfo
     {
@@ -390,7 +390,7 @@ namespace RyGT
 "================================\r\n" +
 "\r\n" +
 "Put your own pictures, sounds or font in this folder to change the in-game trophy pop-up.\r\n" +
-"Any file you leave out uses ryGT7's built-in one. Changes apply the next time you play.\r\n" +
+"Any file you leave out uses the built-in one. Changes apply the next time you play.\r\n" +
 "\r\n" +
 "Cup pictures (the small cup next to the trophy name)\r\n" +
 "  bronze.png  silver.png  gold.png  platinum.png\r\n" +
@@ -830,7 +830,7 @@ namespace RyGT
             outer.Controls.Add(nextPlay);
             outer.Controls.Add(new Label
             {
-                Text = "Uses ryGT7's built-in cups, sounds and font unless your custom folder has its own.", AutoSize = true,
+                Text = "Uses the built-in cups, sounds and font unless your custom folder has its own.", AutoSize = true,
                 MaximumSize = new Size(700, 0), ForeColor = Dark.DimText, Tag = "heading", Margin = new Padding(0, 6, 0, 10)
             });
             var close = new Button { Text = "Close", AutoSize = true, DialogResult = DialogResult.OK, Anchor = AnchorStyles.Right, Margin = new Padding(0) };

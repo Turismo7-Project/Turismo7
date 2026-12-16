@@ -9,7 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 
-namespace RyGT
+namespace Turismo7
 {
     static class UnifiedLauncherTests
     {
@@ -30,6 +30,7 @@ namespace RyGT
             // and GT7 is ready there once GT7's files are in it.
             string gts = Folder(root, "RyGTS");
             var state = new LauncherState(gts);
+            Check(state.Language == LauncherText.English, "New launcher profiles default to American English");
             Check(state.Last == GameKind.GTSport, "A RyGTS folder starts with GT Sport");
             Check(state.RootOf(GameKind.GTSport) == gts && state.RootOf(GameKind.GT7) == gts, "Both games' folder is the launcher's");
             Check(state.Ready(GameKind.GTSport) && !state.Ready(GameKind.GT7), "Only GT Sport is ready without GT7's files");
@@ -42,16 +43,22 @@ namespace RyGT
             // A GT7 folder an older launcher saved (gt7_root): ignored, shown as the former folder; other lines survive.
             string gt7 = Folder(root, "ryGT7");
             File.WriteAllText(Path.Combine(gt7, "RyGT7.ini"), "game=\n");
-            File.WriteAllText(Path.Combine(gts, LauncherState.FileName), "# a comment\nfuture=1\ngt7_root=" + gt7 + "\n");
+            var legacyPreferences = Path.Combine(gts, LauncherState.LegacyFileName);
+            var originalPreferences = "# a comment\nfuture=1\ngt7_root=" + gt7 + "\n";
+            File.WriteAllText(legacyPreferences, originalPreferences);
             state = new LauncherState(gts);
             state.SetRoot(GameKind.GT7, gts + "\\other");
             Check(state.RootOf(GameKind.GT7) == gts && state.FormerGt7Root() == gt7, "A saved GT7 folder is ignored and named as the former one");
             state.Last = GameKind.GT7;
+            state.Language = LauncherText.Portuguese;
             state.Save();
             var text = File.ReadAllText(Path.Combine(gts, LauncherState.FileName));
             Check(text.Contains("game=gt7") && text.Contains("gt7_root=" + gt7) && text.Contains("gts_root=\r\n"), "Saved: game, the old GT7 folder kept as it was");
             Check(text.Contains("# a comment") && text.Contains("future=1"), "Unknown lines kept");
+            Check(File.ReadAllText(legacyPreferences) == originalPreferences, "Turismo7 keeps the original launcher preferences available for rollback");
             var again = new LauncherState(gts);
+            Check(again.Language == LauncherText.Portuguese && LauncherText.Normalize("invalid") == LauncherText.English,
+                  "The launcher's Portuguese choice persists and invalid locales fall back to English");
             Check(again.Last == GameKind.GT7 && again.RootOf(GameKind.GT7) == gts, "Read back");
             // GT Sport's folder is the launcher's own and can't be changed outside a transient session.
             again.SetRoot(GameKind.GTSport, gt7);
@@ -100,11 +107,48 @@ namespace RyGT
                   RenderResolution.ScreenShape("wide", Size.Empty) == "16:9", "No, 16:9 or an unknown shape is 16:9");
         }
 
+        static void DistributionChecks(string root)
+        {
+            // FEAT-RT-182: the new package names take precedence and previously installed tools still resolve.
+            string tools = Folder(root, "distribution");
+            string converter = Folder(tools, "converter");
+            string legacy = Path.Combine(converter, "ryty.exe");
+            string branded = Path.Combine(converter, "Turismo7Converter.exe");
+            File.WriteAllText(legacy, "legacy");
+            Check(DistributionTools.Converter(tools) == legacy, "The original converter still resolves");
+            File.WriteAllText(branded, "branded");
+            Check(DistributionTools.Converter(tools) == branded, "The Turismo7 converter takes precedence");
+
+            string code = OnlinePlay.MakeCode(System.Net.IPAddress.Loopback, 12345, "0123456789ab");
+            string host, token;
+            int port;
+            Check(code.Length == 23 && OnlinePlay.ReadCode(code, out host, out port, out token) &&
+                host == "127.0.0.1" && port == 12345 && string.Equals(token, "0123456789ab", StringComparison.OrdinalIgnoreCase),
+                "New invite codes retain the original payload without a brand prefix");
+            Check(OnlinePlay.ReadCode("RYGT-" + code, out host, out port, out token), "Previous invite codes still work");
+            string legacyCollision = OnlinePlay.MakeCode(System.Net.IPAddress.Parse("199.161.160.1"), 12345, "0123456789ab");
+            Check(legacyCollision.StartsWith("RYGT-RYGT", StringComparison.Ordinal) &&
+                OnlinePlay.ReadCode(legacyCollision, out host, out port, out token) && host == "199.161.160.1",
+                "An invite with a legacy prefix in its payload remains readable by older launchers");
+        }
+
         static void SettingsChecks(string root)
         {
             // FEAT-GTS-291: each game's settings file is named after its serial.
-            Check(GameInfo.GTSport.IniPath(@"X:\g") == @"X:\g\CUSA03220.RyGT.ini" && GameInfo.GT7.IniPath(@"X:\g") == @"X:\g\CUSA24769.RyGT.ini",
-                  "<serial>.RyGT.ini");
+            Check(GameInfo.GTSport.IniPath(@"X:\g") == @"X:\g\CUSA03220.Turismo7.ini" && GameInfo.GT7.IniPath(@"X:\g") == @"X:\g\CUSA24769.Turismo7.ini",
+                  "<serial>.Turismo7.ini");
+            var legacyRoot = Folder(root, "profile-name");
+            var runtime = Path.Combine(Folder(legacyRoot, "libs"), "libc.prx");
+            File.WriteAllText(runtime, "old runtime");
+            var originalProfile = GameInfo.GT7.LegacyIniPath(legacyRoot);
+            File.WriteAllText(originalProfile, "game=existing\r\n");
+            Check(GameInfo.GT7.IniPath(legacyRoot) == originalProfile, "Older runtime reads its original profile name");
+            File.WriteAllText(runtime, "TURISMO7_PROFILE_INI/1");
+            var migration = new List<string>();
+            SharedNames.MoveIni(legacyRoot, GameInfo.GT7, false, migration, "20261216", "20261216T120000");
+            var renamedProfile = GameInfo.GT7.IniPath(legacyRoot);
+            Check(!File.Exists(originalProfile) && File.ReadAllText(renamedProfile) == "game=existing\r\n",
+                "A Turismo7 runtime migrates the game profile even in a shared folder");
             // GT Sport: its settings (RyGT.ini as RyGTS 0.2.2 wrote it, renamed) come back byte for byte.
             string gts = Folder(root, "settings-gts");
             string ini = GameInfo.GTSport.IniPath(gts);
@@ -116,7 +160,7 @@ namespace RyGT
                   settings.Env.Count == 1 && settings.StdoutLevel == "Info", "GT Sport's RyGT.ini read");
             settings.Save();
             Check(File.ReadAllText(ini) == old, "GT Sport's settings written as before");
-            Check(!settings.IsGt7, "CUSA03220.RyGT.ini is GT Sport's");
+            Check(!settings.IsGt7, "CUSA03220.Turismo7.ini is GT Sport's");
             // GT7: RyGT7.ini as ryGT7 0.1.6 wrote it, merged with online play's keys from RyGT.ini.
             string gt7 = Folder(root, "settings-gt7");
             string ini7 = GameInfo.GT7.IniPath(gt7);
@@ -142,12 +186,13 @@ namespace RyGT
 
         static void AccentChecks()
         {
-            Color red = GameInfo.GTSport.Accent, blue = GameInfo.GT7.Accent;
+            Color red = GameInfo.GTSport.Accent, turismo = GameInfo.GT7.Accent;
             Check(red.R > red.B * 3 && GameInfo.GTSport.AccentText.R > GameInfo.GTSport.AccentText.B, "GT Sport is red");
-            Check(blue.B > blue.R * 3 && GameInfo.GT7.AccentText.B > GameInfo.GT7.AccentText.R, "GT7 is blue");
-            var half = Anim.Mix(red, blue, 0.5f);
-            Check(half.R == (red.R + blue.R) / 2 && Math.Abs(half.B - (red.B + blue.B) / 2) <= 1, "The fade passes half way");
-            Check(Anim.Mix(red, blue, 0) == Color.FromArgb(red.ToArgb()) && Anim.Mix(red, blue, 1).ToArgb() == blue.ToArgb(), "The fade ends on the colours");
+            Check(turismo.ToArgb() == Color.FromArgb(194, 32, 50).ToArgb() &&
+                  GameInfo.GT7.AccentText.R > GameInfo.GT7.AccentText.B, "GT7 uses the Turismo7 red");
+            var half = Anim.Mix(red, turismo, 0.5f);
+            Check(half.R == (red.R + turismo.R) / 2 && Math.Abs(half.B - (red.B + turismo.B) / 2) <= 1, "The fade passes half way");
+            Check(Anim.Mix(red, turismo, 0) == Color.FromArgb(red.ToArgb()) && Anim.Mix(red, turismo, 1).ToArgb() == turismo.ToArgb(), "The fade ends on the colours");
         }
 
         // FIX-RT-095: Proton replaces Segoe UI with Times New Roman and lacks Bahnschrift, Consolas and the icon font;
@@ -577,6 +622,17 @@ namespace RyGT
                 Check(form.Text == GameInfo.GT7.WindowTitle, "Normal startup targets GT7");
                 var home = form.Controls.OfType<HomeView>().Single();
                 Check(!home.Controls.OfType<System.Windows.Forms.ComboBox>().Any(), "Home has no game selector");
+                var actions = home.Controls.OfType<HomeButton>().ToList();
+                // FEAT-RT-182: the only secondary action is a settings icon at the top right.
+                var play = actions.Single(button => button.Primary);
+                var settings = actions.Single(button => button.SettingsIcon);
+                Check(actions.Count == 2 && play.Text == "Play" && settings.AccessibleName == "Settings" && settings.TabStop &&
+                      play.Left == (home.ClientSize.Width - play.Width) / 2 && play.Bottom == home.ClientSize.Height - 30 &&
+                      settings.Right == home.ClientSize.Width - 24 && settings.Top == 22,
+                      "Home has centered Play and a keyboard-accessible settings icon at the top right");
+                Check(home.ContextMenuStrip.Items.OfType<System.Windows.Forms.ToolStripMenuItem>()
+                      .Any(item => item.Text == "Settings" && item.ShortcutKeyDisplayString == "F2"),
+                      "Settings remain available from the wallpaper context menu");
             }
             string gts = Folder(root, "form-gts"), gt7 = Folder(root, "form-gt7");
             foreach (var install in new[] { gts, gt7 }) {
@@ -603,6 +659,18 @@ namespace RyGT
                 CheckSceneSelector(form, GameInfo.GT7, gt7);
                 var pages = Pages(form);
                 Check(pages.Contains("Online") && pages.Contains("Account") && pages.Contains("Controls") && pages.Contains("Graphics"), "GT7's pages");
+                // FEAT-RT-180: localized tab labels retain the original settings route and keyboard access.
+                var tabs = (Dictionary<string, SettingsTab>)typeof(LoaderForm)
+                    .GetField("pageItems", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                form.ShowSettings("Graphics", false);
+                Check(tabs["Graphics"].Text == "Graphics" && tabs["Graphics"].TabStop && tabs["Graphics"].Active &&
+                      !tabs["Display"].Active && tabs["Graphics"].Parent == tabs["Display"].Parent,
+                      "The horizontal tabs show the selected settings route");
+                typeof(LoaderForm).GetMethod("SelectLauncherLanguage", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .Invoke(form, new object[] { LauncherText.Portuguese });
+                var activeRoute = (string)typeof(LoaderForm).GetField("lastPage", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                Check(activeRoute == "Graphics" && tabs["Graphics"].Text == "Gráficos" && form.Translate("Borderless fullscreen") == "Tela cheia sem bordas",
+                    "Switching to Brazilian Portuguese preserves the active page and translates display options");
                 // ryGT7's defaults are written into GT7's own config, as ryGT7's launcher did.
                 // GAME-004: GT7's config follows its own serial.
                 string config = File.ReadAllText(Path.Combine(gt7, "user", "custom_configs", "CUSA24769.json"));
@@ -1107,7 +1175,7 @@ namespace RyGT
             Put(Path.Combine(sport, "temp0", "a.tmp"), "tmp");
             var notes = Moves(sport, gts);
             Check(notes.Count == 7, "One rename and two moves of three steps: " + string.Join(" | ", notes));
-            Check(File.ReadAllText(gts.IniPath(sport)) == ini && !File.Exists(Path.Combine(sport, "RyGT.ini")), "RyGT.ini is CUSA03220.RyGT.ini");
+            Check(File.ReadAllText(gts.IniPath(sport)) == ini && !File.Exists(Path.Combine(sport, "RyGT.ini")), "RyGT.ini is CUSA03220.Turismo7.ini");
             Check(File.ReadAllText(Path.Combine(sport, "convert", "CUSA03220", "eboot.elf")) == "elf" &&
                   File.Exists(Path.Combine(sport, "convert", "CUSA03220", "sce_module", "libc.prx")) &&
                   Directory.GetFileSystemEntries(Path.Combine(sport, "convert")).Length == 1, "convert is convert\\CUSA03220");
@@ -1116,7 +1184,7 @@ namespace RyGT
             Check(Moves(sport, gts).Count == 0, "A second run does nothing");
             Check(Moves(sport, gt7).Count == 0 && !File.Exists(gt7.IniPath(sport)), "GT7 never takes GT Sport's files");
 
-            // A ryGT7 folder: RyGT7.ini and the RyGT.ini beside it (online play) become CUSA24769.RyGT.ini.
+            // A ryGT7 folder: RyGT7.ini and the RyGT.ini beside it (online play) become CUSA24769.Turismo7.ini.
             string seven = Folder(root, "sn-gt7");
             Put(Path.Combine(seven, "GT7.exe"), "MZ");
             Put(Path.Combine(seven, "RyGT7.ini"), "game=E:\\GT7\r\nstdout_level=Warning\r\nenv=1|RYGT_NEO=1\r\n");
@@ -1180,7 +1248,7 @@ namespace RyGT
             Check(new Settings(gt7.IniPath(opened)).Game == "E:\\GT7\\CUSA24769" && File.Exists(Path.Combine(opened, "data", "CUSA24769", "gt7offline", "catalog.bin")),
                   "Opening GT7's folder moves its settings and data");
             string log = Path.Combine(LogFiles.Folder(opened, gt7.TitleId), "setup.log");
-            Check(File.Exists(log) && File.ReadAllText(log).Contains("CUSA24769.RyGT.ini") && File.ReadAllText(log).Contains("data\\CUSA24769") &&
+            Check(File.Exists(log) && File.ReadAllText(log).Contains("CUSA24769.Turismo7.ini") && File.ReadAllText(log).Contains("data\\CUSA24769") &&
                   !File.Exists(Path.Combine(opened, "setup.log")), "Each step is in logs\\CUSA24769\\setup.log");
             typeof(LoaderForm).GetMethod("AppendSetupLog", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, new object[] { opened, gt7.TitleId, new[] { "a line" } });
             Check(File.ReadAllText(log).Contains("a line") && !File.Exists(Path.Combine(opened, "setup.log")), "AppendSetupLog writes logs\\<serial>\\setup.log");
@@ -1548,6 +1616,7 @@ namespace RyGT
             try
             {
                 StateChecks(root);
+                DistributionChecks(root);
                 SettingsChecks(root);
                 WheelSettingsChecks(root);
                 WheelBindingChecks(root);

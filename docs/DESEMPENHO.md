@@ -1,0 +1,43 @@
+# Desempenho e qualidade de imagem
+
+[Voltar ao início](../README.md) · [Manual de pista](GUIA.md)
+
+## Comece pelo que preserva o visual
+
+1. Confira em **Gerenciador de Tarefas → Desempenho → CPU** se o Windows reconhece a topologia esperada. No Ryzen do teste, o usuário confirmou **6 núcleos e 12 processadores lógicos** após ajustar a BIOS.
+2. Mantenha a resolução interna, o modo gráfico, HDR e efeitos iguais entre as execuções. Compare a saída e os tempos de quadro antes de atribuir um ganho a uma alteração.
+3. Deixe os shaders compilados disponíveis para a segunda passagem. Reutilizar o cache reduz trabalho repetido quando a revisão e o driver são compatíveis.
+4. Considere o limite de FPS e o modo de apresentação. A 30 FPS, o intervalo nominal é 33,33 ms. Um platô pode vir do limite de FPS, do tempo de CPU ou GPU ou da sincronização.
+
+## Recursos e alcance da validação
+
+| Recurso | Efeito esperado | O que foi observado |
+| --- | --- | --- |
+| Cache persistente de shaders e pipelines Vulkan | Reutiliza traduções e pipelines em visitas posteriores | Inicialização do cache AMD e persistência em disco na RX 5500 XT. |
+| Pré-compilação opcional | Antecipa trabalho para a abertura do jogo e pode aumentar o carregamento inicial | Controle disponível em **Shaders**. O efeito depende do conteúdo e da passagem. |
+| Gestão de memória do renderer | Libera blocos vazios do alocador em caminhos compatíveis após descarregamentos | A revisão inclui a política. O ganho de FPS isolado por essa mudança ainda precisa de medição. |
+| Ultrawide nativo | Mantém a proporção ao longo do jogo. A cena nativa pode desenhar mais pixels | 2560 × 1080 confirmado na abertura, menus, garagem, carregamento e corrida. |
+| DLSS, FSR e geração de quadros | Permitem ajustar o custo de renderização e a fluidez percebida de acordo com o perfil e hardware | O código inclui o encaminhamento de qualidade e multiplicador do DLSS e o caminho HDR híbrido. A RX 5500 XT não valida DLSS em RTX. |
+| Limite de FPS | Pode estabilizar o ritmo quando o sistema sustenta o alvo | A captura de referência usou 30 FPS. O p95 e p99 mostram as quedas de cadência mesmo com o limite aplicado. |
+
+**Resolução de saída** é o tamanho da imagem apresentada à tela. **Resolução interna** é o tamanho que o renderer desenha. Reconstrução, modo esticado, modos de console e efeitos podem alterar a imagem. Geração de quadros adiciona apresentações intermediárias. Compare nitidez, artefatos e resposta dos controles antes de trocar de perfil.
+
+## Medir em duas passagens
+
+Use o mesmo replay ou a mesma corrida. Fixe pista, carro, câmera, condições, driver, duração do recorte, resolução de saída e interna, HDR e limite de FPS. Registre a primeira passagem e repita com o mesmo cache. Para estudar um ajuste, altere somente uma variável e repita o par de passagens.
+
+| Métrica | Como interpretar |
+| --- | --- |
+| FPS médio e 1% low | Visão geral da fluidez e dos trechos mais lentos. Use a mesma ferramenta e a mesma janela de captura. |
+| Mediana, p95 e p99 de tempo de quadro | Cadência típica e intervalos mais longos. Menor é melhor para o mesmo perfil. |
+| Tempo de GPU ativo | Ajuda a avaliar se reduzir a carga gráfica pode liberar tempo de GPU. |
+| VRAM dedicada e memória compartilhada | São contadores separados. Registre o pico, o recorte e o processo medido. |
+| Cache em disco | Compare tamanho e quantidade de arquivos. Esses números mostram persistência e crescimento. A taxa de acertos em memória requer instrumentação separada. |
+
+## Referência na Radeon RX 5500 XT
+
+A captura de referência registrou cerca de 70 segundos de Time Trial em **Lago Maggiore – Full Course**, no Toyota Supra GT Road Car, em Vulkan a **1280 × 720**, com limite de **30 FPS**. O tempo de quadro exibido teve mediana de **33,34 ms**, p95 de **50,02 ms** e p99 de **66,67 ms**. O pico de VRAM dedicada foi **3,67 GiB**. O arquivo de pipelines já existia e permaneceu em **7.202.912 bytes** durante a captura. [Método, driver e contadores completos](GT7_RX5500XT_VALIDATION.md)
+
+Na investigação separada em ultrawide, reduzir a resolução não trouxe ganho perceptível no teste do usuário. Depois de o Windows reconhecer os 6 núcleos e 12 threads do Ryzen, o usuário relatou **30–45 FPS** e **1% low de 19 FPS**. Esse relato não tem capturas pareadas para atribuir o ganho ao software. Ele também não deve ser comparado diretamente ao recorte de 720p limitado a 30 FPS.
+
+Ainda faltam medições A/B em 2560 × 1080 com capturas completas e validação em outras GPUs. Os resultados acima descrevem a máquina e os testes em que foram obtidos.

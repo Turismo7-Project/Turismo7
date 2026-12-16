@@ -145,10 +145,17 @@ inline std::string GameConfigPath(std::string dir, bool utf8 = false) {
 /// (prx/libc/include/SharedNames.hpp); while it is still there (it could not be renamed) the old
 /// RyGT.ini is read instead, unless it may be the other game's: the other game's exe is in the
 /// folder, or (for GT Sport) GT7's RyGT7.ini. dir empty: the current folder (a relative path).
+// FIX-RT-183: the launcher also checks the runtime for the new settings suffix.
+inline std::filesystem::path PreferredSettingsIniPath(const std::filesystem::path& dir, const char* serial) {
+    return dir / (std::string(serial) + ".Turismo7.ini");
+}
+
 inline std::filesystem::path SettingsIniPath(const std::filesystem::path& dir, const char* serial) {
     std::error_code error;
-    const auto path = dir / (std::string(serial) + ".RyGT.ini");
+    const auto path = PreferredSettingsIniPath(dir, serial);
     if (std::filesystem::exists(path, error)) return path;
+    const auto legacy = dir / (std::string(serial) + ".RyGT.ini");
+    if (std::filesystem::exists(legacy, error)) return legacy;
     const bool gt7 = detail::SameText(serial, kGt7);
     const auto old = dir / "RyGT.ini";
     if (!std::filesystem::exists(old, error)) return path;

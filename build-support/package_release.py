@@ -66,7 +66,7 @@ def put_server(package, args):
     """server\\ for hosting online play (see the top of this file)."""
     if not (args.server and args.shadnet):
         raise SystemExit("--server needs a shadNet folder (--shadnet)")
-    package.put(args.server, "server\\RyGTServer.exe")
+    package.put(args.server, "server\\Turismo7Server.exe")
     package.put(args.runtime_zstd, "server\\libzstd.dll")
     package.put_tree(args.gcc_licenses / "zstd", "licenses\\zstd")
     package.put(REPO / "server" / "README.md", "docs\\server.md")
@@ -196,7 +196,7 @@ def main():
         package.put(args.runtime / "libs" / n, "libs\\" + n)
     for n in ROOT_FILES:
         package.put(args.runtime / n, n)
-    package.put(args.converter, "converter\\ryty.exe")
+    package.put(args.converter, "converter\\Turismo7Converter.exe")
     for n in GCC_DLLS:
         package.put(args.runtime / n, "converter\\" + n)
     package.put(args.launcher, "Turismo7.exe")
@@ -205,7 +205,7 @@ def main():
     if not wheel_probe.is_file():
         raise SystemExit("ryty-wheel-probe.exe not found (build the ryty-wheel-probe target): %s"
                          % args.wheel_probe)
-    package.put(wheel_probe, "tools\\ryty-wheel-probe.exe")
+    package.put(wheel_probe, "tools\\Turismo7WheelProbe.exe")
     # FEAT-GTS-269: the DLSS plugin, alone in dlss\\; its own licence (MIT) and NVIDIA's for the NGX loader in it.
     if args.dlss_plugin:
         if not args.dlss_sdk_license:
@@ -242,8 +242,8 @@ def main():
     readme = (HERE / "release-readme.txt").read_text(encoding="utf-8")
     package.put_text(readme.replace("{name}", name).replace("{date}", today), "README.txt")
 
-    if not any(f["path"] == "tools/ryty-wheel-probe.exe" for f in package.files):
-        raise SystemExit("the package has no tools/ryty-wheel-probe.exe (steering wheels need it)")
+    if not any(f["path"] == "tools/Turismo7WheelProbe.exe" for f in package.files):
+        raise SystemExit("the package has no tools/Turismo7WheelProbe.exe (steering wheels need it)")
     manifest = {"name": name, "built": datetime.datetime.now().astimezone().isoformat(),
                 "sources": sources, "runtime_provenance": PROVENANCE,
                 "files": sorted(package.files, key=lambda f: f["path"])}

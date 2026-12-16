@@ -1,4 +1,4 @@
-﻿// FEAT-GTS-437: the Advanced page. The experimental renderer and runtime switches (RYGT_* and SHADGT_* environment
+// FEAT-GTS-437: the Advanced page. The experimental renderer and runtime switches (RYGT_* and SHADGT_* environment
 // variables read by shadGT and RyGTS) as one table with a description on hover, and a table for any
 // other variable. All of them are saved in CUSA03220.RyGT.ini as env= lines and set for GTSport.exe when the
 // launcher starts it (CustomEnvironment.Apply). FEAT-GTS-290: GT7's page is the same, in CUSA24769.RyGT.ini for GT7.exe.
@@ -11,7 +11,7 @@ using System.Linq;
 using System.Text;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     /// One RYGT_* or SHADGT_* switch found in the renderer (libSceVideoOut.prx).
     class RendererSwitch
@@ -99,8 +99,8 @@ namespace RyGT
             // override them. The ones it sets only when an option is checked (RYGT_MANIFEST_*,
             // RYGT_COMPILE_PACK) stay listed.
             "RYGT_LOG_DIRECTORY", "RYGT_NATIVE_INPLACE_RANGES", "RYGT_NATIVE_INPLACE_FROM", "SHADGT_FPS_LOCK",
-            "RYGT_DRIVER_CACHE_MAX_MB", "RYGT_DLSSG_FRAMES",
-            "RYGT_UPSCALE_QUALITY", "RYGT_TEXTURE_LOD_BIAS", "RYGT_SYSTEM_LANGUAGE",
+            "RYGT_DRIVER_CACHE_MAX_MB", "SHADGT_DLSSG_FRAMES",
+            "SHADGT_UPSCALE_QUALITY", "RYGT_TEXTURE_LOD_BIAS", "RYGT_SYSTEM_LANGUAGE",
             // The Graphics page's DLSS "Texture detail" (FEAT-GT7-181) sets these for Reduced and Off.
             "RYGT_DLSS_TEMPORAL_MIP_BIAS", "RYGT_DLSS_TEMPORAL_MIP_EXTRA",
             // PS4 Pro mode on the Graphics page (NEO-GT7, #33) sets or removes these itself; set here they

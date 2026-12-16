@@ -1,6 +1,6 @@
-# RyGTServer
+# Turismo7Server
 
-RyGTServer stands in for PSN and GT Sport's online servers, which closed in January 2024. You can run
+Turismo7Server stands in for PSN and GT Sport's online servers, which closed in January 2024. You can run
 it on your own PC, or on one PC that you and your friends all connect to.
 
 **Status: early.** The game signs in and its online traffic reaches the server. The server records
@@ -9,18 +9,18 @@ working out what the game's servers used to send back (see [Working out the prot
 
 ## GT7
 
-For GT7 (ryGT7), RyGTServer also answers GT7's online service ("Vegas", `server/Gt7.cs`) and the PSN
+For GT7 (ryGT7), Turismo7Server also answers GT7's online service ("Vegas", `server/Gt7.cs`) and the PSN
 calls shadNet does not (`/rygt/psn/...`): signing in, profiles, rooms (create, search, details,
 heartbeats; kept in `server-data\gt7\rooms.json` across restarts) and PSN game sessions. Players in a
-room find each other through RyGTServer (`/rygt/p2p/session`, used by ryGT7's
+room find each other through Turismo7Server (`/rygt/p2p/session`, used by ryGT7's
 `libSceNpSessionSignaling`), then their games connect directly on port 3658.
 
 - Host from the launcher's **Online** page; friends join with the invite code.
-- `server-data\gt7\api\` holds RyGTServer's own replies (from this repository's `server/data`).
+- `server-data\gt7\api\` holds Turismo7Server's own replies (from this repository's `server/data`).
   Polyphony's own files (the client settings, texts, World Circuit event lists) are fetched from
   Polyphony's public servers the first time GT7 asks and kept in `server-data\gt7\cdn-cache\`.
-- GT7's online keys are not in RyGTServer: it reads them from your own GT7 `eboot.bin`. The launcher
-  passes it when hosting; to start RyGTServer yourself, add `--gt7-eboot <path to eboot.bin>`.
+- GT7's online keys are not in Turismo7Server: it reads them from your own GT7 `eboot.bin`. The launcher
+  passes it when hosting; to start Turismo7Server yourself, add `--gt7-eboot <path to eboot.bin>`.
 - `tools/vegas_decode.py --eboot <eboot.bin>` decodes (and encodes) GT7's encrypted messages, for
   studying captures.
 
@@ -36,7 +36,7 @@ Gran Turismo Sport.exe
   libSceHttp                      every HTTP and HTTPS request, sent as plain HTTP
         |                         with the original Host header kept
         v
-RyGTServer (your PC or a friend's, TCP port 7890)
+Turismo7Server (your PC or a friend's, TCP port 7890)
   responses\<host>\<path>         answers you provide
   captures\<date>\                every request and response, for study
 ```
@@ -47,19 +47,19 @@ network request fails.
 ## Playing
 
 1. **Host:** in RyGT.exe under **Online**, press **Host a server on this PC**. This starts
-   RyGTServer and points your game at it. To start it yourself instead, run `RyGTServer.exe`.
-2. **Everyone:** tick **Play online through a RyGTServer** and pick an **Online ID** (3-16 letters,
+   Turismo7Server and points your game at it. To start it yourself instead, run `Turismo7Server.exe`.
+2. **Everyone:** tick **Play online through a Turismo7Server** and pick an **Online ID** (3-16 letters,
    digits, `-` or `_`). The ID names you on the server. Friends set **Server** to an address from
-   the host's RyGTServer window, for example `192.168.1.20:7890`.
+   the host's Turismo7Server window, for example `192.168.1.20:7890`.
 3. Press **Play**.
 
 To reach a host over the internet, either forward TCP port 7890 on the host's router to the host's
 PC, or put everyone on a shared VPN such as Tailscale and use the host's VPN address. Windows may ask
-the host to let RyGTServer through the firewall: allow it.
+the host to let Turismo7Server through the firewall: allow it.
 
-The settings live in the game's `<serial>.RyGT.ini` next to its exe (`CUSA03220.RyGT.ini` beside `Gran Turismo Sport.exe`). Environment variables override them:
+The settings live in the game's `<serial>.Turismo7.ini` next to its exe (`CUSA03220.Turismo7.ini` beside `Gran Turismo Sport.exe`). Environment variables override them:
 
-| <serial>.RyGT.ini | Environment | Default |
+| <serial>.Turismo7.ini | Environment | Default |
 | --- | --- | --- |
 | `online=1` | `RYGT_ONLINE` | off |
 | `online_id=Name` | `RYGT_ONLINE_ID` | `RyGTPlayer` |
@@ -68,11 +68,11 @@ The settings live in the game's `<serial>.RyGT.ini` next to its exe (`CUSA03220.
 ## Server options
 
 ```
-RyGTServer [--port 7890] [--data <folder>] [--default-status 404] [--no-capture]
+Turismo7Server [--port 7890] [--data <folder>] [--default-status 404] [--no-capture]
 ```
 
 - `--data`: the folder that holds `responses\` and `captures\`. Defaults to `server-data` next to
-  RyGTServer.exe.
+  Turismo7Server.exe.
 - `--default-status`: the status for requests with no response file.
 - Status page: `http://<server>:7890/` shows who is connected and the latest requests. The same
   information is available as JSON at `/rygt/status`.
@@ -85,7 +85,7 @@ for 30 days, that proves the online ID. A host started with `--require-pass` (th
 checks the pass and then makes that player's shadNet account on its own PC, as for any invite.
 
 - The signing key is the worker secret `PASS_KEY`. Its public half is in `AccountPass` in
-  `RyGTServer.cs`, so changing the key needs a new RyGTServer too. The private key is kept nowhere else.
+  `Turismo7Server.cs`, so changing the key needs a new Turismo7Server too. The private key is kept nowhere else.
 - Passwords never leave the player's PC or browser: both send a key made from them (`AccountKey` in
   `loader\Online.cs`, and the same in `site\index.html`).
 - There is no password reset yet. Cloudflare's dashboard shows the worker's `Accounts` object.
@@ -135,10 +135,10 @@ checks the pass and then makes that player's shadNet account on its own PC, as f
 4. Play again and see how far the game gets.
 
 Answers that work can then become built-in server logic, such as profiles, lobbies and race
-results, so every RyGTServer gets them.
+results, so every Turismo7Server gets them.
 
 ## Building
 
-`build.cmd [output folder]` builds RyGTServer.exe with the C# compiler included with Windows (.NET
+`build.cmd [output folder]` builds Turismo7Server.exe with the C# compiler included with Windows (.NET
 Framework 4.x), the same way as the loader. The runtime side lives in `core/libs/OnlineConfig.hpp`,
 `core/libs/prx/libSceNpManager`, `libSceNpAuth` and `libSceHttp/src/Bridge.cpp`.

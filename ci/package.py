@@ -17,7 +17,7 @@ TOOLS_FILES = ('adcpatch.exe', 'grim.ad', 'openGrim.ad', 'adcpatch-README.txt', 
 # FEAT-RT-006: GT7's own built files, also from the Tools target, and where they go: one RyGTS folder runs
 # both games (FEAT-RT-005), so the package carries what only ryGT7's package had.
 GT7_TOOLS_FILES = (('libSceTextToSpeech.prx', 'libs/libSceTextToSpeech.prx'),  # GT7's stubs (runtime/gt7)
-                   ('RyGTServer.exe', 'server/RyGTServer.exe'))               # online play (server/)
+                   ('Turismo7Server.exe', 'server/Turismo7Server.exe'))               # online play (server/)
 # FEAT-RT-006: the server's zstd, from the Runtime target's pinned toolchain.
 GT7_RUNTIME_FILES = (('libzstd.dll', 'server/libzstd.dll'), ('zstd-LICENSE.txt', 'server/libzstd-LICENSE.txt'))
 # FEAT-RT-006: folders of GT7's files taken from this repository as they are tracked (shadNet's committed
@@ -41,7 +41,7 @@ REPOSITORY_FILES = (('loader/launcher/background.png', 'launcher/background.png'
                     ('tools/amd/Add-To-AMD-Software.ps1', 'tools/amd/Add-To-AMD-Software.ps1'),
                     ('LICENSE', 'LICENSE'),
                     # FEAT-GTS-287: the DLSS plugin's own licence (MIT; dlss\ holds only the DLL).
-                    ('plugins/dlss/LICENSE', 'ryGT_dlss-LICENSE.txt'),
+                    ('plugins/dlss/LICENSE', 'Turismo7DLSS-LICENSE.txt'),
                     # FEAT-RT-006: GT7's offline patch and the server's notes.
                     ('patches/CUSA24769.xml', 'patches/CUSA24769.xml'),
                     ('patches/README.md', 'patches/README.md'),
@@ -149,11 +149,12 @@ RENDERER_LIBRARIES = ('libSceAjm.prx', 'libSceNgs2.prx', 'libSceAudio3d.prx', 'l
                       'libSceDiscMap.prx', 'libSceScreenShot.prx', 'libSceNpAuth.prx')
 # FEAT-GTS-280: programs the renderer repository builds for the launcher, packaged in tools\. The
 # HD rumble & adaptive triggers window's Test buttons run ryty-feel-test.
-RENDERER_TOOLS = ('ryty-feel-test.exe',)
+RENDERER_TOOLS = {'ryty-feel-test.exe': 'tools/Turismo7WheelTest.exe'}  # FEAT-RT-182: upstream artifact -> distribution path.
 # FEAT-GTS-287: RyGTS's DLSS plugin, built with the renderer (ci/build-windows.ps1 -Target Renderer)
 # and packaged alone in dlss\. NVIDIA's runtime (nvngx_dlss.dll, Streamline) is not packaged: players
 # get it with the launcher's download button.
 DLSS_PLUGIN = 'ryGT_dlss.dll'
+DLSS_PACKAGE_PLUGIN = 'dlss/Turismo7DLSS.dll'  # FIX-RT-183: package name; keep accepting the build artifact's name.
 # The licence of NVIDIA's NGX loader inside the plugin (the DLSS SDK's LICENSE.txt), at the package's root.
 DLSS_LICENSE = 'NVIDIA-RTX-SDKs-LICENSE.txt'
 
@@ -289,13 +290,13 @@ def assemble(commit, flavor, channel, suffix):
     for dll in dlls:
         place(dll, dll.name)
         place(dll, 'converter/' + dll.name)  # the converter is linked against the same runtime
-    place(runtime_folder / 'ryty.exe', 'converter/ryty.exe')
-    place(runtime_folder / 'ryty-wheel-probe.exe', 'tools/ryty-wheel-probe.exe')
+    place(runtime_folder / 'ryty.exe', 'converter/Turismo7Converter.exe')
+    place(runtime_folder / 'ryty-wheel-probe.exe', 'tools/Turismo7WheelProbe.exe')
     for library_name in RENDERER_LIBRARIES:
         place(verify_artifact(renderer_folder, library_name, commit), 'libs/' + library_name)
-    for tool_name in RENDERER_TOOLS:
-        place(verify_artifact(renderer_folder, tool_name, commit), 'tools/' + tool_name)
-    place(verify_artifact(renderer_folder, DLSS_PLUGIN, commit), 'dlss/' + DLSS_PLUGIN)
+    for tool_name, relative in RENDERER_TOOLS.items():
+        place(verify_artifact(renderer_folder, tool_name, commit), relative)
+    place(verify_artifact(renderer_folder, DLSS_PLUGIN, commit), DLSS_PACKAGE_PLUGIN)
     place(verify_artifact(renderer_folder, DLSS_LICENSE, commit, 'data'), DLSS_LICENSE)
     tools_folder = Path('artifacts/tools')
     for file in TOOLS_FILES:
@@ -310,8 +311,8 @@ def assemble(commit, flavor, channel, suffix):
     for file, relative in GT7_RUNTIME_FILES:
         place(verify_artifact(runtime_folder, file, commit, 'pe' if file.endswith('.dll') else 'data'), relative)
     check_package_imports(stage)
-    for name_required in ('converter/ryty.exe', 'tools/adcpatch/adcpatch.exe', 'tools/ryty-wheel-probe.exe',
-                          'tools/ryty-feel-test.exe', 'dlss/' + DLSS_PLUGIN, DLSS_LICENSE,
+    for name_required in ('converter/Turismo7Converter.exe', 'tools/adcpatch/adcpatch.exe', 'tools/Turismo7WheelProbe.exe',
+                          'tools/Turismo7WheelTest.exe', DLSS_PACKAGE_PLUGIN, DLSS_LICENSE,
                           'libs/libc.prx', 'libs/libkernel.prx', 'libs/libSceBluetoothHid.prx',
                           'amd_fidelityfx_vk.dll', 'amd_fidelityfx_vk-LICENSE.txt', 'launcher/background.png',
                           DEFAULTS + 'user/custom_configs/CUSA03220.json', DEFAULTS + 'server/shadnet/shadnet.cfg',
@@ -319,8 +320,8 @@ def assemble(commit, flavor, channel, suffix):
                           'server/shadnet/shadnet.exe') + tuple(relative for _, relative in GT7_TOOLS_FILES + GT7_RUNTIME_FILES):
         if not (stage / name_required).is_file():
             raise RuntimeError(f'Incomplete runtime package: {name_required}')
-    if sorted(file.name for file in (stage / 'dlss').iterdir()) != [DLSS_PLUGIN]:
-        raise RuntimeError('dlss\\ holds only ' + DLSS_PLUGIN + ' (NVIDIA\'s runtime is downloaded by the launcher)')
+    if sorted(file.name for file in (stage / 'dlss').iterdir()) != [Path(DLSS_PACKAGE_PLUGIN).name]:
+        raise RuntimeError(DLSS_PACKAGE_PLUGIN + ' is the only bundled DLSS plugin; the launcher downloads NVIDIA\'s runtime')
     write_packaged_defaults(stage)
     provenance = dict(commit=commit, flavor=flavor, channel=channel,
         configuration='RelWithDebInfo' if suffix else 'Release', optimized=True,
@@ -329,10 +330,10 @@ def assemble(commit, flavor, channel, suffix):
         renderer_sha256=sha(renderer),
         runtime_toolchain=json.loads((runtime_folder / 'RUNTIME-TOOLCHAIN.json').read_text(encoding='utf-8-sig')),
         sources=dict(
-            built=['Turismo7.exe', 'libs/libSceVideoOut.prx', 'converter/ryty.exe', 'tools/ryty-wheel-probe.exe',
+            built=['Turismo7.exe', 'libs/libSceVideoOut.prx', 'converter/Turismo7Converter.exe', 'tools/Turismo7WheelProbe.exe',
                    'tools/adcpatch/adcpatch.exe'] + sorted('libs/' + library.name for library in libraries) +
                   ['libs/' + name for name in RENDERER_LIBRARIES if name not in {library.name for library in libraries}] +
-                  ['tools/' + name for name in RENDERER_TOOLS] + ['dlss/' + DLSS_PLUGIN] +
+                  list(RENDERER_TOOLS.values()) + [DLSS_PACKAGE_PLUGIN] +
                   [relative for _, relative in GT7_TOOLS_FILES],
             toolchain=list(RUNTIME_DLLS) + ['converter/' + dll for dll in RUNTIME_DLLS] +
                       [relative for _, relative in GT7_RUNTIME_FILES],

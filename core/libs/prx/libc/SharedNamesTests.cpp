@@ -1,6 +1,7 @@
-// FEAT-GTS-291: <serial>.RyGT.ini, temp0\<serial> and data\<serial>, and the moves into them (SharedNames.hpp).
+// FEAT-GTS-291: <serial>.Turismo7.ini, temp0\<serial> and data\<serial>, and the moves into them (SharedNames.hpp).
 // Standalone: g++ -std=c++20 -I<core/libs> SharedNamesTests.cpp src/SharedNames.cpp
 #include "prx/libc/include/SharedNames.hpp"
+#include "GameSerial.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -58,7 +59,17 @@ int main() {
     const char* gts = "CUSA03220";
     const char* gt7 = "CUSA24769";
 
-    Check(IniFile("D:\\RyGT", gts) == fs::path("D:\\RyGT") / "CUSA03220.RyGT.ini", "the settings file is named after the serial");
+    Check(IniFile("D:\\RyGT", gts) == fs::path("D:\\RyGT") / "CUSA03220.Turismo7.ini", "the settings file is named after the serial");
+    {
+        const auto folder = root / "serial-profile";
+        const auto legacy = folder / "CUSA24769.RyGT.ini";
+        Put(legacy, "game=existing\r\n");
+        Check(GameSerial::SettingsIniPath(folder, gt7) == legacy, "the original serial profile is readable");
+        MoveIni(folder, gt7, false, Collect, "20261115", "20261115T120000");
+        const auto branded = folder / "CUSA24769.Turismo7.ini";
+        Check(!fs::exists(legacy) && Read(branded) == "game=existing\r\n" &&
+            GameSerial::SettingsIniPath(folder, gt7) == branded, "a shared folder migrates the original serial profile without changing its settings");
+    }
     Check(Folder("D:\\RyGT", "data", gt7) == fs::path("D:\\RyGT") / "data" / "CUSA24769", "data\\<serial>");
 
     // Whose old files they are.
@@ -84,17 +95,17 @@ int main() {
         Put(folder / "GTSport.exe", "MZ");
         Put(folder / "RyGT.ini", text);
         Ini(folder, gts);
-        Check(Read(folder / "CUSA03220.RyGT.ini") == text && !fs::exists(folder / "RyGT.ini") && lines.size() == 1, "GT Sport's RyGT.ini renamed");
+        Check(Read(folder / "CUSA03220.Turismo7.ini") == text && !fs::exists(folder / "RyGT.ini") && lines.size() == 1, "GT Sport's RyGT.ini renamed");
         Ini(folder, gts);
         Check(lines.empty(), "a second run does nothing");
         // An old RyGT.ini beside the new one is never merged or overwritten.
         Put(folder / "RyGT.ini", "game=other\r\n");
         Ini(folder, gts);
-        Check(Read(folder / "CUSA03220.RyGT.ini") == text && Read(folder / "RyGT.ini") == "game=other\r\n" && lines.size() == 1,
+        Check(Read(folder / "CUSA03220.Turismo7.ini") == text && Read(folder / "RyGT.ini") == "game=other\r\n" && lines.size() == 1,
               "never overwritten");
         // GT7 never takes GT Sport's file.
         Ini(folder, gt7);
-        Check(!fs::exists(folder / "CUSA24769.RyGT.ini") && lines.empty(), "GT7 leaves GT Sport's folder alone");
+        Check(!fs::exists(folder / "CUSA24769.Turismo7.ini") && lines.empty(), "GT7 leaves GT Sport's folder alone");
     }
 
     // GT7: RyGT7.ini and the RyGT.ini it mirrored into (with online play's keys) become one file.
@@ -104,43 +115,43 @@ int main() {
         Put(folder / "RyGT7.ini", "game=E:\\GT7\\CUSA24769\r\nupdate=\r\nstdout_level=Warning\r\nshow_advanced=0\r\nenv=0|RYGT_NEO=1\r\n");
         Put(folder / "RyGT.ini", "online=1\r\nonline_id=Racer\r\nstdout_level=Warning\r\ngame=E:\\GT7\\CUSA24769\r\nupdate=\r\n");
         Ini(folder, gt7);
-        const auto merged = Read(folder / "CUSA24769.RyGT.ini");
+        const auto merged = Read(folder / "CUSA24769.Turismo7.ini");
         Check(merged == "game=E:\\GT7\\CUSA24769\r\nupdate=\r\nstdout_level=Warning\r\nshow_advanced=0\r\nenv=0|RYGT_NEO=1\r\nonline=1\r\nonline_id=Racer\r\n",
               "RyGT7.ini's lines, then RyGT.ini's other keys");
         Check(!fs::exists(folder / "RyGT7.ini") && !fs::exists(folder / "RyGT.ini") &&
               fs::exists(folder / "RyGT7.ini.moved-20261115") && fs::exists(folder / "RyGT.ini.moved-20261115") && lines.size() == 3,
               "both old files kept as .moved-<date>");
-        Check(!fs::exists(folder / "CUSA24769.RyGT.ini.partial"), "no .partial left");
+        Check(!fs::exists(folder / "CUSA24769.Turismo7.ini.partial"), "no .partial left");
         Ini(folder, gt7);
         Check(lines.empty(), "a second run does nothing");
         // Cut short after the new file was made: the next run renames the old files.
         Put(folder / "RyGT7.ini", "game=E:\\GT7\\CUSA24769\r\n");
         Put(folder / "RyGT.ini", "online_id=Racer\r\n");
         Ini(folder, gt7);
-        Check(Read(folder / "CUSA24769.RyGT.ini") == merged && fs::exists(folder / "RyGT7.ini.moved-20261115T120000") &&
+        Check(Read(folder / "CUSA24769.Turismo7.ini") == merged && fs::exists(folder / "RyGT7.ini.moved-20261115T120000") &&
               fs::exists(folder / "RyGT.ini.moved-20261115T120000"), "an interrupted move is finished (a taken .moved- name gets the time)");
         // An old file with a key the new one lacks stays.
         Put(folder / "RyGT.ini", "account_key=abc\r\n");
         Ini(folder, gt7);
-        Check(Read(folder / "RyGT.ini") == "account_key=abc\r\n" && Read(folder / "CUSA24769.RyGT.ini") == merged && lines.size() == 1,
+        Check(Read(folder / "RyGT.ini") == "account_key=abc\r\n" && Read(folder / "CUSA24769.Turismo7.ini") == merged && lines.size() == 1,
               "settings the new file lacks are never dropped");
         fs::remove(folder / "RyGT.ini");
         // Only RyGT7.ini (GT7 never started), or only RyGT.ini (GT7.exe started without its launcher).
         const auto only7 = root / "gt7-only7";
         Put(only7 / "RyGT7.ini", "game=X\r\n");
         Ini(only7, gt7);
-        Check(Read(only7 / "CUSA24769.RyGT.ini") == "game=X\r\n" && fs::exists(only7 / "RyGT7.ini.moved-20261115"), "RyGT7.ini alone");
+        Check(Read(only7 / "CUSA24769.Turismo7.ini") == "game=X\r\n" && fs::exists(only7 / "RyGT7.ini.moved-20261115"), "RyGT7.ini alone");
         const auto only = root / "gt7-only";
         Put(only / "GT7.exe", "MZ");
         Put(only / "RyGT.ini", "game=Y\r\nonline=0\r\n");
         Ini(only, gt7);
-        Check(Read(only / "CUSA24769.RyGT.ini") == "game=Y\r\nonline=0\r\n" && fs::exists(only / "RyGT.ini.moved-20261115"), "RyGT.ini alone");
+        Check(Read(only / "CUSA24769.Turismo7.ini") == "game=Y\r\nonline=0\r\n" && fs::exists(only / "RyGT.ini.moved-20261115"), "RyGT.ini alone");
         // GT Sport never takes GT7's RyGT.ini (beside RyGT7.ini).
         const auto mirror = root / "gt7-mirror";
         Put(mirror / "RyGT7.ini", "game=Z\r\n");
         Put(mirror / "RyGT.ini", "game=Z\r\n");
         Ini(mirror, gts);
-        Check(!fs::exists(mirror / "CUSA03220.RyGT.ini") && fs::exists(mirror / "RyGT.ini") && lines.empty(), "GT Sport leaves GT7's files alone");
+        Check(!fs::exists(mirror / "CUSA03220.Turismo7.ini") && fs::exists(mirror / "RyGT.ini") && lines.empty(), "GT Sport leaves GT7's files alone");
     }
 
     // Both exes: whose settings they are is not clear, nothing moves.
@@ -151,7 +162,7 @@ int main() {
         Put(folder / "RyGT.ini", "game=?\r\n");
         Ini(folder, gts);
         Ini(folder, gt7);
-        Check(fs::exists(folder / "RyGT.ini") && !fs::exists(folder / "CUSA03220.RyGT.ini") && !fs::exists(folder / "CUSA24769.RyGT.ini"),
+        Check(fs::exists(folder / "RyGT.ini") && !fs::exists(folder / "CUSA03220.Turismo7.ini") && !fs::exists(folder / "CUSA24769.Turismo7.ini"),
               "both exes: RyGT.ini left as it is");
     }
 

@@ -4,7 +4,7 @@ using System.Drawing;
 using System.Diagnostics;
 using System.IO;
 using System.Collections.Generic;
-namespace RyGT
+namespace Turismo7
 {
     internal static class RenderResolution
     {
@@ -235,6 +235,14 @@ namespace RyGT
             if (shape == "16:9" || wanted <= 0 || output.Height <= 0) return shape;
             double real = (double)output.Width / output.Height;
             return Math.Abs(wanted - real) / real < 0.035 ? "auto" : shape;
+        }
+
+        // FEAT-GT7-263: this profile always requests the panel's native resolution, including
+        // older profiles saved with Game default and Stretched.
+        public static bool UseNativeGt7Ultrawide(bool gts, string shape, Size output)
+        {
+            return !gts && output.Width == 2560 && output.Height == 1080 &&
+                   (shape == "21:9" || shape == "auto" || shape == "2560:1080");
         }
 
         // FIX-RT-050: how a shape wider than 16:9 is drawn (GPU.screen_stretch). false, Native: the

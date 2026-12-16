@@ -14,7 +14,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     static class Joysticks
     {

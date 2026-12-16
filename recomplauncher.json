@@ -53,7 +53,11 @@
     {
       "id": "gt7_ini",
       "format": "ini",
-      "file": [{"path": "{install}/CUSA24769.RyGT.ini"}]
+      "file": [
+        {"path": "{install}/CUSA24769.Turismo7.ini", "if": "{install}/CUSA24769.Turismo7.ini"},
+        {"path": "{install}/CUSA24769.RyGT.ini", "if": "{install}/CUSA24769.RyGT.ini"},
+        {"path": "{install}/CUSA24769.Turismo7.ini"}
+      ]
     },
     {
       "id": "gt7_wheel",

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace RyGT
+namespace Turismo7
 {
     sealed class VulkanDevice
     {

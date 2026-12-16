@@ -30,7 +30,9 @@
 #include "video_core/renderer_vulkan/vk_presenter.h"
 #include "video_core/renderer_vulkan/vk_ui_hires.h"
 #include "video_core/renderer_vulkan/vk_rasterizer.h"
+#include "ryty_gpu/gt7_menu_layout.h"
 #ifdef RYTY_GPU
+#include "common/game_title.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_native.h"
 #endif
 #include "video_core/texture_cache/image.h"
@@ -68,6 +70,10 @@
 #include "ryty_gpu/ryty_upscaler_status.h"
 
 namespace Vulkan {
+
+#ifdef RYTY_GPU
+bool RytyGtsInRace();
+#endif
 
 bool CanBlitToSwapchain(const vk::PhysicalDevice physical_device, vk::Format format) {
     const vk::FormatProperties props{physical_device.getFormatProperties(format)};
@@ -134,6 +140,16 @@ static bool StretchToWindow() {
 #ifdef RYTY_GPU
     static const bool stretch = RytyDisplayAspect() > 0.0f;
     return stretch;
+#else
+    return false;
+#endif
+}
+
+// FEAT-GT7-263: the 21:9 output uses its whole surface for menus, overlays and HUD.
+static bool FullWidthGt7Presentation(float width, float height) {
+#ifdef RYTY_GPU
+    return width > 0.0f && height > 0.0f &&
+           Gt7MenuLayout::StretchPresentation(Common::IsGt7(), RytyDisplayAspect(), width / height);
 #else
     return false;
 #endif
@@ -246,9 +262,7 @@ void SaveHudLayout(const HudLayoutState& state) {
 // Where the centred 16:9 HUD is on an output of this shape (0..1 of it): x0, x1, y0, y1. On a
 // wider screen it spans the height; on a taller one (FIX-SGT-200: 16:10, 4:3) the width.
 std::array<float, 4> HudSpan(float width, float height) {
-    const float across = width > 0.0f ? std::min(1.0f, height * 16.0f / 9.0f / width) : 1.0f;
-    const float down = height > 0.0f ? std::min(1.0f, width * 9.0f / 16.0f / height) : 1.0f;
-    return {0.5f - across / 2.0f, 0.5f + across / 2.0f, 0.5f - down / 2.0f, 0.5f + down / 2.0f};
+    return Gt7MenuLayout::HudSpan(width, height, FullWidthGt7Presentation(width, height));
 }
 
 // Where a part of the 16:9 HUD (src, 0..1 of it) shows inside the centred HUD's span.
@@ -1276,13 +1290,16 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
 }
 
 #ifdef RYTY_GPU
-void Presenter::PrepareHudlessReference(Frame& frame, vk::CommandBuffer cmd, vk::Format input_format) {
+void Presenter::PrepareHudlessReference(Frame& frame, vk::CommandBuffer cmd, vk::Format input_format,
+                                       vk::ImageView scene_view, vk::Extent2D scene_size) {
     auto& snapshot = frame.framegen_scene;
-    if (!snapshot.inputs.valid || !snapshot.hudless_scene_valid) return;
+    if (!snapshot.inputs.valid || (!snapshot.hudless_scene_valid && !scene_view)) return;
     const int timing = RytyFrameGen::BeginGpuTiming(cmd, snapshot.inputs.sequence, 1);
-    const auto output_format = swapchain.GetSurfaceFormat().format;
+    const auto output_format = swapchain.IsHybridHDR()
+        ? vk::Format::eA2B10G10R10UnormPack32
+        : swapchain.GetSurfaceFormat().format;
     const vk::Extent2D output_size{frame.width, frame.height};
-    if (!snapshot.hudless_scene_view) {
+    if (!scene_view && !snapshot.hudless_scene_view) {
         snapshot.hudless_scene_view = Check<"create FG HUD-less input view">(
             instance.GetDevice().createImageViewUnique({.image = snapshot.hudless_scene,
                 .viewType = vk::ImageViewType::e2D, .format = input_format,
@@ -1294,7 +1311,9 @@ void Presenter::PrepareHudlessReference(Frame& frame, vk::CommandBuffer cmd, vk:
         snapshot.hudless_output.Create({.imageType = vk::ImageType::e2D, .format = output_format,
             .extent = {frame.width, frame.height, 1}, .mipLevels = 1, .arrayLayers = 1,
             .samples = vk::SampleCountFlagBits::e1,
-            .usage = vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled});
+            .usage = vk::ImageUsageFlagBits::eColorAttachment |
+                     vk::ImageUsageFlagBits::eSampled |
+                     vk::ImageUsageFlagBits::eTransferSrc});
         snapshot.hudless_output_view = Check<"create FG HUD-less output view">(
             instance.GetDevice().createImageViewUnique({.image = snapshot.hudless_output,
                 .viewType = vk::ImageViewType::e2D, .format = output_format,
@@ -1322,7 +1341,11 @@ void Presenter::PrepareHudlessReference(Frame& frame, vk::CommandBuffer cmd, vk:
     hudless.image = snapshot.hudless_output; hudless.image_view = *snapshot.hudless_output_view;
     hudless.image_view_format = snapshot.hudless_output_format;
     hudless.is_hdr = frame.is_hdr;
-    pp_pass.Render(cmd, *snapshot.hudless_scene_view, snapshot.hudless_scene_size,
+    if (!scene_view) {
+        scene_view = *snapshot.hudless_scene_view;
+        scene_size = snapshot.hudless_scene_size;
+    }
+    pp_pass.Render(cmd, scene_view, scene_size,
                    hudless, pp_settings, {}, false);
     auto after = before;
     after.srcStageMask = vk::PipelineStageFlagBits2::eColorAttachmentOutput;
@@ -1437,9 +1460,15 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Bt2020Pq);
     const auto display = native.FindDisplay(desc.info, view_format, {frame->width, frame->height});
     const auto scene_sequence = g_prepared_frames.load(std::memory_order_relaxed);
-    if (display && !display->upscaler.empty() && scene_sequence)
+    if (display && !display->upscaler.empty() && scene_sequence) {
         rasterizer->GetTemporalDlss().CopyFrameGenerationInputs(scene_sequence - 1,
                                                                frame->framegen_scene, true);
+    } else if (swapchain.IsHybridHDR() && RytyGtsInRace() &&
+               display && scene_sequence && (RytyFrameGen::Requested() || IsHybridDlssGActive()) &&
+               !rasterizer->GetTemporalDlss().Enabled()) {
+        rasterizer->GetTemporalDlss().CopyFrameGenerationInputs(
+            scene_sequence - 1, frame->framegen_scene, false);
+    }
     if (!display) {
         return PrepareBlankFrame(false, frame);
     }
@@ -1736,7 +1765,17 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     }
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
-    PrepareHudlessReference(*frame, pass_cmdbuf, view_format);
+
+    if (swapchain.IsHybridHDR() && (RytyFrameGen::Requested() || IsHybridDlssGActive()) &&
+        frame->framegen_scene.inputs.valid &&
+        !frame->framegen_scene.hudless_scene_valid &&
+        display->hud_black && display->hud_white &&
+        !display->output_view && !ui_layer_view) {
+        PrepareHudlessReference(*frame, pass_cmdbuf, view_format,
+                                 image_view, image_size);
+    } else {
+        PrepareHudlessReference(*frame, pass_cmdbuf, view_format);
+    }
     // GT7-UW: the HUD at 16:9, centred over the stretched picture.
     auto hud_settings = pp_settings;
     if (display->hud_black && display->hud_white && frame->width > 0) {
@@ -1771,7 +1810,9 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
         }
     }
     std::optional<vk::Rect2D> content_rect;
-    if (display->center_menu && frame->width && frame->height) {
+    // center_menu also keeps the original guest layout and HUD routing. Only skip the fit here.
+    if (display->center_menu && frame->width && frame->height &&
+        !FullWidthGt7Presentation(float(frame->width), float(frame->height))) {
         content_rect = FitImage(16, 9, frame->width, frame->height);
     }
     pp_pass.Render(pass_cmdbuf, image_view, image_size, *frame, hud_settings, ui_layer_view,
@@ -2213,8 +2254,8 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
                 ImVec2 contentArea = ImGui::GetContentRegionAvail();
                 SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
 
-                const bool stretch =
-                    StretchToWindow() && game_texture == frame->imgui_texture; // not the splash
+                const bool stretch = (StretchToWindow() && game_texture == frame->imgui_texture) ||
+                                     FullWidthGt7Presentation(contentArea.x, contentArea.y);
                 const auto imgRect =
                     stretch ? vk::Rect2D{{0, 0}, {static_cast<u32>(contentArea.x),
                                                   static_cast<u32>(contentArea.y)}}
@@ -2303,9 +2344,13 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
                                                     : vk::ImageLayout::eColorAttachmentOptimal;
         const vk::ImageMemoryBarrier post_barrier{
             .srcAccessMask = post_src_access_mask,
-            .dstAccessMask = vk::AccessFlagBits::eNone,
+            .dstAccessMask = swapchain.IsHybridHDR()
+                ? vk::AccessFlagBits::eTransferRead
+                : vk::AccessFlagBits::eNone,
             .oldLayout = post_old_layout,
-            .newLayout = vk::ImageLayout::ePresentSrcKHR,
+            .newLayout = swapchain.IsHybridHDR()
+                ? vk::ImageLayout::eTransferSrcOptimal
+                : vk::ImageLayout::ePresentSrcKHR,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .image = swapchain_image,
@@ -2325,8 +2370,162 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
                                 !Libraries::SystemService::IsSplashVisible());
 #endif
 #ifdef RYTY_GPU
+        auto& snapshot = frame->framegen_scene;
+        auto fg_inputs = snapshot.inputs;
+
+        if (swapchain.IsHybridHDR() && (RytyFrameGen::Requested() || IsHybridDlssGActive()) &&
+            fg_inputs.valid && fg_inputs.hudless) {
+
+            const auto target = swapchain.GetExtent();
+            const auto source = fg_inputs.hudless_size;
+            const auto rect = framegen_picture;
+
+            const bool valid_rect =
+                source.width && source.height &&
+                rect.offset.x >= 0 && rect.offset.y >= 0 &&
+                rect.extent.width && rect.extent.height &&
+                u64(rect.offset.x) + rect.extent.width <= target.width &&
+                u64(rect.offset.y) + rect.extent.height <= target.height;
+
+            if (!valid_rect) {
+                fg_inputs.hudless = vk::Image{};
+                fg_inputs.hudless_view = vk::ImageView{};
+            } else if (source != target ||
+                       rect.extent != target ||
+                       rect.offset.x != 0 || rect.offset.y != 0) {
+
+                if (snapshot.hybrid_hudless_size != target ||
+                    snapshot.hybrid_hudless_format != fg_inputs.hudless_format) {
+
+                    snapshot.hybrid_hudless_view.reset();
+                    snapshot.hybrid_hudless = VideoCore::UniqueImage{
+                        instance.GetDevice(), instance.GetAllocator()};
+
+                    snapshot.hybrid_hudless.Create({
+                        .imageType = vk::ImageType::e2D,
+                        .format = fg_inputs.hudless_format,
+                        .extent = {target.width, target.height, 1},
+                        .mipLevels = 1,
+                        .arrayLayers = 1,
+                        .samples = vk::SampleCountFlagBits::e1,
+                        .usage = vk::ImageUsageFlagBits::eTransferSrc |
+                                 vk::ImageUsageFlagBits::eTransferDst |
+                                 vk::ImageUsageFlagBits::eSampled});
+
+                    snapshot.hybrid_hudless_view = Check<"create hybrid FG HUD-less view">(
+                        instance.GetDevice().createImageViewUnique({
+                            .image = snapshot.hybrid_hudless,
+                            .viewType = vk::ImageViewType::e2D,
+                            .format = fg_inputs.hudless_format,
+                            .subresourceRange = {
+                                vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1}}));
+
+                    snapshot.hybrid_hudless_size = target;
+                    snapshot.hybrid_hudless_format = fg_inputs.hudless_format;
+                }
+
+                const vk::ImageSubresourceRange range{
+                    vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1};
+
+                const vk::ImageSubresourceLayers layers{
+                    vk::ImageAspectFlagBits::eColor, 0, 0, 1};
+
+                const auto barrier = [&](vk::Image image,
+                                         vk::ImageLayout old_layout,
+                                         vk::ImageLayout new_layout,
+                                         vk::AccessFlags src_access,
+                                         vk::AccessFlags dst_access) {
+                    const vk::ImageMemoryBarrier b{
+                        .srcAccessMask = src_access,
+                        .dstAccessMask = dst_access,
+                        .oldLayout = old_layout,
+                        .newLayout = new_layout,
+                        .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                        .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+                        .image = image,
+                        .subresourceRange = range};
+
+                    cmdbuf.pipelineBarrier(
+                        vk::PipelineStageFlagBits::eAllCommands,
+                        vk::PipelineStageFlagBits::eAllCommands,
+                        {}, {}, {}, b);
+                };
+
+                const vk::Image dst = snapshot.hybrid_hudless;
+
+                barrier(fg_inputs.hudless,
+                    vk::ImageLayout::eShaderReadOnlyOptimal,
+                    vk::ImageLayout::eTransferSrcOptimal,
+                    vk::AccessFlagBits::eMemoryWrite |
+                    vk::AccessFlagBits::eShaderRead,
+                    vk::AccessFlagBits::eTransferRead);
+
+                barrier(dst,
+                    vk::ImageLayout::eUndefined,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    {}, vk::AccessFlagBits::eTransferWrite);
+
+                cmdbuf.clearColorImage(dst,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    vk::ClearColorValue{std::array<float, 4>{0, 0, 0, 1}},
+                    range);
+
+                barrier(dst,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    vk::AccessFlagBits::eTransferWrite,
+                    vk::AccessFlagBits::eTransferWrite);
+
+                if (source == rect.extent) {
+                    const vk::ImageCopy copy{
+                        .srcSubresource = layers,
+                        .srcOffset = {0, 0, 0},
+                        .dstSubresource = layers,
+                        .dstOffset = {rect.offset.x, rect.offset.y, 0},
+                        .extent = {source.width, source.height, 1}};
+
+                    cmdbuf.copyImage(
+                        fg_inputs.hudless, vk::ImageLayout::eTransferSrcOptimal,
+                        dst, vk::ImageLayout::eTransferDstOptimal, copy);
+                } else {
+                    const vk::ImageBlit blit{
+                        .srcSubresource = layers,
+                        .srcOffsets = std::array<vk::Offset3D, 2>{
+                            vk::Offset3D{0, 0, 0},
+                            vk::Offset3D{s32(source.width), s32(source.height), 1}},
+                        .dstSubresource = layers,
+                        .dstOffsets = std::array<vk::Offset3D, 2>{
+                            vk::Offset3D{rect.offset.x, rect.offset.y, 0},
+                            vk::Offset3D{
+                                rect.offset.x + s32(rect.extent.width),
+                                rect.offset.y + s32(rect.extent.height), 1}}};
+
+                    cmdbuf.blitImage(
+                        fg_inputs.hudless, vk::ImageLayout::eTransferSrcOptimal,
+                        dst, vk::ImageLayout::eTransferDstOptimal,
+                        blit, vk::Filter::eNearest);
+                }
+
+                barrier(fg_inputs.hudless,
+                    vk::ImageLayout::eTransferSrcOptimal,
+                    vk::ImageLayout::eShaderReadOnlyOptimal,
+                    vk::AccessFlagBits::eTransferRead,
+                    vk::AccessFlagBits::eShaderRead);
+
+                barrier(dst,
+                    vk::ImageLayout::eTransferDstOptimal,
+                    vk::ImageLayout::eShaderReadOnlyOptimal,
+                    vk::AccessFlagBits::eTransferWrite,
+                    vk::AccessFlagBits::eShaderRead);
+
+                fg_inputs.hudless = dst;
+                fg_inputs.hudless_view = snapshot.hybrid_hudless_view.get();
+                fg_inputs.hudless_size = target;
+            }
+        }
+
         swapchain.PrepareFrameGeneration(cmdbuf,
-            frame->framegen_scene.inputs.valid ? &frame->framegen_scene.inputs : nullptr,
+            fg_inputs.valid ? &fg_inputs : nullptr,
             is_game_frame && !is_reusing_frame && !Libraries::SystemService::IsSplashVisible(),
             framegen_picture);
 #else
@@ -2380,11 +2579,26 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
     }
     steps.Lap(3);
     SubmitInfo info{};
-    info.AddWait(swapchain.GetImageAcquiredSemaphore());
+    if (!swapchain.IsHybridHDR()) {
+        info.AddWait(swapchain.GetImageAcquiredSemaphore());
+    }
     info.AddWait(frame->ready_semaphore, frame->ready_tick);
-    info.AddSignal(swapchain.GetPresentReadySemaphore());
-    info.AddSignal(frame->present_done);
-    scheduler.Flush(info);
+    if (!swapchain.IsHybridHDR()) {
+        info.AddSignal(swapchain.GetPresentReadySemaphore());
+    }
+    const bool hybrid = swapchain.IsHybridHDR();
+
+    if (!hybrid) {
+        info.AddSignal(frame->present_done);
+    }
+
+    const u64 present_tick = scheduler.Flush(info);
+
+    bool ready = true;
+    if (hybrid) {
+        scheduler.WaitSubmitted(present_tick);
+        ready = swapchain.WaitForHybridPresent(); // FIX-SGT-472
+    }
     steps.Lap(4);
 
     // Present to swapchain.
@@ -2400,7 +2614,18 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
             trace->lock_acquired = Common::FrameQueueTrace::Now(trace->ticket);
 #endif
         steps.Lap(5);
-        const bool presented = swapchain.Present(anti_lag_frame);
+        const bool presented = ready && swapchain.Present(anti_lag_frame);
+
+        if (hybrid) {
+            const vk::SubmitInfo completion{};
+
+            const auto result = instance.GetGraphicsQueue().submit(
+                completion, frame->present_done);
+
+            ASSERT_MSG(result == vk::Result::eSuccess,
+                "Hybrid frame completion failed: {}",
+                vk::to_string(result));
+        }
 #ifndef NDEBUG
         if (trace) {
             trace->swapchain_return = Common::FrameQueueTrace::Now(trace->ticket);

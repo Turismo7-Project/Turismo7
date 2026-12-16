@@ -58,7 +58,7 @@ diagnostics for port authors, not a stable ABI.
   friend lists, trophies sync and store flows keep their existing behaviour.
 * UDP peer-to-peer transport (voice, `libSceRudp`, session signalling) is not
   part of RytyNet yet.
-* `libRytyNet.prx` must sit next to the other runtime libraries in `libs/`
+* `libTurismo7Net.prx` must sit next to the other runtime libraries in `libs/`. Older runtime builds used `libRytyNet.prx`.
   when a port is relinked with `--rytynet`, because `libSceHttp` and
   `libSceNpManager` link against it.
 

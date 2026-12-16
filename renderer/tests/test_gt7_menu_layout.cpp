@@ -40,3 +40,48 @@ TEST(Gt7MenuLayout, SixteenByNineDisplaysAreTheirOwnPanel) {
         EXPECT_FALSE(Shaped(w, h)) << w << "x" << h;
     }
 }
+
+TEST(Gt7MenuLayout, FullWidthIncludesRealTwentyOneByNineDisplays) {
+    using Gt7MenuLayout::Is21By9;
+    EXPECT_TRUE(Is21By9(21.0f / 9.0f));
+    EXPECT_TRUE(Is21By9(2560.0f / 1080.0f));
+    EXPECT_TRUE(Is21By9(3440.0f / 1440.0f));
+    EXPECT_TRUE(Is21By9(3840.0f / 1600.0f));
+    EXPECT_FALSE(Is21By9(16.0f / 9.0f));
+    EXPECT_FALSE(Is21By9(16.0f / 10.0f));
+    EXPECT_FALSE(Is21By9(32.0f / 9.0f));
+    EXPECT_FALSE(Is21By9(0.0f));
+}
+
+TEST(Gt7MenuLayout, StretchRequiresGt7AndTwentyOneByNineProfileAndOutput) {
+    using Gt7MenuLayout::StretchPresentation;
+    constexpr float output = 2560.0f / 1080.0f;
+    EXPECT_TRUE(StretchPresentation(true, 21.0f / 9.0f, output));
+    EXPECT_TRUE(StretchPresentation(true, output, output));
+    EXPECT_FALSE(StretchPresentation(false, output, output));
+    EXPECT_FALSE(StretchPresentation(true, 0.0f, output));
+    EXPECT_FALSE(StretchPresentation(true, output, 16.0f / 9.0f));
+    EXPECT_FALSE(StretchPresentation(true, output, 32.0f / 9.0f));
+}
+
+TEST(Gt7MenuLayout, NativeTwentyOneByNineKeepsTheFlipSizeAcrossTransitions) {
+    using Gt7MenuLayout::Extent;
+    using Gt7MenuLayout::FlipExtent;
+    const Extent output{2560, 1080};
+    const auto menu = Panel(output.width, output.height);
+    for (bool track : {false, true, false}) {
+        const auto flip = FlipExtent(output, menu, track, false);
+        EXPECT_EQ(flip.width, 2560u);
+        EXPECT_EQ(flip.height, 1080u);
+    }
+    EXPECT_EQ(FlipExtent(output, menu, false, true).width, 1920u);
+    EXPECT_EQ(FlipExtent({3840, 1080}, menu, false, false).width, 1920u);
+}
+
+TEST(Gt7MenuLayout, TwentyOneByNineHudUsesTheWholeOutput) {
+    const auto full = Gt7MenuLayout::HudSpan(2560.0f, 1080.0f, true);
+    const auto fitted = Gt7MenuLayout::HudSpan(2560.0f, 1080.0f, false);
+    EXPECT_EQ(full, (std::array{0.0f, 1.0f, 0.0f, 1.0f}));
+    EXPECT_FLOAT_EQ(fitted[0], 0.125f);
+    EXPECT_FLOAT_EQ(fitted[1], 0.875f);
+}

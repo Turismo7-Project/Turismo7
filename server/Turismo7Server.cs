@@ -20,7 +20,7 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 
-namespace RyGT.Server
+namespace Turismo7.Server
 {
     class Options
     {
@@ -57,10 +57,10 @@ namespace RyGT.Server
         }
 
         public const string Usage =
-            "RyGTServer [--port 7890] [--data <folder>] [--default-status 404] [--no-capture]\n" +
+            "Turismo7Server [--port 7890] [--data <folder>] [--default-status 404] [--no-capture]\n" + // FEAT-RT-182
             "           [--invite <token> --shadnet <folder> [--require-pass]] [--gt7-eboot <eboot.bin>]\n" +
             "  --port            TCP port to listen on (all network interfaces).\n" +
-            "  --data            Folder for responses\\ and captures\\ (default: server-data next to RyGTServer.exe).\n" +
+            "  --data            Folder for responses\\ and captures\\ (default: server-data next to the executable).\n" +
             "  --default-status  Status for requests with no response file (default 404).\n" +
             "  --no-capture      Do not save each request and response under captures\\.\n" +
             "  --invite          Lets players with this token join: RyGT's launcher sends it from an invite\n" +
@@ -1814,7 +1814,7 @@ namespace RyGT.Server
 
         void PrintBanner()
         {
-            Console.WriteLine("RyGTServer listening on port " + options.Port);
+            Console.WriteLine("Turismo7Server listening on port " + options.Port);
             Console.WriteLine("  Data:      " + options.DataDirectory);
             if (captures != null) Console.WriteLine("  Captures:  " + captures.Directory_);
             Console.WriteLine();
@@ -2018,10 +2018,10 @@ namespace RyGT.Server
 
             var html = new StringBuilder();
             html.Append("<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"5\">");
-            html.Append("<title>RyGTServer</title><style>body{font:14px Segoe UI,sans-serif;background:#111;color:#ddd;margin:24px}");
+            html.Append("<title>Turismo7Server</title><style>body{font:14px Segoe UI,sans-serif;background:#111;color:#ddd;margin:24px}");
             html.Append("h1{font-size:20px}table{border-collapse:collapse}td,th{padding:4px 12px;text-align:left;border-bottom:1px solid #333}");
             html.Append("pre{background:#1b1b1b;padding:12px;overflow:auto}</style></head><body>");
-            html.Append("<h1>RyGTServer</h1><p>Port ").Append(options.Port).Append(" &middot; ")
+            html.Append("<h1>Turismo7Server</h1><p>Port ").Append(options.Port).Append(" &middot; ")
                 .Append(Interlocked.Read(ref requestCount)).Append(" game requests since start</p>");
             html.Append("<h2>Players online (").Append(players.Count).Append(")</h2><table><tr><th>Online ID</th><th>Address</th><th>Requests</th></tr>");
             foreach (var p in players)
@@ -2048,7 +2048,7 @@ namespace RyGT.Server
     {
         static int Main(string[] args)
         {
-            Console.Title = "RyGTServer";
+            Console.Title = "Turismo7Server";
             Options options;
             try
             {
@@ -2073,7 +2073,7 @@ namespace RyGT.Server
             catch (SocketException e)
             {
                 Console.Error.WriteLine("Could not listen on port " + options.Port + ": " + e.Message);
-                Console.Error.WriteLine("Another RyGTServer may already be running, or pick another port with --port.");
+                Console.Error.WriteLine("Another server may already be running. Use --port to try a different port.");
                 return 1;
             }
         }

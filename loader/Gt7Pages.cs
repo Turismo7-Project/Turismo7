@@ -1,4 +1,4 @@
-﻿// FEAT-GTS-290: what only Gran Turismo 7 has in the unified launcher: its Display, Graphics and
+// FEAT-GTS-290: what only Gran Turismo 7 has in the unified launcher: its Display, Graphics and
 // Controls pages (ControlsPage.cs), Online and Account (Online.cs), its Set up (GT7Setup.cs, the Offline
 // mode patch) and how it starts GT7.exe, all as
 // ryGT7's own launcher (rygt7 6178d0b, 0.1.6) had them.
@@ -17,12 +17,12 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     partial class LoaderForm
     {
         /// GT7's Display, Graphics, Controls, Online and Account pages, as ryGT7's launcher had them (the
-        /// Game, Shaders, About and Advanced pages are both games'; RyGTLoader.cs). Returns what to run
+        /// Game, Shaders, About and Advanced pages are both games'; Turismo7Launcher.cs). Returns what to run
         /// after Rowify (the Graphics rows it replaced are shown or hidden again).
         Action BuildGt7Pages(TableLayoutPanel graphicsPage, TableLayoutPanel pro, TableLayoutPanel upscaling, TableLayoutPanel frameGen)
         {
@@ -40,7 +40,7 @@ namespace RyGT
             // which the Download button fetches from NVIDIA's GitHub; DlssDownload.cs), or a
             // self-built ryGT_dlss.dll when Streamline's DLSS plugin is absent. Settings:
             // GPU.fsr_enabled, fsr3_enabled, dlss_enabled, rcas_enabled and upscale_quality (the game
-            // gets the last as RYGT_UPSCALE_QUALITY).
+            // gets the last as SHADGT_UPSCALE_QUALITY).
             bool fsr3Installed = File.Exists(Path.Combine(root, "amd_fidelityfx_vk.dll"));
             string dlssDir = Path.Combine(root, "dlss");
             Func<string, DarkComboBox, Label, FlowLayoutPanel> comboRow = (text, combo, note) =>
@@ -129,7 +129,7 @@ namespace RyGT
 
             // Frame generation: one at a time, AMD's (any GPU, about 2x) or NVIDIA's (RTX 40 and
             // newer, Windows' hardware-accelerated GPU scheduling on; 2x-6x, the multiplier is
-            // GPU.dlssg_frames, which the game gets as RYGT_DLSSG_FRAMES). Settings:
+            // GPU.dlssg_frames, which the renderer gets as SHADGT_DLSSG_FRAMES). Settings:
             // GPU.framegen_enabled, dlssg_enabled.
             var fg = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
             fg.Items.AddRange(new object[] { "Off", "AMD FSR 3.1 (any GPU)", "NVIDIA DLSS (RTX 40+)" });
@@ -153,7 +153,8 @@ namespace RyGT
 
             bool loading = true;
             Func<string, bool> has = name => File.Exists(Path.Combine(dlssDir, name));
-            Func<bool> dlssReady = () => has("nvngx_dlss.dll") && ((has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss.dll")) || has("ryGT_dlss.dll"));
+            Func<bool> hasPlugin = () => File.Exists(DistributionTools.DlssPlugin(dlssDir));
+            Func<bool> dlssReady = () => has("nvngx_dlss.dll") && ((has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss.dll")) || hasPlugin());
             Func<bool> dlssgReady = () => has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss_g.dll") && has("nvngx_dlssg.dll");
             Action save = delegate
             {
@@ -210,7 +211,7 @@ namespace RyGT
                 rcas.Visible = m == 1 || m == 2;
                 // FEAT-GT7-181 (the row on screen is the list's parent, as for the multiplier below).
                 bool detailShown = m == 3 && detailKnown && fg.SelectedIndex == 0 && has("sl.dlss.dll") &&
-                    !(guestDlssKnown && has("ryGT_dlss.dll") && (SavedProMode() == "off" || SavedProMode() == "1080p") &&
+                    !(guestDlssKnown && hasPlugin() && (SavedProMode() == "off" || SavedProMode() == "1080p") &&
                       !ReadSetting("GPU", "hdr_allowed", false) && Environment.GetEnvironmentVariable("RYGT_DLSS_GUEST_OUTPUT") != "0");
                 (detail.Parent ?? detailRow).Visible = detailShown;
                 detailNote.Visible = detailShown;
@@ -251,7 +252,7 @@ namespace RyGT
                 var missing = new List<string>();
                 if (!has("nvngx_dlss.dll")) missing.Add("nvngx_dlss.dll");
                 if (!has("sl.interposer.dll") || !has("sl.common.dll")) missing.Add("Streamline");
-                else if (!has("sl.dlss.dll") && !has("ryGT_dlss.dll")) missing.Add("sl.dlss.dll");
+                else if (!has("sl.dlss.dll") && !hasPlugin()) missing.Add("sl.dlss.dll");
                 if (!has("sl.dlss_g.dll") && has("sl.interposer.dll")) missing.Add("sl.dlss_g.dll");
                 if (!has("nvngx_dlssg.dll")) missing.Add("nvngx_dlssg.dll");
                 bool none = !has("nvngx_dlss.dll") && !has("sl.interposer.dll") && !has("nvngx_dlssg.dll");
@@ -741,8 +742,9 @@ namespace RyGT
             if (setup != null) setup.Enabled = !busy && !running;
             if (addDlss != null) addDlss.Enabled = !busy && !running;
             if (downloadDlss != null) downloadDlss.Enabled = !busy && !running;
-            if (!busy) status.Text = ready ? "Ready. Press Play." : "Not set up yet: open the settings (the gear), pick your game's folders and press Set up.";
-            if (running) status.Text = "GT7 is running. Close the game before running Set up.";
+            // FEAT-RT-182: refresh the localized status when the game starts or exits.
+            if (!busy) status.Text = Translate(ready ? "Ready to play" : "Open Installation to set up GT7.");
+            if (running) status.Text = Translate("GT7 is running. Close the game before running Setup.");
         }
 
 
@@ -834,8 +836,8 @@ namespace RyGT
 
             // 2. Convert.
             SetStatus("Converting the game for Windows (this takes a while)...");
-            string converter = Path.Combine(root, "converter", "ryty.exe");
-            if (!File.Exists(converter)) throw new Exception("converter\\ryty.exe is missing from the Turismo7 folder.");
+            string converter = DistributionTools.Converter(root);
+            if (!File.Exists(converter)) throw new Exception("The Turismo7 converter is missing from the installation.");
             string convertedRoot = Path.Combine(work, "runtime-" + Guid.NewGuid().ToString("N"));
             string convertedExe = Path.Combine(convertedRoot, "GT7.exe");
             // FEAT-GTS-291: the converted modules go in app0\CUSA24769 (App0Layout), and GT7.exe loads them from there.
@@ -1290,10 +1292,11 @@ namespace RyGT
                         start.EnvironmentVariables["RYGT_MANIFEST_RECORD"] = "1";
                         start.EnvironmentVariables["RYGT_MANIFEST_PRETRANSLATE"] = "1";
                     }
-                    // DLSS frame multiplier from the Graphics page (generated frames, 1-5).
-                    start.EnvironmentVariables["RYGT_DLSSG_FRAMES"] = DlssgFrames(root).ToString();
-                    // Upscaling quality from the Graphics page (the size DLSS and FSR 3.1 scale to).
-                    start.EnvironmentVariables["RYGT_UPSCALE_QUALITY"] = GpuSetting(root, "upscale_quality") as string ?? "auto";
+                    // FIX-GT7-269
+                    if (!start.EnvironmentVariables.ContainsKey("SHADGT_DLSSG_FRAMES"))
+                        start.EnvironmentVariables["SHADGT_DLSSG_FRAMES"] = DlssgFrames(root).ToString();
+                    if (!start.EnvironmentVariables.ContainsKey("SHADGT_UPSCALE_QUALITY"))
+                        start.EnvironmentVariables["SHADGT_UPSCALE_QUALITY"] = GpuSetting(root, "upscale_quality") as string ?? "auto";
                     // Texture sharpness from the Graphics page (detail levels added to every sampler's bias).
                     start.EnvironmentVariables["RYGT_TEXTURE_LOD_BIAS"] = GpuSetting(root, "texture_lod_bias") as string ?? "0";
                     // FEAT-RT-032: the game language from the Display page (a PS4 language id). Never

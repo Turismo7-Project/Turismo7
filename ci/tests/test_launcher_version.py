@@ -32,7 +32,7 @@ class LauncherVersionTests(unittest.TestCase):
     def test_launcher_builds_compile_version_source(self):
         for script in sorted(LOADER.glob('*.cmd')):
             text = script.read_text(encoding='utf-8-sig')
-            if 'RyGTLoader.cs' in text:
+            if 'Turismo7Launcher.cs' in text:
                 self.assertIn('Version.cs', text, f'{script.name} does not compile Version.cs')
 
 

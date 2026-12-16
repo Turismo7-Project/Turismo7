@@ -13,7 +13,7 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
 
-namespace RyGT
+namespace Turismo7
 {
     /// FIX-RT-025: a DLL's version strings (CompanyName, FileDescription, ...) read from its PE file
     /// in managed code. Under Proton the launcher runs on Wine Mono, whose FileVersionInfo came back
@@ -427,9 +427,9 @@ namespace RyGT
         const string Notice =
             "NVIDIA files in this folder\r\n" +
             "===========================\r\n\r\n" +
-            "Downloaded by RyGT7 from NVIDIA's own GitHub repositories on your request, checked against\r\n" +
+            "Downloaded by Turismo7 from NVIDIA's own GitHub repositories on your request, checked against\r\n" +
             "pinned SHA-256 hashes and NVIDIA Corporation's digital signature. They are NVIDIA's\r\n" +
-            "software, not part of RyGT7, and RyGT7 is not sponsored or endorsed by NVIDIA.\r\n\r\n" +
+            "software, not part of Turismo7, and Turismo7 is not sponsored or endorsed by NVIDIA.\r\n\r\n" +
             "nvngx_dlss.dll, nvngx_dlssg.dll - NVIDIA DLSS " + DlssVersion + "\r\n" +
             "  https://github.com/NVIDIA/DLSS (lib/Windows_x86_64/rel)\r\n" +
             "  Licensed under the NVIDIA RTX SDKs License:\r\n" +

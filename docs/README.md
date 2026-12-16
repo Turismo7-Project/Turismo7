@@ -1,4 +1,11 @@
-# Ryty documentation
+# Documentação do Turismo7
+
+- [Manual de pista](GUIA.md) — instalação, ultrawide, controles, atualização e diagnóstico.
+- [Desempenho e qualidade](DESEMPENHO.md) — cache, tempo de quadro, VRAM e resultados na RX 5500 XT.
+- [Compilar e empacotar](BUILDING.md) — ferramentas fixadas e reprodução da revisão.
+- [Notas da candidata](RELEASE-1.0.1.md) — mudanças e alcance da validação.
+
+## Referência técnica da base
 
 * [Building](user/BUILDING.md) - dependencies, presets and build targets.
 * [Usage](user/USAGE.md) - CLI reference, options and the JSON report.

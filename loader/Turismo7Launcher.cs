@@ -19,7 +19,7 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyCopyright("Copyright © 2026 RyGT-Team")]
 [assembly: System.Reflection.AssemblyDescription("Gran Turismo Sport and Gran Turismo 7 launcher for Windows")]
 
-namespace RyGT
+namespace Turismo7
 {
     static class Native
     {
@@ -171,7 +171,7 @@ namespace RyGT
             string script = Path.Combine(Path.GetTempPath(), name + ".sh");
             string done = Path.Combine(Path.GetTempPath(), name + ".done");
             var text = new StringBuilder();
-            text.Append("#!/bin/sh\n# Written by the RyGT launcher: links the game's files under Wine.\n");
+            text.Append("#!/bin/sh\n# Written by Turismo7: links the game's files under Wine.\n");
             text.Append("PATH=/usr/local/bin:/usr/bin:/bin\n");
             text.Append("link() { if [ -L \"$2\" ] || [ ! -e \"$2\" ]; then ln -sfn \"$1\" \"$2\"; fi; }\n");
             foreach (var pair in links)
@@ -207,32 +207,35 @@ namespace RyGT
         }
     }
 
-    /// The launcher's look (after the Epic Games launcher): a charcoal window with rounded panels
-    /// and cards, white text with grey secondary text, white main buttons and grey rounded ones.
+    /// The Turismo7 launcher's blue-black surfaces and racing-red accent.
     static class Dark
     {
-        // FEAT-RT-172: blue-tinted neutrals with a red or blue accent for the selected game.
-        public static readonly Color Back = Color.FromArgb(13, 17, 27);
-        public static readonly Color Panel = Color.FromArgb(19, 24, 37);
-        public static readonly Color Sidebar = Color.FromArgb(11, 15, 24);
-        public static readonly Color Card = Color.FromArgb(24, 31, 46);
-        public static readonly Color Field = Color.FromArgb(31, 40, 58);
+        // FEAT-RT-180: the navigation and garage surfaces use the blue from the Turismo7 wordmark.
+        // FEAT-RT-182: red actions and cobalt details taken from the Turismo7 wordmark.
+        public static readonly Color BrandBlue = Color.FromArgb(62, 129, 255);
+        public static readonly Color BrandRed = Color.FromArgb(190, 23, 41);
+        public static readonly Color Back = Color.FromArgb(8, 16, 33);
+        public static readonly Color Panel = Color.FromArgb(12, 23, 44);
+        public static readonly Color Sidebar = Back;
+        public static readonly Color Card = Color.FromArgb(18, 34, 63);
+        public static readonly Color Field = Color.FromArgb(25, 45, 78);
         public static readonly Color Button = Field;
-        public static readonly Color ButtonHover = Color.FromArgb(44, 56, 78);
-        public static readonly Color ButtonDown = Color.FromArgb(25, 33, 50);
-        public static readonly Color Hover = Color.FromArgb(33, 43, 62);
-        public static readonly Color Line = Color.FromArgb(40, 51, 70);
-        public static readonly Color Disabled = Color.FromArgb(96, 101, 112);
-        // FEAT-GTS-290: the accent follows the target game (red GT Sport, blue GT7) and fades between
+        public static readonly Color ButtonHover = Color.FromArgb(36, 65, 109);
+        public static readonly Color ButtonDown = Color.FromArgb(17, 31, 57);
+        public static readonly Color Hover = Color.FromArgb(29, 49, 83);
+        public static readonly Color Line = Color.FromArgb(40, 60, 92);
+        public static readonly Color Disabled = Color.FromArgb(135, 141, 150);
+        public static readonly Color Ready = Color.FromArgb(106, 217, 162);
+        // FEAT-GTS-290: the accent follows the target game and fades between
         // them, so these three are set by LoaderForm.FadeAccent; everything reads them when it paints.
         public static Color Accent = Color.FromArgb(178, 24, 36);
         public static Color AccentHover = Color.FromArgb(206, 40, 52);
         public static Color AccentText = Color.FromArgb(240, 92, 76);
-        public static readonly Color Heading = Color.FromArgb(157, 171, 194);
-        public static readonly Color Border = Color.FromArgb(52, 64, 85);
-        public static readonly Color Text = Color.FromArgb(241, 245, 252);
-        public static readonly Color DimText = Color.FromArgb(165, 178, 200);
-        public const int Radius = 4;
+        public static readonly Color Heading = Color.FromArgb(188, 192, 202);
+        public static readonly Color Border = Color.FromArgb(63, 92, 142);
+        public static readonly Color Text = Color.FromArgb(247, 248, 250);
+        public static readonly Color DimText = Color.FromArgb(171, 178, 191);
+        public const int Radius = 7;
 
         // FIX-RT-095: the launcher's fonts are Windows ones. Wine and Proton have no Segoe UI, Bahnschrift,
         // Consolas or Segoe MDL2 Assets, and Proton's prefixes replace Segoe UI with Times New Roman
@@ -469,7 +472,7 @@ namespace RyGT
             if (control is Form) control.BackColor = Back;
             if (control.Tag as string != "heading") control.ForeColor = Text;
             var button = control as Button;
-            if (button != null && !(button is GlowButton)) Round(button);
+            if (button != null && !(button is HomeButton) && !(button is SettingsTab)) Round(button);
             var box = control as TextBox;
             if (box != null)
             {
@@ -502,6 +505,10 @@ namespace RyGT
             int on = 1;
             if (Native.DwmSetWindowAttribute(form.Handle, 20, ref on, sizeof(int)) != 0)
                 Native.DwmSetWindowAttribute(form.Handle, 19, ref on, sizeof(int));
+            // FEAT-RT-182: Windows 11 accepts brand colors for the native frame.
+            int caption = ColorTranslator.ToWin32(Back), border = ColorTranslator.ToWin32(Border);
+            Native.DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
+            Native.DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
         }
 
         public static GraphicsPath RoundedRect(RectangleF r, float radius)
@@ -674,7 +681,9 @@ namespace RyGT
                 using (var back = new SolidBrush(selected ? ButtonHover : Field)) e.Graphics.FillRectangle(back, e.Bounds);
                 if (e.Index < 0) return;
                 var bounds = new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height);
-                TextRenderer.DrawText(e.Graphics, combo.GetItemText(combo.Items[e.Index]), combo.Font, bounds,
+                var form = combo.FindForm() as LoaderForm;
+                string label = combo.GetItemText(combo.Items[e.Index]);
+                TextRenderer.DrawText(e.Graphics, form == null ? label : form.Translate(label), combo.Font, bounds,
                                       combo.Enabled ? Text : Color.FromArgb(112, 112, 112),
                                       TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
                                       TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
@@ -767,27 +776,31 @@ namespace RyGT
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);
-            if (m.Msg != 0xF || !IsHandleCreated) return; // WM_PAINT
-            using (var g = Graphics.FromHwnd(Handle))
+            if (!IsHandleCreated || Width < 28 || Height < 8) return;
+            // FEAT-RT-180: the same frame is used during WinForms painting and DrawToBitmap transitions.
+            const int Paint = 0x000f, Print = 0x0317;
+            if (m.Msg != Paint && (m.Msg != Print || m.WParam == IntPtr.Zero)) return;
+            using (var g = m.Msg == Paint ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(m.WParam))
             {
                 var r = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
                 using (var outside = new Region(ClientRectangle))
                 using (var path = Dark.RoundedRect(r, 6))
                 {
                     outside.Exclude(path);
-                    g.SetClip(outside, CombineMode.Replace);
+                    var clip = g.Save();
+                    g.SetClip(outside, CombineMode.Intersect);
                     Dark.PaintUnder(this, g);
-                    g.ResetClip();
+                    g.Restore(clip);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     // The flat style's inner white line, then the arrow's area.
                     using (var inner = new Pen(Dark.Field)) g.DrawRectangle(inner, 1, 1, Width - 3, Height - 3);
                     var arrow = new RectangleF(Width - 22, 2, 20, Height - 4);
                     using (var field = new SolidBrush(Dark.Field)) g.FillRectangle(field, arrow);
-                    using (var pen = new Pen(!Enabled ? Color.FromArgb(52, 52, 52) : Focused || DroppedDown ? Color.FromArgb(120, 120, 120) :
-                                             hover ? Color.FromArgb(96, 96, 96) : Color.FromArgb(62, 62, 62)))
+                    using (var pen = new Pen(!Enabled ? Dark.Line : Focused || DroppedDown ? Dark.AccentText :
+                                             hover ? Dark.Heading : Dark.Border))
                         g.DrawPath(pen, path);
                     float x = arrow.X + arrow.Width / 2 - 1, y = Height / 2f;
-                    using (var pen = new Pen(Enabled ? Color.FromArgb(200, 200, 200) : Color.FromArgb(100, 100, 100), 1.5f))
+                    using (var pen = new Pen(Enabled ? Dark.DimText : Dark.Disabled, 1.5f))
                         g.DrawLines(pen, new[] { new PointF(x - 4, y - 2), new PointF(x, y + 2), new PointF(x + 4, y - 2) });
                 }
             }
@@ -1080,19 +1093,23 @@ namespace RyGT
         }
     }
 
-    /// A category in the settings' sidebar: grey text, white with a red bar on its left when open.
-    class SidebarItem : Control
+    /// FEAT-RT-180: a category in the launcher's horizontal settings navigation.
+    class SettingsTab : Button
     {
         bool active, hover;
 
-        public SidebarItem(string text)
+        public SettingsTab(string text)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
             Text = text;
-            Height = 38;
+            Height = 42;
             Cursor = Cursors.Hand;
-            Font = Dark.Ui(10.5f);
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            Font = Dark.Semibold(10.5f);
+            Margin = new Padding(0, 0, 4, 0);
+            Width = TextRenderer.MeasureText(text, Font).Width + 22;
             TabStop = true;
         }
 
@@ -1100,22 +1117,28 @@ namespace RyGT
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-            if (e.KeyCode == Keys.Enter || e.KeyCode == Keys.Space) OnClick(EventArgs.Empty);
-        }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
             using (var back = new SolidBrush(Dark.Sidebar)) g.FillRectangle(back, ClientRectangle);
-            if (active)
-                using (var bar = new SolidBrush(Dark.Accent)) g.FillRectangle(bar, 16, 6, 3, Height - 12);
-            Color text = active ? Color.White : hover ? Color.FromArgb(206, 210, 218) : Dark.DimText;
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(30, 0, Width - 34, Height), text,
-                                  TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (active || hover || (Focused && ShowFocusCues))
+            {
+                using (var shape = Dark.RoundedRect(new RectangleF(1, 1, Width - 2, Height - 2), 8))
+                using (var fill = new SolidBrush(active ? Dark.Card : Dark.Hover))
+                {
+                    g.FillPath(fill, shape);
+                    if (Focused && ShowFocusCues)
+                        using (var focus = new Pen(Dark.Heading)) g.DrawPath(focus, shape);
+                }
+            }
+            if (active) using (var bar = new SolidBrush(Dark.BrandBlue)) g.FillRectangle(bar, 12, Height - 4, Width - 24, 3);
+            TextRenderer.DrawText(g, Text, Font, ClientRectangle,
+                                  active || hover ? Dark.Text : Dark.DimText,
+                                  TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -1161,408 +1184,188 @@ namespace RyGT
         }
     }
 
-    /// A home view button: outlined, with a light sweeping across it now and then; under the mouse
-    /// (or with the keyboard focus) it fills white, and the home view draws a glow around it.
-    class GlowButton : Button
+    // FEAT-RT-178: launcher actions with a solid primary button and an explicit focus outline.
+    class HomeButton : Button
     {
-        float hot;
-        int version;
-        bool over, pressing;
-        /// The text is a Segoe MDL2 Assets glyph (the settings button's gear), not a word in capitals.
-        /// FIX-RT-095: without that font (Wine, Proton) the gear is drawn.
-        public bool Glyph;
-        static readonly int sweepStart = Environment.TickCount;
+        public bool Primary;
+        public bool PlayIcon;
+        public bool SettingsIcon; // FEAT-RT-182
+        bool hover, pressing;
 
-        public GlowButton()
+        public HomeButton()
         {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-            BackColor = Color.Transparent;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
+                     ControlStyles.SupportsTransparentBackColor, true);
             FlatStyle = FlatStyle.Flat;
-            FlatAppearance.BorderSize = 0;
+            BackColor = Color.Transparent;
             Cursor = Cursors.Hand;
         }
 
-        /// 0..1: how far it has filled white.
-        public float Hot { get { return hot; } }
-
-        void Animate()
-        {
-            int mine = ++version;
-            float from = hot, to = (over || (Focused && ShowFocusCues)) && Enabled ? 1 : 0;
-            int start = Environment.TickCount;
-            Anim.Run(() =>
-            {
-                if (mine != version || IsDisposed) return false;
-                float t = Math.Min(1, (Environment.TickCount - start) / 170f);
-                hot = from + (to - from) * Anim.Ease(t);
-                Invalidate();
-                if (Parent != null) Parent.Invalidate(Rectangle.Inflate(Bounds, 16, 16), false);
-                return t < 1;
-            });
-        }
-
-        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); over = true; Animate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); over = false; pressing = false; Animate(); }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = pressing = false; Invalidate(); }
         protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); pressing = true; Invalidate(); }
         protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); pressing = false; Invalidate(); }
-        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Animate(); }
-        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Animate(); }
-        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Animate(); }
-
-        protected override void OnPaintBackground(PaintEventArgs e) { }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            Dark.PaintUnder(this, g);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            float h = Enabled ? hot : 0;
-            Color fill = !Enabled ? Color.FromArgb(90, 40, 43, 50)
-                       : Anim.Mix(Color.FromArgb(120, 10, 11, 14), pressing ? Color.FromArgb(214, 217, 224) : Color.White, h);
-            Color edge = !Enabled ? Color.FromArgb(52, 55, 62) : Anim.Mix(Color.FromArgb(214, 218, 226), Color.White, h);
-            Color text = !Enabled ? Dark.Disabled : Anim.Mix(Color.White, Dark.Back, h);
-            using (var path = Dark.RoundedRect(r, 3))
+            Color fill = !Enabled ? Dark.Panel : Primary
+                ? (pressing ? Color.FromArgb(153, 18, 33) : hover ? Dark.AccentHover : Dark.BrandRed)
+                : (pressing ? Dark.ButtonDown : hover ? Dark.ButtonHover : Dark.Card);
+            Color text = Enabled ? Dark.Text : Dark.Disabled;
+            var bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
+            using (var shape = Dark.RoundedRect(bounds, 9))
+            using (var brush = new SolidBrush(fill))
+            using (var pen = new Pen(Focused && ShowFocusCues ? Dark.Text : Primary && Enabled ? fill : Dark.Border))
             {
-                using (var brush = new SolidBrush(fill)) g.FillPath(brush, path);
-                // The sweeping light: 1.1 s across, every 3.5 s, while not filled.
-                double phase = ((Environment.TickCount - sweepStart) % 3500) / 1100.0;
-                if (Enabled && h < 0.99f && phase < 1)
-                {
-                    float band = 70, x = r.X - band + (float)phase * (r.Width + band);
-                    var bandRect = new RectangleF(x, r.Y, band, r.Height);
-                    using (var light = new LinearGradientBrush(bandRect, Color.Transparent, Color.Transparent, 0f))
-                    {
-                        var blend = new ColorBlend
-                        {
-                            Colors = new[] { Color.FromArgb(0, 255, 255, 255), Color.FromArgb((int)(70 * (1 - h)), 255, 255, 255), Color.FromArgb(0, 255, 255, 255) },
-                            Positions = new[] { 0f, 0.5f, 1f }
-                        };
-                        light.InterpolationColors = blend;
-                        var clip = g.Clip;
-                        g.SetClip(path, CombineMode.Intersect);
-                        g.FillRectangle(light, bandRect);
-                        g.Clip = clip;
-                    }
-                }
-                using (var pen = new Pen(edge)) g.DrawPath(pen, path);
+                g.FillPath(brush, shape);
+                g.DrawPath(pen, shape);
             }
-            if (Glyph && !Dark.Installed(Dark.Icons))
+            if (SettingsIcon)
             {
-                Dark.PaintGear(g, ClientRectangle, text, Font.SizeInPoints);
+                Dark.PaintGear(g, ClientRectangle, hover ? Dark.Text : Dark.BrandBlue, 16f);
                 return;
             }
-            string label = Glyph ? Text : Dark.Spaced(Text.ToUpperInvariant());
-            TextRenderer.DrawText(g, label, Font, ClientRectangle, text,
-                                  TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            var label = ClientRectangle;
+
+            if (PlayIcon)
+            {
+                int textWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+                int x = (Width - textWidth - 27) / 2, y = Height / 2;
+                using (var brush = new SolidBrush(text))
+                    g.FillPolygon(brush, new[] { new Point(x, y - 7), new Point(x, y + 7), new Point(x + 11, y) });
+                label.X += 27;
+                label.Width -= 27;
+            }
+            TextRenderer.DrawText(g, Text, Font, label, text,
+                TextFormatFlags.HorizontalCenter |
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
     }
 
-    /// The launcher's home view, drawn in one piece: the pictures (drifting slowly sideways and
-    /// fading from one to the next every 10 seconds), darkened toward the bottom left, the logo
-    /// or the title, the caption, the status and the version, with glows around its buttons.
+    // FEAT-RT-181: the photo fills the window behind the launch button and the wordmark.
     class HomeView : Control, IBackdrop
     {
         readonly List<Image> pictures;
-        readonly GlowButton[] buttons;
-        public Image Logo;
-        public string Title = "", Accent = "", Caption = "", Status = "", Version = "";
-        /// FEAT-GTS-272: the updater's notice (a newer build) at the top right, above its Update button.
-        public string Notice = "";
-        public GlowButton UpdateButton;
-        public GlowButton ChangelogButton; // FIX-GTS-286: left of UpdateButton
-        /// GT7: the signed-in online ID and the logo beside it, at the top right; the notice goes under them.
-        public string Player = "";
-        public Image PlayerLogo;
-        int NoticeTop { get { return Player.Length > 0 ? 92 : 30; } }
-        const int NoticeWidth = 420;
-        /// FEAT-GTS-290: the target game's list at the top left of the home view.
-        int NoticeHeight
-        {
-            get
-            {
-                return Notice.Length == 0 ? 0 : TextRenderer.MeasureText(Notice, Font, new Size(NoticeWidth, 400),
-                                                                         TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix).Height;
-            }
-        }
-        readonly Dictionary<int, Bitmap> scaled = new Dictionary<int, Bitmap>();
-        Size scaledFor;
-        Bitmap overlay, frame;
-        int current, next = -1, fadeFrom, shownSince;
-        readonly int started = Environment.TickCount;
+        readonly HomeButton play, settings;
         readonly System.Windows.Forms.Timer ticker;
-        const int ShowMs = 10000, FadeMs = 1400;
-        const int Left_ = 56, Bottom_ = 46, Gap = 10;
+        readonly Font statusFont = Dark.Semibold(10.5f);
+        public Image Logo;
+        public string Status = "";
+        int pictureIndex;
+        const int BottomInset = 30;
 
-        public HomeView(List<Image> pictures, params GlowButton[] buttons)
+        public HomeView(List<Image> pictures, HomeButton play, HomeButton settings)
         {
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.ResizeRedraw, true);
             this.pictures = pictures;
-            this.buttons = buttons;
+            this.play = play;
+            this.settings = settings;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Dark.Back;
-            foreach (var button in buttons) Controls.Add(button);
-            shownSince = Environment.TickCount;
-            ticker = new System.Windows.Forms.Timer { Interval = 33 };
-            ticker.Tick += delegate { Tick(); };
-            VisibleChanged += delegate { if (Visible) ticker.Start(); else ticker.Stop(); };
-            ticker.Start();
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing) { ticker.Dispose(); foreach (var b in scaled.Values) b.Dispose(); if (overlay != null) overlay.Dispose(); if (frame != null) frame.Dispose(); if (switchedFrom != null) switchedFrom.Dispose(); }
-            base.Dispose(disposing);
-        }
-
-        void Tick()
-        {
-            var form = FindForm();
-            if (!Visible || form == null || form.WindowState == FormWindowState.Minimized) return;
-            if (pictures.Count > 1 && next < 0 && Environment.TickCount - shownSince > ShowMs)
+            Controls.AddRange(new Control[] { play, settings });
+            play.EnabledChanged += delegate { Invalidate(); };
+            ticker = new System.Windows.Forms.Timer { Interval = 10000 };
+            ticker.Tick += delegate
             {
-                next = (current + 1) % pictures.Count;
-                fadeFrom = Environment.TickCount;
-            }
-            Compose();
-            // The view and the controls drawn over its picture follow each frame.
-            Invalidate(false);
-            foreach (Control child in Controls)
-                child.Invalidate(true);
+                if (pictures.Count < 2) return;
+                pictureIndex = (pictureIndex + 1) % pictures.Count;
+                Invalidate();
+            };
+            VisibleChanged += delegate { UpdateTicker(); };
+            UpdateTicker();
         }
 
-        Bitmap Scaled(int index)
-        {
-            Bitmap cached;
-            if (scaled.TryGetValue(index, out cached)) return cached;
-            var image = pictures[index];
-            // Covering the view with 6% to spare, for the drift.
-            float scale = 1.06f * Math.Max(Width / (float)image.Width, Height / (float)image.Height);
-            int width = (int)Math.Ceiling(image.Width * scale), height = (int)Math.Ceiling(image.Height * scale);
-            cached = new Bitmap(width, height);
-            using (var g = Graphics.FromImage(cached))
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(image, 0, 0, width, height);
-            }
-            scaled[index] = cached;
-            return cached;
-        }
-
-        Bitmap Overlay()
-        {
-            if (overlay != null) return overlay;
-            overlay = new Bitmap(Width, Height);
-            var r = new Rectangle(0, 0, Width, Height);
-            using (var g = Graphics.FromImage(overlay))
-            {
-                using (var dim = new SolidBrush(Color.FromArgb(40, 6, 7, 9))) g.FillRectangle(dim, r);
-                using (var left = new LinearGradientBrush(r, Color.FromArgb(215, 8, 9, 12), Color.FromArgb(0, 8, 9, 12), 0f))
-                {
-                    left.Blend = new Blend { Factors = new[] { 0f, 0.35f, 1f, 1f }, Positions = new[] { 0f, 0.3f, 0.65f, 1f } };
-                    g.FillRectangle(left, r);
-                }
-                using (var bottom = new LinearGradientBrush(r, Color.FromArgb(0, 8, 9, 12), Color.FromArgb(225, 8, 9, 12), 90f))
-                {
-                    bottom.Blend = new Blend { Factors = new[] { 0f, 0f, 1f }, Positions = new[] { 0f, 0.45f, 1f } };
-                    g.FillRectangle(bottom, r);
-                }
-            }
-            return overlay;
-        }
-
-        void DrawPicture(Graphics g, int index, float alpha, float drift)
-        {
-            var image = Scaled(index);
-            int x = -(int)Math.Round((image.Width - Width) * drift);
-            int y = (Height - image.Height) / 12;
-            if (alpha >= 1) { g.DrawImageUnscaled(image, x, y); return; }
-            using (var attributes = new System.Drawing.Imaging.ImageAttributes())
-            {
-                attributes.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = alpha });
-                g.DrawImage(image, new Rectangle(x, y, image.Width, image.Height), 0, 0, image.Width, image.Height, GraphicsUnit.Pixel, attributes);
-            }
-        }
-
-        /// This moment's picture (with the darkening) into `frame`.
-        void Compose()
-        {
-            if (Width <= 0 || Height <= 0) return;
-            if (scaledFor != Size)
-            {
-                foreach (var b in scaled.Values) b.Dispose();
-                scaled.Clear();
-                if (overlay != null) { overlay.Dispose(); overlay = null; }
-                if (frame != null) { frame.Dispose(); frame = null; }
-                scaledFor = Size;
-            }
-            if (frame == null) frame = new Bitmap(Width, Height);
-            using (var g = Graphics.FromImage(frame))
-            {
-                if (pictures.Count == 0)
-                {
-                    using (var glow = new LinearGradientBrush(ClientRectangle, Color.FromArgb(14, 15, 19), Anim.Mix(Color.FromArgb(14, 15, 19), Dark.Accent, 0.22f), 0f))
-                        g.FillRectangle(glow, ClientRectangle);
-                    if (switchedFrom != null) FadeSwitch();
-                    return;
-                }
-                // Side to side and back every 48 seconds, slowest at the ends.
-                float drift = (float)(0.5 - 0.5 * Math.Cos(2 * Math.PI * ((Environment.TickCount - started) / 48000.0)));
-                DrawPicture(g, current, 1, drift);
-                if (next >= 0)
-                {
-                    float t = (Environment.TickCount - fadeFrom) / (float)FadeMs;
-                    DrawPicture(g, next, Math.Min(1, t), drift);
-                    if (t >= 1) { current = next; next = -1; shownSince = Environment.TickCount; }
-                }
-                g.DrawImageUnscaled(Overlay(), 0, 0);
-            }
-            if (switchedFrom != null) FadeSwitch();
-        }
-
-        /// The old game's picture over the new one, fading out (Compose's last step).
-        void FadeSwitch()
-        {
-            float t = (Environment.TickCount - switchedAt) / (float)SwitchMs;
-            if (t >= 1 || switchedFrom.Size != frame.Size)
-            {
-                switchedFrom.Dispose();
-                switchedFrom = null;
-                return;
-            }
-            using (var g = Graphics.FromImage(frame))
-            using (var attributes = new System.Drawing.Imaging.ImageAttributes())
-            {
-                attributes.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = 1 - Anim.Ease(t) });
-                g.DrawImage(switchedFrom, new Rectangle(0, 0, frame.Width, frame.Height), 0, 0, frame.Width, frame.Height, GraphicsUnit.Pixel, attributes);
-            }
-        }
-
-        public bool DrawBackdrop(Control control, Graphics g, bool raw)
-        {
-            if (frame == null || frame.Size != Size) Compose();
-            if (frame == null) return false;
-            var at = control == this ? Point.Empty : control.Parent == this ? control.Location : PointToClient(control.PointToScreen(Point.Empty));
-            g.DrawImageUnscaled(frame, -at.X, -at.Y);
-            return true;
-        }
-
-        int ButtonsTop { get { return Height - Bottom_ - 30 - buttons[0].Height; } }
+        void UpdateTicker() { ticker.Enabled = Visible && pictures.Count > 1; }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            int x = Left_;
-            foreach (var button in buttons)
-            {
-                button.Location = new Point(x, ButtonsTop);
-                x += button.Width + Gap;
-            }
-            if (UpdateButton != null)
-                UpdateButton.Location = new Point(Width - UpdateButton.Width - 30, NoticeTop + NoticeHeight + 14);
-            if (UpdateButton != null && ChangelogButton != null)
-                ChangelogButton.Location = new Point(UpdateButton.Left - ChangelogButton.Width - 10, UpdateButton.Top);
+            if (play == null || settings == null) return;
+            play.Location = new Point((ClientSize.Width - play.Width) / 2,
+                                      ClientSize.Height - play.Height - BottomInset);
+            settings.Location = new Point(ClientSize.Width - settings.Width - 24, 22);
         }
 
-        // FEAT-GTS-290: a change of game cross-fades the old pictures into the new ones.
-        Bitmap switchedFrom;
-        int switchedAt;
-        const int SwitchMs = 320;
-
-        /// The pictures of another game: the view fades from what it shows now to them.
         public void ReplacePictures(List<Image> replacement)
         {
-            if (frame != null && Width > 0 && Height > 0)
-            {
-                if (switchedFrom != null) switchedFrom.Dispose();
-                switchedFrom = (Bitmap)frame.Clone();
-                switchedAt = Environment.TickCount;
-            }
             foreach (var picture in pictures) if (!replacement.Contains(picture)) picture.Dispose();
             pictures.Clear();
             pictures.AddRange(replacement);
-            foreach (var b in scaled.Values) b.Dispose();
-            scaled.Clear();
-            current = 0;
-            next = -1;
-            shownSince = Environment.TickCount;
-            Compose();
-            Invalidate(true);
+            pictureIndex = 0;
+            UpdateTicker();
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                ticker.Dispose();
+                foreach (var picture in pictures) picture.Dispose();
+                if (Logo != null) Logo.Dispose();
+                statusFont.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
+        public bool DrawBackdrop(Control control, Graphics g, bool raw)
+        {
+            var offset = PointToClient(control.PointToScreen(Point.Empty));
+            var state = g.Save();
+            g.TranslateTransform(-offset.X, -offset.Y);
+            PaintPhoto(g, raw);
+            g.Restore(state);
+            return true;
+        }
+
+        void PaintPhoto(Graphics g, bool raw)
+        {
+            var area = ClientRectangle;
+            if (area.Width < 1 || area.Height < 1) return;
+            if (pictures.Count == 0) { g.Clear(Dark.Back); return; }
+            var picture = pictures[pictureIndex];
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            float scale = Math.Max(area.Width / (float)picture.Width, area.Height / (float)picture.Height);
+            float width = picture.Width * scale, height = picture.Height * scale;
+            // FEAT-RT-181: keep the foreground cars in frame when a wide window crops the sky.
+            g.DrawImage(picture, (area.Width - width) / 2f, area.Height - height, width, height);
+            if (raw) return;
+            Color clear = Color.FromArgb(0, Dark.Back), shade = Color.FromArgb(166, Dark.Back);
+            using (var fade = new LinearGradientBrush(area, clear, shade, 90f))
+            {
+                fade.InterpolationColors = new ColorBlend {
+                    Colors = new[] { clear, clear, shade },
+                    Positions = new[] { 0f, Math.Max(0.01f, 1f - 114f / area.Height), 1f }
+                };
+                g.FillRectangle(fade, area);
+            }
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            DrawBackdrop(this, g, false);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            // The glow around a button under the mouse, outside the button itself.
-            foreach (var button in buttons)
-            {
-                if (button.Hot <= 0.01f || !button.Enabled) continue;
-                var r = new RectangleF(button.Left, button.Top, button.Width, button.Height);
-                for (int i = 14; i >= 1; i -= 1)
-                {
-                    int alpha = (int)(button.Hot * 34 * Math.Pow(1 - i / 15.0, 2));
-                    using (var path = Dark.RoundedRect(RectangleF.Inflate(r, i, i), 3 + i))
-                    using (var pen = new Pen(Color.FromArgb(alpha, 255, 255, 255), 2f))
-                        g.DrawPath(pen, path);
-                }
-            }
-            int top = ButtonsTop;
-            // The caption above the buttons, the logo (or title) above it.
-            var captionFont = Dark.Caps(8.5f);
-            var captionSize = TextRenderer.MeasureText(Caption, captionFont);
-            int captionY = top - 22 - captionSize.Height;
-            TextRenderer.DrawText(g, Caption, captionFont, new Point(Left_ + 3, captionY), Color.FromArgb(190, 194, 204), TextFormatFlags.NoPrefix);
+            PaintPhoto(g, false);
             if (Logo != null)
             {
-                int w = Math.Min(420, Width / 2), h = w * Logo.Height / Logo.Width;
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(Logo, new Rectangle(Left_, captionY - 12 - h, w, h));
+                int width = Math.Min(200, ClientSize.Width / 5);
+                int height = Math.Max(1, width * Logo.Height / Logo.Width);
+                g.DrawImage(Logo, new Rectangle(ClientSize.Width - width - BottomInset,
+                                                ClientSize.Height - height - BottomInset, width, height));
             }
-            else
-            {
-                var font = Dark.Caps(34f);
-                var size = TextRenderer.MeasureText(Title + " ", font);
-                int y = captionY - size.Height;
-                TextRenderer.DrawText(g, Title + " ", font, new Point(Left_, y), Color.White, TextFormatFlags.NoPrefix);
-                TextRenderer.DrawText(g, Accent, font, new Point(Left_ + size.Width - 8, y), Dark.AccentText, TextFormatFlags.NoPrefix);
-            }
-            // The status under the buttons, the version at the bottom right.
-            TextRenderer.DrawText(g, Status, Font, new Rectangle(Left_ + 2, top + buttons[0].Height + 12, Math.Max(100, Width - Left_ - 260), 40),
-                                  Color.FromArgb(200, 204, 212), TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
-            if (Player.Length > 0)
-            {
-                const int logoSize = 36, pad = 8;
-                var nameFont = Dark.Caps(10f);
-                var nameSize = TextRenderer.MeasureText(Player, nameFont, Size.Empty, TextFormatFlags.NoPrefix);
-                int width = nameSize.Width + logoSize + pad * 3, x = Width - width - 30;
-                using (var path = Dark.RoundedRect(new RectangleF(x, 24, width, logoSize + pad * 2), 4))
-                using (var shade = new SolidBrush(Color.FromArgb(150, 10, 11, 14)))
-                    g.FillPath(shade, path);
-                TextRenderer.DrawText(g, Player, nameFont, new Point(x + pad, 24 + pad + (logoSize - nameSize.Height) / 2), Color.White, TextFormatFlags.NoPrefix);
-                if (PlayerLogo != null)
-                {
-                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                    g.DrawImage(PlayerLogo, new Rectangle(x + width - pad - logoSize, 24 + pad, logoSize, logoSize));
-                }
-            }
-            if (Notice.Length > 0)
-            {
-                var box = new Rectangle(Width - NoticeWidth - 30, NoticeTop, NoticeWidth, NoticeHeight);
-                using (var shade = new SolidBrush(Color.FromArgb(150, 10, 11, 14)))
-                    g.FillRectangle(shade, Rectangle.Inflate(box, 12, 10));
-                TextRenderer.DrawText(g, Notice, Font, box, Color.FromArgb(226, 230, 238),
-                                      TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.Right);
-            }
-            var versionFont = Dark.Caps(9f);
-            var versionSize = TextRenderer.MeasureText(Version, versionFont);
-            TextRenderer.DrawText(g, Version, versionFont, new Point(Width - versionSize.Width - 30, Height - versionSize.Height - 24),
-                                  Color.FromArgb(200, 204, 212), TextFormatFlags.NoPrefix);
+            if (!play.Enabled && Status.Length > 0)
+                TextRenderer.DrawText(g, Status, statusFont,
+                    new Rectangle((ClientSize.Width - 500) / 2, play.Top - 33, 500, 26), Dark.Text,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+            base.OnPaint(e);
         }
     }
-
     /// Covers the window while it changes views: the old view darkens, then the new one appears.
     class Curtain : Control
     {
@@ -1907,7 +1710,7 @@ namespace RyGT
             if (HasResource(exe, RtVersion) &&
                 !String.Equals(FileVersionInfo.GetVersionInfo(exe).CompanyName, "RyGT", StringComparison.Ordinal)) return;
             byte[] data = VersionInfo(new[] {
-                new[] { "CompanyName", "RyGT Launcher" },
+                new[] { "CompanyName", LauncherVersion.Product },
                 new[] { "FileDescription", "Gran Turismo Sport" },
                 new[] { "FileVersion", "1.69" },
                 new[] { "InternalName", "Gran Turismo Sport" },
@@ -2245,7 +2048,7 @@ namespace RyGT
 
         public ChangelogDialog(ReleaseInfo release)
         {
-            Text = release.Name.Length > 0 ? release.Name.Replace("RyGTS", "RyGT") : "Changelog"; // FIX-RT-010: one name
+            Text = release.Name.Length > 0 ? release.Name.Replace("RyGTS", LauncherVersion.Product).Replace("RyGT", LauncherVersion.Product) : "Changelog"; // FIX-RT-010: one name
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { } // the launcher's logo
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
@@ -2377,7 +2180,7 @@ namespace RyGT
             if (loadedSettings.TryGetValue(game, out found) && loadedFrom.TryGetValue(game, out from) &&
                 string.Equals(from, folder, StringComparison.OrdinalIgnoreCase)) return found;
             // A game without its folder yet keeps its paths in memory only (Save does nothing).
-            found = new Settings(folder.Length > 0 ? Path.Combine(folder, GameInfo.Of(game).IniName) : null);
+            found = new Settings(folder.Length > 0 ? GameInfo.Of(game).IniPath(folder) : null);
             loadedSettings[game] = found;
             loadedFrom[game] = folder;
             return found;
@@ -2394,23 +2197,24 @@ namespace RyGT
         volatile bool busy;
         Action<bool> showAdvanced; // FEAT-GTS-438
         // Home: the picture over the whole window with the title, Play and the settings button.
-        // Settings: a sidebar of categories and their pages.
+        // Settings: a horizontal category bar and its pages.
         readonly HomeView home;
-        readonly GlowButton updateButton; // FEAT-GTS-272
-        readonly GlowButton changelogButton; // FIX-GTS-286
+        readonly HomeButton homeSettings, settingsBack;
+        readonly ToolStripMenuItem settingsItem;
+        readonly ToolTip homeToolTip = new ToolTip();
+        readonly ToolStripMenuItem updateItem; // FEAT-GTS-272
+        readonly ToolStripMenuItem changelogItem; // FIX-GTS-286
         ReleaseInfo pendingUpdate;
-        readonly Panel settingsView, pagesHost, sidebar;
-        readonly Label sideVersion;
+        readonly Panel settingsView, pagesHost;
+        readonly FlowLayoutPanel settingsTabs;
         readonly Curtain curtain;
         readonly Dictionary<string, Panel> pages = new Dictionary<string, Panel>();
-        readonly Dictionary<string, SidebarItem> pageItems = new Dictionary<string, SidebarItem>();
+        readonly Dictionary<string, SettingsTab> pageItems = new Dictionary<string, SettingsTab>();
         string[] pageNames = { "Game" };
         string lastPage = "Game";
-        // Pages left out of the sidebar (Advanced when Settings > About turns it off). Control.Visible
+        // Pages left out of navigation (Advanced when Settings > About turns it off). Control.Visible
         // cannot tell: it is false for every item while the settings view is hidden.
         readonly HashSet<string> hiddenPages = new HashSet<string>();
-        // The sidebar's game part (its logo or title and the page list), made again with the pages.
-        readonly List<Control> sidebarParts = new List<Control>();
         // Each game's folder, game, update, system modules and fonts fields on the Game page.
         readonly Dictionary<GameKind, TextBox[]> pathBoxes = new Dictionary<GameKind, TextBox[]>();
         bool pagesStale, obsoleteAsked;
@@ -2450,32 +2254,34 @@ namespace RyGT
 
             settingsView = new Panel { Dock = DockStyle.Fill, BackColor = Dark.Panel, Visible = false };
 
-            // ---- Home: the pictures, the logo (launcher\logo.png) or the title, Play and the settings button
-            play = new GlowButton { Text = "Play", Size = new Size(236, 46), Font = Dark.Caps(11f) };
+            play = new HomeButton { Size = new Size(218, 54), Font = Dark.Semibold(12f), Primary = true, PlayIcon = true };
             play.Click += delegate
             {
                 if (pagesStale) BuildPages(); // GT7's online play uses its pages' fields
                 if (target == GameKind.GT7) PlayFromSwitch(); else Play();
             };
-            var gear = new GlowButton { Text = ((char)0xE713).ToString(), Glyph = true, Size = new Size(46, 46), Font = new Font(Dark.Icons, 13f), AccessibleName = "Settings" };
-            gear.Click += delegate { ShowSettings(lastPage); };
-            home = new HomeView(pictures, (GlowButton)play, gear) { Dock = DockStyle.Fill, Title = LauncherVersion.Product.ToUpperInvariant() };
+            // FEAT-RT-182: a compact, keyboard-accessible settings button over the photograph.
+            homeSettings = new HomeButton { Size = new Size(43, 40), SettingsIcon = true, Name = "LauncherSettings" };
+            homeSettings.Click += delegate { ShowSettings(lastPage); };
+            home = new HomeView(pictures, (HomeButton)play, homeSettings) { Dock = DockStyle.Fill };
+            var homeMenu = new ContextMenuStrip { BackColor = Dark.Card, ForeColor = Dark.Text, ShowImageMargin = false };
+            settingsItem = new ToolStripMenuItem { ShortcutKeyDisplayString = "F2" };
+            settingsItem.Click += delegate { ShowSettings(lastPage); };
+            homeMenu.Items.Add(settingsItem);
             // FIX-RT-171: leave pending updates in an existing installation alone.
             if (Updater.RemoteAvailable && RootReady(GameKind.GTSport)) Updater.CleanUp(state.RootOf(GameKind.GTSport));
             if (Updater.RemoteAvailable && RootReady(GameKind.GT7)) Updater.CleanUp(state.RootOf(GameKind.GT7));
-            updateButton = new GlowButton { Text = "Update", Size = new Size(230, 40), Font = Dark.Caps(10f), Visible = false };
-            updateButton.Click += delegate { InstallUpdate(); };
-            home.UpdateButton = updateButton;
-            home.Controls.Add(updateButton);
-            // FIX-GTS-286: the pending update's release notes, as a list.
-            changelogButton = new GlowButton { Text = "Changelog", Size = new Size(150, 40), Font = Dark.Caps(10f), Visible = false };
-            changelogButton.Click += delegate
+            updateItem = new ToolStripMenuItem { Available = false };
+            updateItem.Click += delegate { InstallUpdate(); };
+            changelogItem = new ToolStripMenuItem { Available = false };
+            changelogItem.Click += delegate
             {
                 if (pendingUpdate == null) return;
                 using (var dialog = new ChangelogDialog(pendingUpdate)) dialog.ShowDialog(this);
             };
-            home.ChangelogButton = changelogButton;
-            home.Controls.Add(changelogButton);
+            homeMenu.Items.AddRange(new ToolStripItem[] { updateItem, changelogItem });
+            home.ContextMenuStrip = play.ContextMenuStrip = homeMenu;
+            home.Disposed += delegate { homeMenu.Dispose(); homeToolTip.Dispose(); };
             curtain = new Curtain { Dock = DockStyle.Fill, Visible = false };
             Controls.Add(curtain);
             Controls.Add(settingsView);
@@ -2484,24 +2290,42 @@ namespace RyGT
             status = new Label { AutoSize = true };
             status.TextChanged += delegate { home.Status = status.Text; home.Invalidate(false); };
 
-            // ---- Settings: the sidebar
-            sidebar = new Panel { Dock = DockStyle.Left, Width = 224, BackColor = Dark.Sidebar };
+            // FEAT-RT-180: one horizontal category bar across the settings workspace.
+            var settingsHeader = new Panel { Dock = DockStyle.Top, Height = 112, BackColor = Dark.Back };
+            settingsHeader.Paint += delegate(object sender, PaintEventArgs e) {
+                using (var border = new Pen(Dark.Border))
+                    e.Graphics.DrawLine(border, 0, settingsHeader.Height - 1, settingsHeader.Width, settingsHeader.Height - 1);
+            };
+            var headerLogo = EmbeddedPicture("turismo7-logo.png");
+            if (headerLogo != null)
+            {
+                var logo = new PictureBox { Image = headerLogo, SizeMode = PictureBoxSizeMode.Zoom,
+                    Location = new Point(32, 13), Size = new Size(145, 42) };
+                logo.Disposed += delegate { headerLogo.Dispose(); };
+                settingsHeader.Controls.Add(logo);
+            }
+            else
+                settingsHeader.Controls.Add(new Label { Text = LauncherVersion.Product, AutoSize = true,
+                    Font = Dark.Semibold(16f), Location = new Point(32, 21) });
+            settingsBack = new HomeButton {
+                Size = new Size(108, 33), Font = Dark.Semibold(10f) };
+            settingsBack.Click += delegate { ShowHome(); };
+            settingsHeader.Controls.Add(settingsBack);
+            var release = new Label { AutoSize = true, Text = LauncherVersion.Semantic,
+                Font = Dark.Mono(9.5f), ForeColor = Dark.DimText, Tag = "heading" };
+            settingsHeader.Controls.Add(release);
+            settingsHeader.Resize += delegate {
+                settingsBack.Location = new Point(settingsHeader.Width - 34 - settingsBack.Width, 18);
+                release.Location = new Point(settingsBack.Left - release.Width - 18, 26);
+            };
+            settingsTabs = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46,
+                Padding = new Padding(28, 0, 0, 0), BackColor = Dark.Back, WrapContents = false };
+            settingsHeader.Controls.Add(settingsTabs);
             pagesHost = new Panel { Dock = DockStyle.Fill, BackColor = Dark.Panel };
             settingsView.Controls.Add(pagesHost);
-            settingsView.Controls.Add(sidebar);
-            var back = new Label
-            {
-                Text = (char)0x2039 + "   " + Dark.Spaced("BACK"), AutoSize = true, Font = Dark.Caps(9f), ForeColor = Dark.DimText,
-                Tag = "heading", Cursor = Cursors.Hand, Location = new Point(28, 30)
-            };
-            back.Click += delegate { ShowHome(); };
-            back.MouseEnter += delegate { back.ForeColor = Dark.Text; };
-            back.MouseLeave += delegate { back.ForeColor = Dark.DimText; };
-            sidebar.Controls.Add(back);
-            sideVersion = new Label { AutoSize = true, ForeColor = Color.FromArgb(96, 102, 114), Tag = "heading" };
-            sidebar.Controls.Add(sideVersion);
-            sidebar.Layout += delegate { sideVersion.Location = new Point(28, sidebar.ClientSize.Height - sideVersion.Height - 24); };
+            settingsView.Controls.Add(settingsHeader);
 
+            LocalizeNavigation();
             ShowGameOnHome(false);
             Dark.Apply(this);
             Dark.SeeThrough(home);
@@ -2509,7 +2333,7 @@ namespace RyGT
             HandleCreated += delegate { Dark.TitleBar(this); };
             Shown += delegate
             {
-                ActiveControl = play.Enabled ? (Control)play : gear;
+                ActiveControl = play.Enabled ? (Control)play : homeSettings;
                 if (target == GameKind.GTSport) BeginInvoke((MethodInvoker)PromptObsoleteSettings); // once the window is up
                 if (RootReady(target) && ReadSetting("Launcher", "check_updates", true)) CheckForUpdate(false); // FEAT-GTS-272
                 // FEAT-RT-078: --play presses Play once the window is up (Shift held: the window as usual).
@@ -2608,7 +2432,7 @@ namespace RyGT
         const int AccentFadeMs = 300;
 
         /// Fades Dark.Accent, AccentHover and AccentText to the game's over AccentFadeMs on the animation
-        /// timer; the home view and sidebar read them as they paint (double buffered, so no flicker).
+        /// timer; the home view and settings tabs read them as they paint.
         void FadeAccent(GameKind game, Action done)
         {
             var to = GameInfo.Of(game);
@@ -2643,7 +2467,7 @@ namespace RyGT
             else if (settingsView != null && settingsView.Visible) settingsView.Invalidate(true);
         }
 
-        /// The labels written in the accent colour (the sidebar's SPORT or 7, the warnings) follow it.
+        /// The labels written in the accent colour, including warnings, follow it.
         static void Recolor(Control control, Color old, Color now)
         {
             foreach (Control child in control.Controls)
@@ -2657,57 +2481,18 @@ namespace RyGT
         /// window's title and icon.
         void ShowGameOnHome(bool fadePictures)
         {
-            bool ready = RootReady(target);
             Text = info.WindowTitle;
-            // FIX-RT-010: one launcher, one icon: the window takes RyGTLauncher.exe's own for both games.
+            // FIX-RT-010: the window takes the launcher's own icon for both games.
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            Image gameIcon = null;
-            if (target == GameKind.GT7 && ready)
-            {
-                // GT7's own icon (icon0.png) beside the player's online ID once Set up has found it.
-                try
-                {
-                    string iconPath = GameFile("sce_sys\\icon0.png");
-                    if (iconPath != null)
-                        using (var bitmap = new Bitmap(iconPath)) gameIcon = new Bitmap(bitmap);
-                }
-                catch { }
-            }
-            home.Accent = "";
             var oldLogo = home.Logo;
             home.Logo = LoadLogo();
             if (oldLogo != null) oldLogo.Dispose();
-            home.Player = "";
-            home.PlayerLogo = null;
-            if (target == GameKind.GT7)
-            {
-                // FIX-RT-011: GT7's update from the game's param.sfo (01.71 -> UPDATE 1.71), else PS4.
-                // FIX-RT-147: the higher of VERSION and APP_VER, as Set up reads it.
-                string update = null;
-                try
-                {
-                    string sfo = ready ? GameFile("sce_sys\\param.sfo") : null;
-                    string value = sfo != null ? GameLayout.UpdateLevel(GameLayout.ReadSfo(sfo)) : null;
-                    if (value != null) update = value.TrimStart('0');
-                }
-                catch { }
-                home.Caption = Dark.Spaced("CUSA24769   " + (char)183 + "   " + (update != null ? "UPDATE " + update : "PS4"));
-                home.Version = LauncherVersion.Banner +
-                               "  " + (char)183 + "  GT7" + (update != null ? " " + update : "") + " " + (char)183 + " CUSA24769";
-                try { home.PlayerLogo = gameIcon ?? Icon.ToBitmap(); } catch { }
-            }
-            else
-            {
-                home.Caption = Dark.Spaced("CUSA03220   " + (char)183 + "   UPDATE 1.69");
-                home.Version = LauncherVersion.Banner +
-                               "  " + (char)183 + "  GT Sport 1.69 " + (char)183 + " CUSA03220";
-            }
             if (fadePictures) home.ReplacePictures(LoadBackgrounds());
             home.PerformLayout();
             home.Invalidate(true);
         }
 
-        /// Builds the settings pages (and the sidebar's list) for the selected game, replacing the
+        /// Builds the settings pages and category tabs for the selected game, replacing the
         /// other game's. A game without its folder yet gets only the Game and About pages.
         void BuildPages()
         {
@@ -2715,10 +2500,9 @@ namespace RyGT
             pagesStale = false;
             if (log != null) logCarry = log.Text;
             pagesHost.SuspendLayout();
-            sidebar.SuspendLayout();
+            settingsTabs.SuspendLayout();
             foreach (var old in pagesHost.Controls.Cast<Control>().ToList()) { pagesHost.Controls.Remove(old); old.Dispose(); }
-            foreach (var part in sidebarParts) { sidebar.Controls.Remove(part); part.Dispose(); }
-            sidebarParts.Clear();
+            foreach (var tab in pageItems.Values) { settingsTabs.Controls.Remove(tab); tab.Dispose(); }
             pages.Clear();
             pageItems.Clear();
             hiddenPages.Clear();
@@ -2736,43 +2520,22 @@ namespace RyGT
                       : target == GameKind.GT7 ? new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Account", "Trophies", "Online", "Advanced", "About" }
                       : new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Advanced", "About" };
 
-            // The sidebar: the game's logo, or its title as text.
-            var logoImage = EmbeddedPicture("turismo7-logo.png");
-            if (logoImage != null)
-            {
-                sidebarParts.Add(new PictureBox
-                {
-                    Image = logoImage, SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(26, 70),
-                    Size = new Size(150, Math.Min(64, 150 * logoImage.Height / logoImage.Width))
-                });
-            }
-            else
-            {
-                var logo = new PictureBox { Size = new Size(34, 34), SizeMode = PictureBoxSizeMode.Zoom, Location = new Point(28, 78) };
-                try { logo.Image = new Icon(Icon, 48, 48).ToBitmap(); } catch { }
-                sidebarParts.Add(logo);
-                sidebarParts.Add(new Label { Text = LauncherVersion.Product.ToUpperInvariant(), AutoSize = true, Font = Dark.Caps(12f), Location = new Point(70, 76) });
-                sidebarParts.Add(new Label { Text = info.TitleAccent, AutoSize = true, Font = Dark.Caps(12f), ForeColor = Dark.AccentText, Tag = "heading", Location = new Point(70, 95) });
-            }
-            sideVersion.Text = LauncherVersion.Banner;
             foreach (var name in pageNames)
             {
                 string page = name;
-                var item = new SidebarItem(page) { Width = 224 };
+                var item = new SettingsTab(SettingsTitle(page));
                 item.Click += delegate { ShowSettings(page); };
-                sidebarParts.Add(item);
+                settingsTabs.Controls.Add(item);
                 pageItems[page] = item;
             }
-            foreach (var part in sidebarParts) sidebar.Controls.Add(part);
-            PlaceSidebarItems();
 
             BuildGamePage();
             Action afterRowify = null;
             if (ready)
             {
                 if (target == GameKind.GT7) EnsureGT7Defaults();
-                var displayPage = NewPage("Display", "Display", "Window, render resolution, ultrawide and HDR. Changes apply at the next game start.");
-                var graphicsPage = NewPage("Graphics", "Graphics", "Console mode, upscaling and rendering options. Changes apply at the next game start.");
+                var displayPage = NewPage("Display", "Display", "Window mode, resolution, ultrawide and HDR. Changes apply the next time the game starts.");
+                var graphicsPage = NewPage("Graphics", "Graphics", "Console mode, image reconstruction and rendering options. Changes apply the next time the game starts.");
                 var shadersPage = NewPage("Shaders", "Shaders", "Shaders are built once per car and track; these settings decide when that happens.");
                 BuildDisplaySettings(displayPage);
                 var pro = Section(graphicsPage, "PS4 Pro mode");
@@ -2792,14 +2555,14 @@ namespace RyGT
             // GT7: Rowify replaced the Graphics rows' panels: shows and hides them again (the multiplier).
             if (afterRowify != null) afterRowify();
             Dark.Apply(pagesHost);
-            foreach (var part in sidebarParts) Dark.Apply(part);
+            LauncherText.Apply(pagesHost, state.Language);
             if (log != null)
             {
                 log.BackColor = Dark.Field;
                 log.ForeColor = Color.FromArgb(180, 186, 196);
                 if (logCarry.Length > 0) log.AppendText(logCarry);
             }
-            sidebar.ResumeLayout(true);
+            settingsTabs.ResumeLayout(true);
             pagesHost.ResumeLayout(true);
             if (!pages.ContainsKey(lastPage) || hiddenPages.Contains(lastPage)) lastPage = "Game";
             if (settingsView.Visible) ShowSettings(lastPage, false);
@@ -2810,12 +2573,12 @@ namespace RyGT
         /// other game's stay saved in its own settings and show when it is picked), Set up and its log.
         void BuildGamePage()
         {
-            var gamePage = NewPage("Game", "Game",
-                "Your own decrypted " + info.Short + " dump, its update if it is separate, and your PS4 firmware's system modules and fonts. " +
-                "Set up converts " + info.Short + " once; Play starts it. Pick the other game on the start screen to see its folders.");
+            var gamePage = NewPage("Game", "Installation", string.Format(Translate(
+                "Your own decrypted {0} dump, its update if it is separate, and your PS4 firmware's system modules and fonts. Set up prepares the game files for Play."),
+                info.Short));
             AddGameFiles(gamePage, target);
             var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 16, 0, 0) };
-            setup = new Button { Text = "Set up " + info.Short, AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
+            setup = new Button { Text = string.Format(Translate("Set up {0}"), info.Short), AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
             setup.Click += delegate { StartSetup(); };
             var open = new Button { Text = "Open folder", AutoSize = true, Margin = new Padding(0) };
             open.Click += delegate { OpenFolder(); };
@@ -2880,7 +2643,7 @@ namespace RyGT
                 files.Controls.Add(Hint("Without PS4 dumped fonts, some in-game UI fonts may not draw or appear correctly."));
             if (former != null)
                 files.Controls.Add(Hint("GT7 used to have its own folder, " + former + ". Its saves and settings are still there: " +
-                                        "copy user\\savedata\\CUSA24769 and CUSA24769.RyGT.ini into this folder to keep them."));
+                                        "copy user\\savedata\\CUSA24769 and the GT7 settings file into this folder to keep them."));
         }
 
         /// The Game page's paths into each game's settings (saved when they changed).
@@ -2944,7 +2707,7 @@ namespace RyGT
                 // the compile pack option (PERF-GT7-108), which compiled nothing: the pack holds shader
                 // object sets, and GT7 runs without shader objects.
                 AddOption(shaders, "Precompile shaders on the splash screen", "GPU", "precompile_shaders", false);
-                shaders.Controls.Add(Hint("The splash screen waits until every stored shader is built: up to 15 minutes after a driver or ryGT update."));
+                shaders.Controls.Add(Hint("The splash screen waits until every stored shader is built: up to 15 minutes after a driver or renderer update."));
             }
             // What the game does while a new shader compiles during play (GPU.compile_mode): GT Sport
             // slows down by default, GT7 keeps going.
@@ -2981,6 +2744,16 @@ namespace RyGT
             bool gt7 = target == GameKind.GT7;
             // FEAT-RT-170: product provenance comes from the package beside this executable.
             var aboutPage = NewPage("About", "About", LauncherVersion.Banner + " · Windows x64 · " + info.Name + " (" + info.TitleId + ")");
+            var preferences = Section(aboutPage, "Launcher");
+            var locale = new DarkComboBox { Name = "LauncherLanguage", Width = 246, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
+            locale.Items.AddRange(new object[] { "English (US)", "Português (Brasil)" });
+            locale.SelectedIndex = state.Language == LauncherText.Portuguese ? 1 : 0;
+            locale.SelectedIndexChanged += delegate {
+                string language = locale.SelectedIndex == 1 ? LauncherText.Portuguese : LauncherText.English;
+                BeginInvoke((MethodInvoker)delegate { if (!locale.IsDisposed) SelectLauncherLanguage(language); });
+            };
+            preferences.Controls.Add(new SettingRow("Launcher language", locale));
+            preferences.Controls.Add(Hint("Choose the language used by the launcher."));
             var wordmark = EmbeddedPicture("turismo7-logo.png");
             if (wordmark != null)
             {
@@ -3003,20 +2776,20 @@ namespace RyGT
             catch (InvalidOperationException) { }
             catch (KeyNotFoundException) { }
 
-            aboutPage.Controls.Add(Hint(LauncherVersion.Product + " converts your own copy of " + info.Name + " to run on Windows."));
+            aboutPage.Controls.Add(Hint(string.Format(Translate("{0} converts your own copy of {1} to run on Windows."), LauncherVersion.Product, info.Name)));
             var licenses = Section(aboutPage, "Licenses and third-party components");
-            licenses.Controls.Add(Hint("Based on RyGT. Copyright © 2026 RyGT-Team and contributors. The main source uses GPL-2.0-only."));
+            licenses.Controls.Add(Hint("The main source uses GPL-2.0-only. See AUTHORS.md and THIRD_PARTY_NOTICES.md for attribution."));
             licenses.Controls.Add(Hint("Gran Turismo is a trademark of Sony Interactive Entertainment. This project is independent of Sony and Polyphony Digital."));
             licenses.Controls.Add(Hint("This software uses NVIDIA DLSS. NVIDIA, the NVIDIA logo and DLSS are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries."));
             var updates = Section(aboutPage, "Updates");
             AddUpdateSettings(updates);
             if (!ready)
             {
-                aboutPage.Controls.Add(Hint(info.Name + " has no folder yet: pick it on the Game page."));
+                aboutPage.Controls.Add(Hint(string.Format(Translate("{0} has no folder yet: pick it on the Game page."), info.Name)));
                 return;
             }
             var folders = Section(aboutPage, "Folders");
-            folders.Controls.Add(OpenRow("The " + info.Product + " folder", OpenFolder, "Open folder"));
+            folders.Controls.Add(OpenRow(string.Format(Translate("The {0} folder"), info.Product), OpenFolder, "Open folder"));
             folders.Controls.Add(OpenRow("Logs (stdout.log, stderr.log, setup.log)", delegate { OpenSubfolder(Path.Combine("logs", info.TitleId)); }, "Open log folder"));
             folders.Controls.Add(OpenRow("Shaders", delegate { OpenSubfolder("shaders"); }, "Open folder"));
             if (gt7) folders.Controls.Add(OpenRow("Photos (exported from the game's gallery)", delegate { OpenSubfolder("Photos"); }, "Open folder"));
@@ -3072,7 +2845,7 @@ namespace RyGT
                 CustomEnvironment.ExeName = GameInfo.Of(pageGame).ExeName;
                 advancedPage.SuspendLayout();
                 AdvancedPage.Build(advancedPage,
-                    PageTitle("Advanced", "Experimental renderer switches for testing and diagnosis. They can break rendering, slow the game " +
+                    PageTitle(SettingsTitle("Advanced"), "Experimental renderer switches for testing and diagnosis. They can break rendering, slow the game " +
                                           "or write large logs; hover a switch for what it does. Saved as you change them; used the next time the game starts."),
                     Dark.Card, pageRoot, pageSettings.Env, list =>
                     {
@@ -3081,13 +2854,13 @@ namespace RyGT
                         catch (Exception e) { MessageBox.Show(this, "Could not save the switches: " + e.Message); }
                     });
                 Dark.Apply(advancedPage);
+                LauncherText.Apply(advancedPage, state.Language);
                 advancedPage.ResumeLayout(true);
             };
             showAdvanced = delegate (bool on)
             {
                 if (on) hiddenPages.Remove("Advanced"); else hiddenPages.Add("Advanced");
                 pageItems["Advanced"].Visible = on;
-                PlaceSidebarItems();
                 if (!on && lastPage == "Advanced") ShowSettings("About", false); // hidden while open: back to About
             };
             showAdvanced(settings.ShowAdvanced);
@@ -3112,11 +2885,8 @@ namespace RyGT
         void ClearUpdate()
         {
             pendingUpdate = null;
-            home.Notice = "";
-            updateButton.Visible = false;
-            changelogButton.Visible = false;
-            home.PerformLayout();
-            home.Invalidate(true);
+            updateItem.Available = false;
+            changelogItem.Available = false;
         }
 
         /// Asks for the newest build for the selected game's folder in the background; never holds up Play.
@@ -3124,7 +2894,7 @@ namespace RyGT
         {
             if (!Updater.RemoteAvailable)
             {
-                if (manual) MessageBox.Show(this, Updater.UnavailableMessage);
+                if (manual) MessageBox.Show(this, Translate(Updater.UnavailableMessage));
                 return;
             }
             // FIX-RT-071: under RecompLauncher no check at start, on a game or channel change, or by hand.
@@ -3171,7 +2941,7 @@ namespace RyGT
             string installed = Updater.InstalledVersion(root);
             if (installed == null)
             {
-                if (manual) MessageBox.Show(this, "The " + info.Product + " folder didn't come from a RyGT package (it has no manifest.json or BUILD_INFO.txt), " +
+                if (manual) MessageBox.Show(this, "The " + info.Product + " folder didn't come from a compatible Turismo7 package (it has no manifest.json or BUILD_INFO.txt), " +
                                            "so the launcher can't update it.");
                 return;
             }
@@ -3199,21 +2969,18 @@ namespace RyGT
             if (latest != null && Updater.IsNewer(latest, installed, root)) // FIX-GTS-286: not the same build again
             {
                 pendingUpdate = latest;
-                home.Notice = (latest.Artifact ? "A newer RyGT nightly is available: " + Updater.Display(latest.Version)
-                                               : "RyGT " + latest.Version + (latest.Prerelease ? " (prerelease)" : "") + " is available") +
-                              " (you have " + Updater.Display(installed) + ")." +
-                              (latest.Changes().Count > 0 ? "" : Environment.NewLine + latest.Summary(240)); // the notes are behind Changelog
-                updateButton.Text = "Update"; // the notice names the version; the button had no room for it
-                updateButton.Visible = true;
-                changelogButton.Visible = latest.Changes().Count > 0;
-                home.PerformLayout();
-                home.Invalidate(true);
+                updateItem.Text = Translate("Update to") + " " + Updater.Display(latest.Version);
+                updateItem.ToolTipText = Translate("Installed version:") + " " + Updater.Display(installed);
+                updateItem.Available = true;
+                changelogItem.Available = latest.Changes().Count > 0;
+                if (manual) MessageBox.Show(this, updateItem.Text + Environment.NewLine +
+                    Translate("Use the right-click menu on the home screen to install."), LauncherVersion.Product);
             }
             else if (manual)
             {
                 MessageBox.Show(this, error != null ? "Could not check for updates: " + error.Message
                                     : latest == null && channel == Updater.Nightly ? "No nightly to update to was found (nightlies are kept for 7 days)."
-                                    : latest == null ? "No RyGT " + ChannelName(channel) + " was found on GitHub."
+                                    : latest == null ? "No Turismo7 " + ChannelName(channel) + " was found on GitHub."
                                     : "RyGT " + Updater.Display(installed) + " is the newest " + ChannelName(channel) + ".");
             }
         }
@@ -3224,13 +2991,13 @@ namespace RyGT
         {
             var release = pendingUpdate;
             if (release == null || busy || Updater.ManagedElsewhere || !Updater.RemoteAvailable) return; // FIX-RT-071
-            if (MessageBox.Show(this, "Update RyGT to " + Updater.Display(release.Version) + (release.Prerelease ? " (prerelease)" : "") + "?" +
+            if (MessageBox.Show(this, "Update Turismo7 to " + Updater.Display(release.Version) + (release.Prerelease ? " (prerelease)" : "") + "?" +
                                 Environment.NewLine + Environment.NewLine +
                                 "The launcher restarts when it is done. Your game, saves and settings are kept, and you can roll back " +
-                                "from Settings > About.", "Update RyGT", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
+                                "from Settings > About.", "Update Turismo7", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK)
                 return;
             busy = true;
-            updateButton.Enabled = false;
+            updateItem.Enabled = false;
             play.Enabled = false;
             string last = null;
             ThreadPool.QueueUserWorkItem(delegate
@@ -3250,7 +3017,7 @@ namespace RyGT
                 {
                     busy = false;
                     if (error == null) { Updater.Restart(root); return; }
-                    updateButton.Enabled = true;
+                    updateItem.Enabled = true;
                     RefreshState();
                     status.Text = "The update failed: " + error.Message;
                     MessageBox.Show(this, "The update failed, and the launcher's files are as they were." + Environment.NewLine + error.Message);
@@ -3308,7 +3075,7 @@ namespace RyGT
             rollBack.Click += delegate
             {
                 if (busy) return;
-                if (MessageBox.Show(this, "Put back RyGT " + Updater.Display(last.Item2) + " (as before the update to " + Updater.Display(last.Item3) +
+                if (MessageBox.Show(this, "Restore Turismo7 " + Updater.Display(last.Item2) + " (as before the update to " + Updater.Display(last.Item3) +
                                     ") and restart the launcher?", "Roll back", MessageBoxButtons.OKCancel) != DialogResult.OK)
                     return;
                 try { Updater.RollBack(root); Updater.Restart(root); }
@@ -3332,7 +3099,7 @@ namespace RyGT
                 if (setup != null) setup.Enabled = false;
                 if (addDlss != null) addDlss.Enabled = false;
                 if (downloadDlss != null) downloadDlss.Enabled = false;
-                if (!busy) status.Text = info.Name + " has no folder yet: open the settings (the gear) and pick the " + info.Product + " folder on the Game page.";
+                if (!busy) status.Text = Translate("Choose the game folder in Installation.");
                 return;
             }
             if (target == GameKind.GT7) RefreshStateGt7(); else RefreshStateGts();
@@ -3410,7 +3177,7 @@ namespace RyGT
             var folders = new List<string> { Path.Combine(root, "launcher", info.TitleId) };
             bool gts = GameInfo.GTSport.HasExe(root), gt7 = GameInfo.GT7.HasExe(root); // FEAT-RT-082: either name
             // FIX-RT-077: a RyGT package's launcher\background.png is GT Sport's (the launcher's own gts-background.png)
-            // even where only GT7 is set up; GT7 then shows its own built-in picture (blue), not GT Sport's (red).
+            // even where only GT7 is set up; GT7 then shows its own built-in picture.
             bool gt7Folder = gt7 && !gts && !SameAsEmbedded(Path.Combine(root, "launcher", "background.png"), "gts-background.png");
             if (gt7 && !gts ? gt7Folder && target == GameKind.GT7 : target == GameKind.GTSport) folders.Add(Path.Combine(root, "launcher"));
             return folders;
@@ -3453,7 +3220,7 @@ namespace RyGT
             if (!RootReady(target))
             {
                 // FEAT-GTS-290: before a folder is picked, the game's own picture built into RyGTLauncher.exe.
-                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "gt7-background.png" : "gts-background.png");
+                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "turismo7-background.jpg" : "gts-background.png");
                 if (builtIn != null) found.Add(builtIn);
                 return found;
             }
@@ -3476,9 +3243,9 @@ namespace RyGT
             catch { }
             if (found.Count == 0)
             {
-                // FEAT-GTS-290: the game's launcher picture built into RyGTLauncher.exe (ryGT7's for GT7), then
+                // FEAT-GTS-290: the game's launcher picture built into the executable, then
                 // the game's own pic1.png.
-                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "gt7-background.png" : "gts-background.png");
+                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "turismo7-background.jpg" : "gts-background.png");
                 if (builtIn != null) found.Add(builtIn);
             }
             if (found.Count == 0)
@@ -3518,18 +3285,38 @@ namespace RyGT
         static readonly string[] OptionalFirmwareModules = { "libSceJpegDec", "libScePngEnc" };
 
 
-        /// The sidebar's page list, top to bottom, leaving out hidden pages (Advanced when it is off).
-        void PlaceSidebarItems()
+        // FEAT-RT-182: language changes rebuild the visible settings from the same stored values.
+        internal string Translate(string text) { return LauncherText.Translate(state.Language, text); }
+
+        string SettingsTitle(string key) { return Translate(key == "Game" ? "Installation" : key); }
+
+        void LocalizeNavigation()
         {
-            int y = 150;
-            foreach (var name in pageNames)
-            {
-                var item = pageItems[name];
-                item.Location = new Point(0, y);
-                if (!hiddenPages.Contains(name)) y += 40;
-            }
+            play.Text = Translate("Play");
+            homeSettings.Text = homeSettings.AccessibleName = settingsItem.Text = Translate("Settings");
+            homeToolTip.SetToolTip(homeSettings, homeSettings.Text + " (F2)");
+            settingsBack.Text = "‹  " + Translate("Home");
+            settingsBack.AccessibleName = Translate("Back to Home");
+            updateItem.Text = Translate("Update Turismo7");
+            changelogItem.Text = Translate("Release notes");
         }
 
+        void SelectLauncherLanguage(string language)
+        {
+            if (language == state.Language) return;
+            string previous = state.Language;
+            CommitPaths();
+            state.Language = language;
+            try { state.Save(); }
+            catch (Exception error)
+            {
+                state.Language = previous;
+                MessageBox.Show(this, Translate("Could not save the launcher language.") + Environment.NewLine + error.Message,
+                    LauncherVersion.Product);
+            }
+            LocalizeNavigation();
+            BuildPages();
+        }
 
         /// Shows the home view (the picture, Play).
         public void ShowHome(bool animate = true)
@@ -3538,6 +3325,15 @@ namespace RyGT
             Fade(settingsView, delegate { settingsView.Visible = false; home.Visible = true; }, home, animate);
         }
 
+        protected override bool ProcessCmdKey(ref Message message, Keys keyData)
+        {
+            if (keyData == Keys.F2 && home != null && home.Visible)
+            {
+                ShowSettings(lastPage);
+                return true;
+            }
+            return base.ProcessCmdKey(ref message, keyData);
+        }
 
         /// For --snapshot: 0 home, 1 the settings (Display), 2 the controls.
         public void ShowPage(int index)
@@ -3601,7 +3397,7 @@ namespace RyGT
             var page = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Dark.Panel, Visible = false, Padding = new Padding(46, 34, 46, 30) };
             var content = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 1, Margin = new Padding(0) };
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            content.Controls.Add(PageTitle(title, subtitle));
+            content.Controls.Add(PageTitle(name == title ? SettingsTitle(name) : title, subtitle));
             page.Controls.Add(content);
             pagesHost.Controls.Add(page);
             pages[name] = page;
@@ -3613,20 +3409,20 @@ namespace RyGT
         static Control PageTitle(string title, string subtitle)
         {
             var panel = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 0, 0, 10) };
-            panel.Controls.Add(new Label { Text = title, AutoSize = true, Font = Dark.Light(22f), Margin = new Padding(0, 0, 0, 2) });
+            panel.Controls.Add(new Label { Text = title, AutoSize = true, Font = Dark.Semibold(27f), Margin = new Padding(0, 0, 0, 5) });
             panel.Controls.Add(new Label { Text = subtitle, AutoSize = true, MaximumSize = new Size(900, 0), ForeColor = Dark.DimText, Tag = "heading", Margin = new Padding(2, 0, 0, 0) });
             return panel;
         }
 
 
-        /// A group of settings under a small spaced capital heading with a line under it.
+        /// FEAT-RT-180: settings groups are separated into panels within the active category.
         TableLayoutPanel Section(TableLayoutPanel parent, string heading)
         {
-            var panel = new TableLayoutPanel { ColumnCount = 1, AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 22, 0, 0) };
-            panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            var panel = new Card(Dark.Card) { AutoSize = true, Dock = DockStyle.Fill, Radius = 12,
+                Padding = new Padding(17, 13, 17, 12), Margin = new Padding(0, 16, 0, 0) };
             var label = new Label
             {
-                Text = Dark.Spaced(heading.ToUpperInvariant()), AutoSize = false, Dock = DockStyle.Fill, Height = 26, Font = Dark.Caps(8.5f),
+                Text = heading, AutoSize = false, Dock = DockStyle.Fill, Height = 27, Font = Dark.Semibold(10f),
                 ForeColor = Dark.Heading, Tag = "heading", Margin = new Padding(0), TextAlign = ContentAlignment.TopLeft
             };
             label.Paint += (sender, e) => { using (var line = new Pen(Dark.Line)) e.Graphics.DrawLine(line, 0, label.Height - 1, label.Width, label.Height - 1); };
@@ -3680,6 +3476,7 @@ namespace RyGT
         /// (PictureFolders), else the one built into the launcher.
         Image LoadLogo()
         {
+            if (target == GameKind.GT7) return EmbeddedPicture("turismo7-logo.png");
             if (RootReady(target))
                 foreach (string folder in PictureFolders())
                 {
@@ -3687,7 +3484,6 @@ namespace RyGT
                     try { if (File.Exists(path)) return Image.FromStream(new MemoryStream(File.ReadAllBytes(path))); }
                     catch { }
                 }
-            // FEAT-GTS-290: the game's RY logo built into RyGTLauncher.exe (RY GTS, RY GT7).
             return EmbeddedPicture("turismo7-logo.png");
         }
 
@@ -4209,7 +4005,7 @@ namespace RyGT
         {
             return enabled != "0" && !Equals(setting("native_renderer"), false) &&
                 !Equals(setting("hdr_allowed"), true) &&
-                App0Layout.FileContains(Path.Combine(root, "dlss", "ryGT_dlss.dll"), "RygtDlss_EvaluateTemporal\0") &&
+                App0Layout.FileContains(DistributionTools.DlssPlugin(Path.Combine(root, "dlss")), "RygtDlss_EvaluateTemporal\0") &&
                 File.Exists(Path.Combine(root, "dlss", "nvngx_dlss.dll")) &&
                 App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "RYGT_DLSS_OUTPUT_SIZE\0");
         }
@@ -4234,6 +4030,15 @@ namespace RyGT
             string forced = env["RYGT_NATIVE_4K"];
             if (forced != null) mode = forced == "1" ? "3840x2160" : "game";
             string pro = EffectiveProMode(start, game.Kind, Equals(setting("ps4_pro"), true));
+            bool nativeUltrawide = forced == null && RenderResolution.UseNativeGt7Ultrawide(
+                gts, preset ?? RenderResolution.SavedShape(setting, mode), output);
+            if (nativeUltrawide) {
+                mode = RenderResolution.ModeKey(output);
+                pro = "off";
+                env["RYGT_NEO"] = env["SHADGT_NEO"] = "0";
+                env.Remove("RYGT_NEO_TV");
+                env.Remove("SHADGT_NEO_TV");
+            }
             // FEAT-RT-042, FIX-RT-049, FIX-RT-050: the scene and the aspect, from Render resolution,
             // Screen shape and Shape rendering, unless an aspect is set outside the Display page. The
             // same decision the page previews (FIX-RT-048); what it refuses is announced.
@@ -4244,12 +4049,12 @@ namespace RyGT
             bool dlss = Equals(setting("dlss_enabled"), true) && !Equals(setting("fsr_enabled"), true);
             bool fsr = !gts && !dlss && Equals(setting("fsr_enabled"), true) && !Equals(setting("fsr3_enabled"), false);
             string dlssMode = RenderResolution.SavedDlssMode(gts, setting);
-            bool layoutReady = (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
+            bool layoutReady = !nativeUltrawide && (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
                 (dlss ? SceneDlssAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])
                       : SceneFsrAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])) &&
                 (dlssMode != "native" || env["RYGT_NATIVE_DLAA"] != "0");
             Func<string, object> shown = ShownUpscaling(root, game.Kind, setting);
-            Func<string, object> planSetting = !layoutReady ? shown
+            Func<string, object> planSetting = !layoutReady && !nativeUltrawide ? shown
                 : (Func<string, object>)(key => key == "dlss_enabled" || key == "fsr_enabled" ? (object)false : shown(key));
             var plan = RenderResolution.Plan(gts, preset, mode, pro, output, planSetting,
                                              name => RendererReads(root, name));
@@ -4396,7 +4201,7 @@ namespace RyGT
             string dir = Path.Combine(root, "dlss");
             Func<string, bool> has = name => File.Exists(Path.Combine(dir, name));
             bool usable = has("nvngx_dlss.dll") &&
-                          (has("ryGT_dlss.dll") || (game == GameKind.GT7 && has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss.dll")));
+                          (File.Exists(DistributionTools.DlssPlugin(Path.Combine(root, "dlss"))) || (game == GameKind.GT7 && has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss.dll")));
             return key => key == "dlss_enabled" ? (object)(usable && Equals(setting(key), true)) : setting(key);
         }
 
@@ -4419,7 +4224,7 @@ namespace RyGT
         void BuildDisplaySettings(TableLayoutPanel page)
         {
             bool gts = target == GameKind.GTSport;
-            AddScreenSettings(Section(page, "Screen"));
+            AddScreenSettings(Section(page, "Screen mode"));
             // FEAT-RT-096: the camera is set in the game (the renderer's Camera Manager,
             // docs/user/CAMERA_MANAGER.md), not here, so the page says where.
             var cameraHint = Hint(gts
@@ -4454,7 +4259,7 @@ namespace RyGT
 
         Size? PickDimensions(string title, Size initial, bool render)
         {
-            using (var dialog = new Form { Text = title, StartPosition = FormStartPosition.CenterParent,
+            using (var dialog = new Form { Text = Translate(title), StartPosition = FormStartPosition.CenterParent,
                 ClientSize = new Size(255, 94), FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false, MinimizeBox = false }) {
                 var w = new NumericUpDown { Left = 12, Top = 12, Width = 94, Minimum = 640, Maximum = 32767 };
@@ -4462,14 +4267,14 @@ namespace RyGT
                 w.Value = Math.Max(w.Minimum, Math.Min(w.Maximum, initial.Width));
                 h.Value = Math.Max(h.Minimum, Math.Min(h.Maximum, initial.Height));
                 var ok = new Button { Text = "OK", Left = 62, Top = 51, DialogResult = DialogResult.OK };
-                var cancel = new Button { Text = "Cancel", Left = 149, Top = 51, DialogResult = DialogResult.Cancel };
+                var cancel = new Button { Text = Translate("Cancel"), Left = 149, Top = 51, DialogResult = DialogResult.Cancel };
                 dialog.Controls.AddRange(new Control[] { w, new Label { Left = 111, Top = 14, Width = 16, Text = "×" }, h, ok, cancel });
                 dialog.AcceptButton = ok; dialog.CancelButton = cancel;
                 while (dialog.ShowDialog(this) == DialogResult.OK) {
                     var size = new Size((int)w.Value, (int)h.Value);
                     if (!render || RenderResolution.NativeSize(RenderResolution.ModeKey(size), size).HasValue)
                         return size;
-                    MessageBox.Show(dialog, "Choose a 16:9 size up to 3840 × 2160, or an ultrawide size under 6:1 with a width divisible by 16. Ultrawide limits are 7680 pixels wide, 2160 high and 8,294,400 pixels total.", title);
+                    MessageBox.Show(dialog, Translate("Choose a 16:9 size up to 3840 × 2160, or an ultrawide size under 6:1 with a width divisible by 16. Ultrawide limits are 7680 pixels wide, 2160 high and 8,294,400 pixels total."), dialog.Text);
                 }
                 return null;
             }
@@ -4590,7 +4395,10 @@ namespace RyGT
             if (!shapes.Contains(savedShape)) { shapes.Add(savedShape); shape.Items.Add("Custom (" + savedShape + ")"); }
             shape.SelectedIndex = shapes.IndexOf(savedShape);
             panel.Controls.Add(new SettingRow("Screen shape", shape));
-            panel.Controls.Add(Hint("The race view fills a screen of this shape: wider shows more to the sides, taller more above and below. Menus stay 16:9. Auto or an ultrawide Render resolution sets the shape by itself."));
+            // FEAT-GT7-263: the 21:9 profile now presents GT7's menus as well as races.
+            panel.Controls.Add(Hint(gts
+                ? "The race view fills a screen of this shape: wider shows more to the sides, taller more above and below. Menus stay 16:9. Auto or an ultrawide Render resolution sets the shape by itself."
+                : "On a 2560 × 1080 display, 21:9 and Match the window or display use native ultrawide in base PS4 mode."));
             var widePicture = new DarkComboBox { Name = "WidePicture", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260, FlatStyle = FlatStyle.Flat };
             widePicture.Items.Add("Native (at the screen's shape)");
             widePicture.Items.Add("Stretched (old method, lighter)");
@@ -4652,12 +4460,18 @@ namespace RyGT
                 if (resolution.SelectedIndex < 0 || native.SelectedIndex < 0) return;
                 var output = selectedOutput();
                 relabelScenes();
+                bool nativeUltrawide = RenderResolution.UseNativeGt7Ultrawide(gts, shapes[shape.SelectedIndex], output);
                 bool checker = UsesCheckerboard(SavedProMode(), ReadSetting("GPU", "ps4_pro_checkerboard", false));
-                native.Enabled = customRender.Enabled = widePicture.Enabled = !checker;
+                native.Enabled = customRender.Enabled = widePicture.Enabled = !checker && !nativeUltrawide;
                 // On a Pro 4K TV the game sets the scene: GT7 keeps its shape there, GT Sport stays 16:9.
                 shape.Enabled = !gts || !checker;
                 string place = screen.SelectedIndex == 0 ? "window" : "display";
-                string displayed = (screen.SelectedIndex == 0 ? "Window " : "Display ") + output.Width + " × " + output.Height + ".";
+                string displayed = Translate(screen.SelectedIndex == 0 ? "Window" : "Display") + " " + output.Width + " × " + output.Height + ".";
+                if (nativeUltrawide) {
+                    effective.ForeColor = Dark.DimText;
+                    effective.Text = Translate("Races rendered at 2560 × 1080 (base PS4)") + "  " + Dark.Arrow + "  " + displayed;
+                    return;
+                }
                 if (checker) {
                     effective.ForeColor = Dark.AccentText;
                     effective.Text = CheckerboardWarning + " " + Native4kGuide + " " + displayed;
@@ -4690,13 +4504,13 @@ namespace RyGT
                     string preset = RenderResolution.SavedDlssMode(gts, k => saved.ContainsKey(k) ? saved[k] : null);
                     var dlssOutput = plan.Scene ?? RenderResolution.NativeSize(RenderResolution.Auto, output).Value;
                     var input = RenderResolution.DlssScene(dlssOutput, RenderResolution.ResolveDlssMode(preset, dlssOutput));
-                    effective.Text = "Scene " + input.Width + " × " + input.Height + "  " + Dark.Arrow + "  " +
+                    effective.Text = Translate("Scene") + " " + input.Width + " × " + input.Height + "  " + Dark.Arrow + "  " +
                         (previewFsr ? (preset == "native" ? "FSR 3.1 Native AA " : "FSR 3.1 ") :
                          preset == "native" ? "DLAA " : "DLSS ") + dlssOutput.Width + " × " + dlssOutput.Height +
                         "  " + Dark.Arrow + "  " + displayed;
                 } else
-                    effective.Text = (plan.Scene.HasValue ? "Rendered at " + plan.Scene.Value.Width + " × " + plan.Scene.Value.Height
-                                                          : "Game default render resolution") + "  " + Dark.Arrow + "  " + displayed;
+                    effective.Text = (plan.Scene.HasValue ? Translate("Rendered at") + " " + plan.Scene.Value.Width + " × " + plan.Scene.Value.Height
+                                                          : Translate("Game default render resolution")) + "  " + Dark.Arrow + "  " + displayed;
                 if (plan.Kind == "stretched")
                     effective.Text += " Old method: the game's 16:9 picture is stretched over the " + place +
                                       (gts ? ", menus kept 16:9 and the race HUD unstretched" : "") +
@@ -4761,7 +4575,7 @@ namespace RyGT
             Action<int> fillRates = delegate (int wantedHz)
             {
                 refresh.Items.Clear();
-                refresh.Items.Add(desktopHz > 0 ? string.Format("Desktop ({0} Hz)", desktopHz) : "Desktop");
+                refresh.Items.Add(desktopHz > 0 ? string.Format("{0} ({1} Hz)", Translate("Desktop"), desktopHz) : Translate("Desktop"));
                 SortedSet<int> rates;
                 if (modes.TryGetValue(keys[resolution.SelectedIndex], out rates))
                 {
@@ -4791,7 +4605,7 @@ namespace RyGT
             Action enable = delegate
             {
                 // Borderless fullscreen always uses the desktop's mode.
-                displaySizeRow.Caption = screen.SelectedIndex == 0 ? "Window size" : "Display resolution";
+                displaySizeRow.Caption = Translate(screen.SelectedIndex == 0 ? "Window size" : "Display resolution");
                 resolution.Enabled = screen.SelectedIndex != 1;
                 refresh.Enabled = screen.SelectedIndex == 2;
                 customSize.Enabled = screen.SelectedIndex == 0;
@@ -5498,7 +5312,7 @@ namespace RyGT
                     }
                     Directory.Delete(old, false); // the link only, not the shared folder
                     Log("Shaders are kept in the shaders folder now. " + OldSharedShaderCache +
-                        " can be deleted once no other RyGT folder uses it.");
+                        " can be deleted once no other installation uses it.");
                 }
                 else if (info.Exists)
                 {

@@ -15,7 +15,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-namespace RyGT
+namespace Turismo7
 {
     /// Names for controller inputs and keys, as the page shows them.
     static class InputNames
@@ -1169,7 +1169,7 @@ namespace RyGT
             AddFeel(SharedControls.Rumble);
             padExtras.Controls.Add(Note("On the controller's body, from the car's telemetry, on top of the normal rumble. Needs a DualSense on a USB cable: if it was on Bluetooth, turn it off first (hold PS for 10 s), then plug it in."));
             feelStatus = Note(feelTest.Available ? "100% standard, 200% boosted, 0% off. Shared with " + Other(game) + "; updates while playing."
-                                                 : "tools\\ryty-feel-test.exe is missing, so Test cannot play anything. The settings still apply in game.");
+                                                 : "The steering-wheel vibration test tool is missing. The settings still apply in game.");
             padExtras.Controls.Add(feelStatus);
             padExtras.Controls.Add(new Heading("Players"));
             padExtras.Controls.Add(ActionRow("Controller ports", "Open", openPorts));
@@ -1284,7 +1284,7 @@ namespace RyGT
             if (!feelTest.Available)
             {
                 feelStatus.ForeColor = Dark.AccentText;
-                feelStatus.Text = "tools\\ryty-feel-test.exe is missing, so Test cannot play anything.";
+                feelStatus.Text = "The steering-wheel vibration test tool is missing.";
                 return;
             }
             feelStatus.ForeColor = Dark.DimText;
@@ -1677,7 +1677,7 @@ namespace RyGT
 
         void ResetAll()
         {
-            if (MessageBox.Show(FindForm(), "Put every button and key back to the defaults?", "ryGT7", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+            if (MessageBox.Show(FindForm(), "Put every button and key back to the defaults?", LauncherVersion.Product, MessageBoxButtons.OKCancel) != DialogResult.OK) return;
             StopListening();
             bindings.RestoreDefaults();
             SaveBindings();

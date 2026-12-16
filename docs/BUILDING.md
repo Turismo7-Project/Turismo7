@@ -9,3 +9,7 @@ O comando `python -m unittest discover -s ci/tests -p 'test_*.py'` verifica o em
 Para empacotar, defina `CI_CHANNEL=ci`, `CI_COMMIT_SHA` e `RENDERER_SHA` com o SHA compilado e execute `python ci/package.py` na raiz. A variável `TURISMO7_RELEASE_TAG` aciona a nomenclatura de release e deve coincidir com a versão oficial do launcher prefixada por `v`. O script exige os manifestos internos de cada componente, valida os imports entre módulos e confere os hashes no ZIP após gravá-lo. O empacotamento escreve em `dist`.
 
 As compilações Release e Diagnostics estão disponíveis por acionamento manual no GitHub Actions. O fluxo hospedado preserva os quatro jobs da baseline e usa o SHA do próprio repositório.
+
+Os pacotes usam os nomes `Turismo7Converter.exe`, `Turismo7WheelProbe.exe`, `Turismo7WheelTest.exe` e `Turismo7Server.exe`. O empacotador mapeia os binários compilados para esses nomes e o launcher consegue ler instalações com os nomes anteriores. Os nomes técnicos usados pelo runtime, os formatos de configuração e os avisos de autoria continuam documentados nas respectivas fontes.
+
+O fluxo Windows aplica os patches em [build-support/dependency-patches](../build-support/dependency-patches) sobre os submódulos fixados. Eles reproduzem as mudanças de entrada DirectInput e de liberação de blocos vazios do alocador Vulkan usadas na instalação validada. O manifesto do ZIP registra a revisão do repositório que contém esses patches.

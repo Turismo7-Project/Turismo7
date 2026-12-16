@@ -3,14 +3,14 @@
 An optional plugin for NVIDIA DLSS reconstruction in RyGTS.
 NVIDIA's DLSS SDK can't be linked into the GPL renderer, so DLSS lives in this separate
 MIT-licensed DLL. Since FEAT-GTS-287 the RyGTS package ships it, built by CI, as
-`dlss\ryGT_dlss.dll`; NVIDIA's runtime is not shipped (see Install).
+`dlss\Turismo7DLSS.dll`; NVIDIA's runtime is not shipped (see Install).
 
 ## Licensing
 
 Two licences apply to the shipped `ryGT_dlss.dll`:
 
 - **This source (`ryGT_dlss.cpp`, `rygt_dlss_api.h`, the tests): MIT**, RyGT-Team's code
-  ([LICENSE](LICENSE), shipped in the package as `ryGT_dlss-LICENSE.txt`).
+  ([LICENSE](LICENSE), shipped in the package as `Turismo7DLSS-LICENSE.txt`).
 - **NVIDIA's NGX loader (`nvsdk_ngx_d.lib`), linked in as object code:** NVIDIA's, under the
   NVIDIA RTX SDKs License (the SDK's `LICENSE.txt`, shipped as `NVIDIA-RTX-SDKs-LICENSE.txt`). It is
   not MIT or GPL. It may be distributed only as object code inside an application, not on its own,
@@ -75,7 +75,7 @@ The package's `dlss` folder holds `ryGT_dlss.dll` and nothing else. NVIDIA's run
 (`nvngx_dlss.dll`, and for frame generation `nvngx_dlssg.dll` and Streamline's `sl.*.dll`) comes
 from the launcher: download it there, or import your own files with "Add DLSS files...", while the
 game is closed. The previous runtime is kept in a timestamped `.bak` file. A plugin you built
-yourself goes in the same place, `dlss\ryGT_dlss.dll`.
+yourself goes in the same place, `dlss\Turismo7DLSS.dll`.
 
 Tick "NVIDIA DLSS" (available when both files are present), or set `"dlss_enabled": true` in the
 `GPU` section of `user\custom_configs\CUSA03220.json`. Changes apply at the next game launch.
