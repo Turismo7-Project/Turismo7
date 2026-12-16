@@ -9,6 +9,10 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 1.1.0 - 2026-12-16
+
+- FEAT-RT-185: publish Turismo7 1.1 with the official GT7 renderer fixes from RyGT build #232.
+
 ## 1.0.1 - 2026-12-16
 
 - FEAT-RT-184: document the Turismo7 launcher, ultrawide setup, profiling method and Windows release process, and include the dependency patches from the validated build.

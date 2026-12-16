@@ -9,7 +9,11 @@ A primeira candidata está disponível na [Release privada v1.0.0-rc.1](https://
 - Checksums, manifesto e relatório de validação anexados. O GitHub confirmou os hashes dos assets publicados.
 - O pacote foi extraído em uma pasta isolada e usado para converter e iniciar GT7 1.71 com Vulkan numa Radeon RX 5500 XT. As diferenças e limitações estão em [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
 
-## Próxima verificação
+## Turismo7 1.1
+
+A versão 1.1 integra as três correções oficiais da [build #232 do RyGT](https://github.com/RyGT-Team/RyGT/actions/runs/49852070940). As transições em 2560 × 1080 foram conferidas pelo usuário na RX 5500 XT com seu perfil habitual. As [notas da versão](RELEASE-1.1.md) descrevem as correções e o alcance da validação.
+
+## Histórico da candidata 1.0.1
 
 A branch `main` agora abre diretamente no GT7 e oferece apenas o GT7 no RecompLauncher. A compatibilidade técnica do GT Sport, incluindo o comando explícito e a cobertura de backup dos saves no manifesto, continua disponível.
 
