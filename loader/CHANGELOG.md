@@ -9,6 +9,10 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 1.1.1 - 2026-12-16
+
+- FEAT-RT-186: install verified Windows release ZIPs from Settings, back up saves and profiles, and roll back program files while keeping current progress.
+
 ## 1.1.0 - 2026-12-16
 
 - FEAT-RT-185: publish Turismo7 1.1 with the official GT7 renderer fixes from RyGT build #232.

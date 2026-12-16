@@ -6,7 +6,7 @@
 
 Turismo7 prepara a sua cópia de **Gran Turismo 7, CUSA24769, atualização 1.71** para rodar no Windows. A distribuição reúne launcher, conversor, runtime e renderer Vulkan.
 
-[Releases](https://github.com/ms-fastt/Turismo7/releases) · [Manual de pista](docs/GUIA.md) · [Desempenho e qualidade](docs/DESEMPENHO.md) · [Compilação](docs/BUILDING.md) · [Notas da candidata](docs/RELEASE-1.0.1.md)
+[Releases](https://github.com/ms-fastt/Turismo7/releases) · [Manual de pista](docs/GUIA.md) · [Desempenho e qualidade](docs/DESEMPENHO.md) · [Compilação](docs/BUILDING.md) · [Notas da versão](docs/RELEASE-1.1.1.md)
 
 ## Primeira partida
 

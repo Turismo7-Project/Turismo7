@@ -1,6 +1,6 @@
 # Manual de pista do Turismo7
 
-[Voltar ao início](../README.md) · [Desempenho e qualidade](DESEMPENHO.md) · [Notas da versão](RELEASE-1.0.1.md)
+[Voltar ao início](../README.md) · [Desempenho e qualidade](DESEMPENHO.md) · [Notas da versão](RELEASE-1.1.1.md)
 
 ## 1. Preparar a garagem
 
@@ -34,7 +34,11 @@ Em **Online**, o anfitrião inicia os serviços incluídos e compartilha um conv
 
 ## 4. Atualizar e preservar o progresso
 
-Feche o jogo e o launcher antes de atualizar. Extraia a candidata nova em uma pasta separada e restaure seus dados após conferir a versão. O launcher e o runtime conseguem ler ou migrar perfis anteriores. Se mover o jogo base ou a atualização, ajuste os caminhos em **Installation**.
+Com o jogo fechado, abra **Configurações → Sobre → Atualizações → Atualizar por ZIP**. Selecione o ZIP para Windows x64 e o arquivo `Turismo7-SHA256.txt` da mesma release do GitHub. O launcher confere o ZIP, o manifesto e os arquivos antes de instalar.
+
+A cópia de segurança de saves e perfis fica em `update/zip-…/player-data/`, ao lado do launcher. **Voltar à versão anterior** restaura os arquivos do launcher e do runtime e mantém o progresso e as configurações atuais. Se o launcher instalado não abrir ou não oferecer essa opção, feche o jogo e execute `update/Turismo7-Recovery.exe` na pasta da instalação.
+
+Para uma atualização manual, feche o jogo e o launcher. Extraia a nova versão em uma pasta separada e restaure seus dados após conferir a versão. O launcher e o runtime conseguem ler ou migrar perfis anteriores. Se mover o jogo base ou a atualização, ajuste os caminhos em **Installation**.
 
 | Arquivo ou pasta | Conteúdo |
 | --- | --- |

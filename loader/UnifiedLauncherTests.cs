@@ -6,6 +6,8 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Linq;
 using System.Reflection;
 
@@ -1607,6 +1609,59 @@ namespace Turismo7
                   "The country patch is as long as the bytes it replaces");
         }
 
+        // FEAT-RT-186: a failed ZIP update restores program files, and rollback leaves newer player data alone.
+        static void ZipUpdateChecks(string root)
+        {
+            string install = Folder(root, "zip-install");
+            string fixtures = Folder(root, "zip-fixtures");
+            string commit = new string('d', 40);
+            string info = "{\"commit\":\"" + commit + "\"}";
+            string version = LauncherVersion.Semantic;
+            string top = "Turismo7-" + version + "-Windows-x64";
+            string stage = Folder(fixtures, top);
+            string[] files = { "Turismo7.exe", "BUILD_INFO.txt", "Turismo7-BuildManifest.json",
+                "libs/libSceVideoOut.prx", "libs/libkernel.prx", "patches/CUSA24769.xml",
+                "user/custom_configs/CUSA24769.json" };
+            File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(stage, files[0]));
+            File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(install, files[0]));
+            Put(Path.Combine(stage, files[1]), info);
+            Put(Path.Combine(stage, files[2]), "{\"commit\":\"" + commit + "\",\"version\":\"" + version +
+                "\",\"product\":\"Turismo7\",\"platform\":\"Windows x64\",\"flavor\":\"Release\"}");
+            foreach (string file in files.Skip(3)) Put(Path.Combine(stage, file), "new");
+            Func<string, string> hash = path =>
+            {
+                using (var stream = File.OpenRead(path))
+                using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+            };
+            Put(Path.Combine(stage, "SHA256SUMS.txt"), string.Join("\n", files.Select(f => hash(Path.Combine(stage, f)) + "  " + f)));
+            string zip = Path.Combine(fixtures, top + ".zip"), checksum = Path.Combine(fixtures, "Turismo7-SHA256.txt");
+            ZipFile.CreateFromDirectory(stage, zip, CompressionLevel.Fastest, true);
+            Put(checksum, hash(zip) + "  " + Path.GetFileName(zip));
+            string config = Path.Combine(install, files[6]), kernel = Path.Combine(install, files[4]);
+            string save = Path.Combine(install, "user/savedata/CUSA24769/_sd/progress.sav");
+            Put(config, "21:9"); Put(kernel, "original"); Put(save, "before");
+
+            string validChecksum = File.ReadAllText(checksum);
+            Put(checksum, new string('0', 64) + "  " + Path.GetFileName(zip));
+            bool rejected = false;
+            try { ZipUpdater.Install(install, zip, checksum, delegate { }); }
+            catch (InvalidDataException) { rejected = true; }
+            Check(rejected && File.ReadAllText(kernel) == "original", "Invalid ZIP checksum leaves the program untouched");
+            Put(checksum, validChecksum);
+            bool recovered = false;
+            try { ZipUpdater.Install(install, zip, checksum, text => { if (text == "Installing BUILD_INFO.txt") throw new IOException("test interruption"); }); }
+            catch (IOException error) { recovered = error.Message == "test interruption"; }
+            Check(recovered && File.ReadAllText(kernel) == "original" && !File.Exists(Path.Combine(install, files[3])), "Failed update restores replaced and added files");
+            ZipUpdater.Install(install, zip, checksum, delegate { });
+            var previous = ZipUpdater.Previous(install);
+            Check(previous != null && File.ReadAllText(kernel) == "new", "ZIP installs its verified runtime");
+            Check(File.ReadAllText(Path.Combine(previous.Item1, "player-data", files[6])) == "21:9", "ZIP backs up configuration");
+            Put(save, "after");
+            ZipUpdater.RollBack(install, delegate { });
+            Check(File.ReadAllText(save) == "after" && File.ReadAllText(config) == "21:9", "Rollback keeps current progress and profile");
+            Check(File.ReadAllText(kernel) == "original" && ZipUpdater.Previous(install) == null, "Rollback restores program files and consumes the record");
+        }
+
         static int Main(string[] args)
         {
             // FIX-RT-084: the detached-start check starts this exe again with this variable.
@@ -1624,6 +1679,7 @@ namespace Turismo7
                 FontChecks();
                 FormChecks(root);
                 OldLauncherChecks(root);
+                ZipUpdateChecks(root);
                 SerialChecks(root);
                 App0Checks(root);
                 SharedNameChecks(root);

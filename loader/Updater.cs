@@ -206,7 +206,7 @@ namespace Turismo7
         }
 
         /// BUILD_INFO.txt's commit (CI and release packages built by the pipeline), or null.
-        static string BuildCommit(string root)
+        internal static string BuildCommit(string root)
         {
             try
             {
@@ -510,7 +510,7 @@ namespace Turismo7
                 return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
         }
 
-        static bool IsProtected(string relative)
+        internal static bool IsProtected(string relative)
         {
             string path = relative.Replace('/', '\\').TrimStart('\\');
             if (path.Contains("..") || Path.IsPathRooted(path)) return true;
@@ -542,7 +542,7 @@ namespace Turismo7
             }
         }
 
-        static void CheckGameClosed(string root)
+        internal static void CheckGameClosed(string root)
         {
             foreach (var process in GameProcesses.SelectMany(name => Process.GetProcessesByName(name)))
             {

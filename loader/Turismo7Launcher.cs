@@ -2205,6 +2205,7 @@ namespace Turismo7
         readonly ToolStripMenuItem updateItem; // FEAT-GTS-272
         readonly ToolStripMenuItem changelogItem; // FIX-GTS-286
         ReleaseInfo pendingUpdate;
+        bool zipUpdateRunning; // FEAT-RT-186
         readonly Panel settingsView, pagesHost;
         readonly FlowLayoutPanel settingsTabs;
         readonly Curtain curtain;
@@ -2339,7 +2340,11 @@ namespace Turismo7
                 // FEAT-RT-078: --play presses Play once the window is up (Shift held: the window as usual).
                 if (autoPlay && (ModifierKeys & Keys.Shift) == 0) BeginInvoke((MethodInvoker)AutoPlay);
             };
-            FormClosing += delegate { CommitPaths(); };
+            FormClosing += delegate (object sender, FormClosingEventArgs e)
+            {
+                if (zipUpdateRunning) { e.Cancel = true; return; }
+                CommitPaths();
+            };
             // FIX-RT-075: under RecompLauncher the launcher only hides while the game runs, and ends with it.
             FormClosing += delegate (object sender, FormClosingEventArgs e)
             {
@@ -3030,9 +3035,10 @@ namespace Turismo7
         /// selected game's folder's last update.
         void AddUpdateSettings(TableLayoutPanel panel)
         {
+            if (!Updater.ManagedElsewhere) AddZipUpdateSettings(panel);
             if (!Updater.RemoteAvailable)
             {
-                panel.Controls.Add(Hint(Updater.UnavailableMessage));
+                panel.Controls.Add(Hint(Updater.ManagedElsewhere ? Updater.ManagedElsewhereText : Updater.UnavailableMessage));
                 return;
             }
             // FIX-RT-071: under RecompLauncher one line in place of the check, the channel, Check now and Roll back.
@@ -3088,6 +3094,89 @@ namespace Turismo7
             panel.Controls.Add(Hint("Stable is the newest release on GitHub, Prerelease the newest release or prerelease, and Nightly " +
                                     "the newest build of development (downloaded through nightly.link; nightlies are kept for 7 days). " +
                                     "No GitHub account is needed. Your game, saves, settings and caches are never touched."));
+        }
+
+
+        // FEAT-RT-186: the ZIP updates the launcher installation, even if the game dump is elsewhere.
+        void AddZipUpdateSettings(TableLayoutPanel panel)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, WrapContents = false };
+            var install = new Button { Text = Translate("Update from ZIP..."), AutoSize = true };
+            var rollback = new Button { Text = Translate("Roll back to previous version"), AutoSize = true };
+            var progress = new Label { AutoSize = true, BackColor = Color.Transparent, MaximumSize = new Size(520, 0) };
+            Action refresh = delegate
+            {
+                rollback.Enabled = false;
+                try { rollback.Enabled = ZipUpdater.Previous(launcherRoot) != null; }
+                catch (Exception error) { progress.Text = error.Message; }
+            };
+            refresh();
+
+            Action<Action<Action<string>>> run = operation =>
+            {
+                if (busy) return;
+                CommitPaths();
+                busy = true;
+                zipUpdateRunning = true;
+                var owner = panel.FindForm();
+                row.Enabled = false;
+                play.Enabled = false;
+                if (setup != null) setup.Enabled = false;
+                FormClosingEventHandler preventClose = (sender, args) => { if (zipUpdateRunning) args.Cancel = true; };
+                if (owner != this && owner != null) owner.FormClosing += preventClose;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    Exception failure = null;
+                    try { operation(text => BeginInvoke((Action)delegate { progress.Text = Translate(text); })); }
+                    catch (Exception error) { failure = error; }
+                    BeginInvoke((Action)delegate
+                    {
+                        zipUpdateRunning = false;
+                        busy = false;
+                        if (owner != this && owner != null) owner.FormClosing -= preventClose;
+                        if (failure == null) { ZipUpdater.Restart(launcherRoot); return; }
+                        row.Enabled = true;
+                        refresh();
+                        RefreshState();
+                        progress.Text = Translate("The update could not be completed.");
+                        MessageBox.Show(owner ?? this, progress.Text + Environment.NewLine + failure.Message,
+                                        Translate("Updates"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    });
+                });
+            };
+
+            install.Click += delegate
+            {
+                if (busy) return;
+                using (var zip = new OpenFileDialog { Title = Translate("Select the Turismo7 release ZIP"), Filter = "ZIP (*.zip)|*.zip" })
+                using (var checksum = new OpenFileDialog { Title = Translate("Select the release SHA-256 file"), Filter = "SHA-256 (*.txt;*.sha256)|*.txt;*.sha256" })
+                {
+                    var owner = panel.FindForm() ?? this;
+                    if (zip.ShowDialog(owner) != DialogResult.OK) return;
+                    checksum.InitialDirectory = Path.GetDirectoryName(zip.FileName);
+                    string sidecar = Path.Combine(checksum.InitialDirectory, "Turismo7-SHA256.txt");
+                    if (File.Exists(sidecar)) checksum.FileName = sidecar;
+                    if (checksum.ShowDialog(owner) != DialogResult.OK) return;
+                    string archivePath = zip.FileName, checksumPath = checksum.FileName;
+                    if (MessageBox.Show(owner, Translate("Install this update and restart? Saves and profiles will be backed up.") +
+                        Environment.NewLine + Path.GetFileName(archivePath), Translate("Updates"),
+                        MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+                    run(report => ZipUpdater.Install(launcherRoot, archivePath, checksumPath, report));
+                }
+            };
+            rollback.Click += delegate
+            {
+                if (busy) return;
+                if (MessageBox.Show(panel.FindForm() ?? this,
+                    Translate("Restore the previous launcher and runtime? Your current saves and profiles will be kept."),
+                    Translate("Updates"), MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+                run(report => ZipUpdater.RollBack(launcherRoot, report));
+            };
+            row.Controls.Add(install);
+            row.Controls.Add(rollback);
+            panel.Controls.Add(row);
+            panel.Controls.Add(progress);
+            panel.Controls.Add(Hint("Download the Windows ZIP and Turismo7-SHA256.txt from the same GitHub release."));
         }
 
 
@@ -5442,17 +5531,60 @@ namespace Turismo7
                         LauncherVersion.Product, MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return 2;
                 }
-                // FEAT-GTS-291: an older launcher (RyGTS.exe, RyGT7.exe) beside this one goes to <name>.old.
-                try { startupNotes.AddRange(OldLaunchers.Retire(AppDomain.CurrentDomain.BaseDirectory, Application.ExecutablePath)); }
-                catch { }
-                // FIX-RT-072: the settings files a package ships as defaults, where the player has none yet.
-                try { startupNotes.AddRange(PackagedDefaults.Restore(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }
-                catch { }
-                // FEAT-RT-079: under RecompLauncher, this PC's Vulkan devices by name in its settings.
-                try { startupNotes.AddRange(RecompManifest.RefreshDevices(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }
-                catch { }
-                try { return RunLauncher(args); }
-                finally { instance.ReleaseMutex(); }
+                try
+                {
+                    // FEAT-RT-186: repair an unfinished local update before reading or migrating settings.
+                    string updateRoot = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
+                    bool recovery = string.Equals(Path.GetFileName(Application.ExecutablePath), ZipUpdater.RecoveryExe,
+                                                  StringComparison.OrdinalIgnoreCase);
+                    try
+                    {
+                        if (recovery)
+                        {
+                            if (!string.Equals(Path.GetFileName(updateRoot), "update", StringComparison.OrdinalIgnoreCase))
+                                throw new InvalidOperationException("Open the recovery launcher from the installation's update folder.");
+                            updateRoot = Path.GetDirectoryName(updateRoot);
+                        }
+                        if (ZipUpdater.Recover(updateRoot))
+                        {
+                            ZipUpdater.RestartPath = Path.Combine(updateRoot, Updater.LauncherExe);
+                            return 0;
+                        }
+                        if (recovery)
+                        {
+                            if (MessageBox.Show("Restore the previous launcher and runtime? Your current saves and profiles will be kept.",
+                                    LauncherVersion.Product, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK)
+                            {
+                                ZipUpdater.RollBack(updateRoot, delegate { });
+                                ZipUpdater.RestartPath = Path.Combine(updateRoot, Updater.LauncherExe);
+                            }
+                            return 0;
+                        }
+                    }
+                    catch (Exception error)
+                    {
+                        MessageBox.Show("Could not recover the previous update." + Environment.NewLine + error.Message, LauncherVersion.Product);
+                        return 2;
+                    }
+                    // FEAT-GTS-291: an older launcher (RyGTS.exe, RyGT7.exe) beside this one goes to <name>.old.
+                    try { startupNotes.AddRange(OldLaunchers.Retire(AppDomain.CurrentDomain.BaseDirectory, Application.ExecutablePath)); }
+                    catch { }
+                    // FIX-RT-072: the settings files a package ships as defaults, where the player has none yet.
+                    try { startupNotes.AddRange(PackagedDefaults.Restore(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }
+                    catch { }
+                    // FEAT-RT-079: under RecompLauncher, this PC's Vulkan devices by name in its settings.
+                    try { startupNotes.AddRange(RecompManifest.RefreshDevices(AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'))); }
+                    catch { }
+                    return RunLauncher(args);
+                }
+                finally
+                {
+                    instance.ReleaseMutex();
+                    if (ZipUpdater.RestartPath != null)
+                        Process.Start(new ProcessStartInfo(ZipUpdater.RestartPath) {
+                            WorkingDirectory = Path.GetDirectoryName(ZipUpdater.RestartPath), UseShellExecute = false
+                        });
+                }
             }
         }
     }
