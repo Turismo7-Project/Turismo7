@@ -22,6 +22,21 @@
 
 **Resolução de saída** é o tamanho da imagem apresentada à tela. **Resolução interna** é o tamanho que o renderer desenha. Reconstrução, modo esticado, modos de console e efeitos podem alterar a imagem. Geração de quadros adiciona apresentações intermediárias. Compare nitidez, artefatos e resposta dos controles antes de trocar de perfil.
 
+## Vulkan, DXGI e ferramentas de monitoramento
+
+O renderer desenha a cena com **Vulkan**. Em Windows, o modo HDR híbrido pode apresentar a imagem final por **DXGI** quando a saída HDR10 nativa do Vulkan não está disponível. O caminho híbrido de geração de quadros pode fazer o mesmo. O processo também pode carregar DXGI apenas para consultar as capacidades do monitor.
+
+No PresentMon, **Runtime** identifica a API de apresentação. A apresentação Vulkan pode aparecer como **Other**. Um rótulo **DXGI** indica a API registrada para aquele evento. Use o log do renderer para identificar o caminho da imagem. **DxDiag** é uma ferramenta do Windows e deve ser distinguido do rótulo **DXGI**. [Documentação do PresentMon](https://github.com/GameTechDev/PresentMon/blob/main/PresentMon/README-CaptureApplication.md)
+
+| O que conferir | Como interpretar |
+| --- | --- |
+| Processo e PID | Filtre pelo executável da sessão. O launcher e o jogo são processos diferentes. |
+| `Render_Vulkan` e inicialização da GPU no log | Indicam o renderer Vulkan. Uma DLL carregada sozinha não confirma qual caminho foi usado para apresentar. |
+| `HYBRID-HDR3: active` no log | Confirma que a sessão escolheu a saída híbrida. Se houver aviso de falha e retorno a Vulkan, considere o caminho após a recuperação. |
+| `Runtime` e `SwapChainAddress` no CSV | Classifique os eventos por processo e swapchain. Preserve as colunas originais ao comparar ferramentas. |
+
+Para reproduzir uma divergência de rótulo, capture primeiro o mesmo trecho com HDR e geração de quadros desligados e reinicie o jogo após mudar o perfil. Se a tela oferecer HDR, faça uma segunda captura mudando apenas esse recurso. Registre o texto exato do overlay, a versão da ferramenta e o trecho do log que mostra o caminho usado. Mantenha o perfil de uso diário após o teste.
+
 ## Medir em duas passagens
 
 Use o mesmo replay ou a mesma corrida. Fixe pista, carro, câmera, condições, driver, duração do recorte, resolução de saída e interna, HDR e limite de FPS. Registre a primeira passagem e repita com o mesmo cache. Para estudar um ajuste, altere somente uma variável e repita o par de passagens.
