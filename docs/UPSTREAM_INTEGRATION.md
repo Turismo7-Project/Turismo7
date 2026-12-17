@@ -40,3 +40,8 @@ As referências a `RyGTS` encontradas após a limpeza têm usos específicos:
 | Nomes nos guias e patches históricos | Proveniência das alterações e referência para futuras integrações. |
 
 Nas mensagens e nos documentos atuais, use Turismo7 como nome do produto. No online, mantenha a identidade de protocolo do servidor, incluindo o valor `RyGTServer` em `/rygt/status`, as rotas, os cabeçalhos e o serviço de contas compartilhado.
+
+## Histórico das correções publicadas
+
+- Turismo7 1.1.0 — [build 232](https://github.com/RyGT-Team/RyGT/actions/runs/49852070940), com as correções de Miichi5 para [resolução interna](https://github.com/RyGT-Team/RyGT/pull/353), [histórico temporal](https://github.com/RyGT-Team/RyGT/pull/352) e [relógio de corrida](https://github.com/RyGT-Team/RyGT/pull/351).
+- Turismo7 1.1.2 — [build 236](https://github.com/RyGT-Team/RyGT/actions/runs/49931572398), com as correções de [liberação de mapeamentos](https://github.com/RyGT-Team/RyGT/pull/310), [reuso de identificadores](https://github.com/RyGT-Team/RyGT/pull/311), [captura de diagnóstico](https://github.com/RyGT-Team/RyGT/pull/305) e [sobrecarga do rastreamento](https://github.com/RyGT-Team/RyGT/pull/303).

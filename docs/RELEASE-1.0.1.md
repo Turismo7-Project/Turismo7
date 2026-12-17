@@ -6,7 +6,7 @@ Candidata para **Windows x64**, focada no **Gran Turismo 7, CUSA24769, versão 1
 
 - Launcher Turismo7 com foto de fundo, logomarca, botão **Jogar** e engrenagem para configurações. Inglês dos Estados Unidos por padrão e Português (Brasil) selecionável.
 - Suporte a **2560 × 1080** em 21:9 nas transições, menus, garagem, corrida e HUD.
-- Integração do caminho HDR híbrido e da correção de qualidade e multiplicador do DLSS da revisão de origem.
+- Modo HDR híbrido e correções nos ajustes de qualidade e multiplicador do DLSS.
 - Arquivos distribuídos com nomes Turismo7, incluindo perfil por serial, conversor, servidor, ferramentas de volante, plugin DLSS e ponte de rede. A migração preserva o conteúdo do perfil anterior.
 - Novo manual de instalação, atualização e diagnóstico e guia de desempenho.
 

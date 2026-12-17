@@ -32,4 +32,4 @@ A candidata tem validação local em uma Radeon RX 5500 XT. As métricas publica
 
 ## Origem e créditos
 
-Turismo7 tem identidade visual, documentação, empacotamento e integração próprios. Consulte a [revisão de origem](docs/BASELINE.md), o [registro de integração](docs/IMPLEMENTATION_STATUS.md), a [autoria](AUTHORS.md), a [licença](LICENSE) e os [avisos de terceiros](THIRD_PARTY_NOTICES.md). Gran Turismo é marca da Sony Interactive Entertainment. Este projeto é independente da Sony e da Polyphony Digital.
+Turismo7 tem identidade visual, documentação e empacotamento próprios. Consulte a [autoria](AUTHORS.md), a [licença](LICENSE) e os [avisos de terceiros](THIRD_PARTY_NOTICES.md). Gran Turismo é marca da Sony Interactive Entertainment. Este projeto é independente da Sony e da Polyphony Digital.

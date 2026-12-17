@@ -8,4 +8,4 @@ Release estável para **Windows x64**, com atualização local do launcher por Z
 
 Para instalar a partir da 1.1, feche o jogo e o launcher, faça uma cópia de segurança e siga os passos de atualização manual do [Manual de pista](https://github.com/ms-fastt/Turismo7/blob/v1.1.1/docs/GUIA.md#4-atualizar-e-preservar-o-progresso). A partir da 1.1.1, baixe o ZIP x64 e o arquivo `Turismo7-SHA256.txt` da mesma release para usar o atualizador local.
 
-O usuário validou a atualização por ZIP e a volta à versão anterior. Os testes também cobriram checksum incorreto, interrupção durante a instalação e preservação de um save mais recente depois de voltar à versão anterior. O renderer conserva as correções oficiais do RyGT #232 da [versão 1.1](https://github.com/ms-fastt/Turismo7/releases/tag/v1.1.0).
+O usuário validou a atualização por ZIP e a volta à versão anterior. Os testes também cobriram checksum incorreto, interrupção durante a instalação e preservação de um save mais recente depois de voltar à versão anterior.
