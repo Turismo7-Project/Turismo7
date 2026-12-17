@@ -4,7 +4,7 @@
 
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
-[Download](https://github.com/ms-fastt/Turismo7/releases/latest) · [Quick start](#quick-start) · [Features](#features) · [Performance](#performance) · [Português (Brasil)](README.pt-BR.md)
+[Download](https://github.com/ms-fastt/Turismo7/releases/latest) · [Quick start](#quick-start) · [Features](#features) · [AMD and NVIDIA](#amd-and-nvidia-compatibility) · [Performance](#performance) · [Português (Brasil)](README.pt-BR.md)
 
 ## Quick start
 
@@ -26,6 +26,35 @@ The download contains project tools and runtime components. Players provide thei
 | **Controls and camera** | Configure keyboard, controller, or wheel inputs. Device-specific feedback and the in-race camera menu depend on the selected mode and device. |
 | **Online sessions** | Host an invite-based session or use the **Account** tab to join from an invitation. Joining depends on the host's connectivity and service availability. |
 | **Local extras** | View trophies from the supplied files and open folders for logs, shaders, and exported photos. |
+
+## AMD and NVIDIA compatibility
+
+The launcher lists adapters reported by Vulkan. On a multi-GPU system, select the discrete adapter in the launcher before comparing results. Start with upscaling and frame generation set to **Off** and verify startup, menu transitions, and one race before enabling optional effects.
+
+| Graphics path | AMD Radeon | NVIDIA GeForce | Turismo7 validation |
+| --- | --- | --- | --- |
+| **Base Vulkan rendering** | Available with a compatible driver | Available with a compatible driver | Radeon RX 5500 XT detected in Vulkan and covered by an earlier recorded race. GeForce game execution remains unverified. |
+| **FSR 1** | Selectable | Selectable where supported | Spatial upscaling path in the launcher. Performance and image quality vary with the output resolution. |
+| **FSR 3.1** | Optional on compatible devices | Optional on compatible devices | Requires the FidelityFX Vulkan component. Upscaling and frame generation have separate controls and need independent testing. |
+| **DLSS Super Resolution** | — | GeForce RTX with the required NVIDIA files | The launcher includes a component download option. In-race validation on RTX is pending. |
+| **DLSS Frame Generation** | — | RTX 40 series or newer, subject to component and driver support | Optional. Validate the regular render path and DLSS Super Resolution first. |
+
+See the vendor references for [AMD FidelityFX](https://gpuopen.com/fidelityfx-super-resolution-3/) and [NVIDIA DLSS](https://www.nvidia.com/en-us/geforce/forums/geforce-graphics-cards/5/555374/dlss-4-faq/). The table describes available project paths and the evidence for each.
+
+### What has been verified
+
+- **AMD hardware:** Vulkan enumerated a Radeon RX 5500 XT with device API version 1.4.315. The historical AMD reference capture below provides measured frame pacing and graphics memory use.
+- **Launcher and setup:** the automated regression run passed 467 launcher checks and 103 setup checks. The render-scale suite also checked startup patches, dimensions, cleanup and rejection of conflicting changes.
+- **NVIDIA hardware:** no GeForce device was available for this validation. There are no RTX performance numbers or NVIDIA race results to report yet.
+
+### Validate a graphics profile
+
+| Step | What to check |
+| --- | --- |
+| **Start with native rendering** | Launch with optional features off. Check the image and pacing from the home screen through loading, the garage, a race, the HUD, and the return to menus. |
+| **Test one option at a time** | Enable either an upscaler or frame generation. Check camera cuts, replays, HUD edges and response to controls. Repeat the same scene to isolate the change. |
+| **Retest after a driver or release change** | Start with the same graphics settings and identify cold-cache and warm-cache runs before drawing conclusions. |
+| **Confirm online separately** | Use a known working profile and an invitation to enter a real hosted session. Record whether joining and returning to the menus work. |
 
 ## Performance
 
@@ -54,6 +83,16 @@ These figures come from one roughly 70-second, frame-capped time-trial capture. 
 
 Close the game and open **Settings → About → Updates → Update from ZIP**. Select the Windows ZIP and SHA-256 file from the same release. The launcher checks the package and backs up saves and profiles before installation. **Roll back to previous version** restores the previous program files while keeping current progress and settings. If the launcher cannot open, run `update/Turismo7-Recovery.exe` from the installation folder. [Update and recovery guide](docs/GUIA.md#4-atualizar-e-preservar-o-progresso)
 
+## How the package fits together
+
+| Component | Role |
+| --- | --- |
+| **Launcher** | Prepares the installation, stores per-game options, selects the Vulkan adapter, and starts the runtime. |
+| **Converter and runtime** | Prepare the required player-provided files and load the scene, controls, and saved progress. |
+| **Vulkan renderer** | Presents frames, manages shader and pipeline caches, and exposes graphics options supported by the device. |
+| **Update and recovery tools** | Verify the downloaded package, back up saves and profiles, and support recovery after an interrupted update. |
+| **Online tools** | Handle invite-based sessions. A GPU feature can be evaluated independently of joining a session. |
+
 ## Troubleshooting
 
 | Symptom | First check |
@@ -63,6 +102,10 @@ Close the game and open **Settings → About → Updates → Update from ZIP**. 
 | Stutter on the first pass | Repeat the same route and compare frame times with the cache retained. |
 | Cannot join an invitation | Check the selected account, confirm the session is still open, and ask the host to verify connectivity. |
 | Startup fails | Open the logs through **About → Folders**. Share the project version and the failing step when reporting an issue. Remove private paths and account data from copied logs. |
+
+## Report a compatibility result
+
+Open a report with the Turismo7 version, GPU model, driver version, output and internal resolutions, graphics options used, and the exact step that succeeds or fails. For a performance report, include a repeatable replay, capture duration, and paired frame-time measurements. Remove account details and private paths before attaching logs. [Issue tracker](https://github.com/ms-fastt/Turismo7/issues)
 
 ## Project information
 

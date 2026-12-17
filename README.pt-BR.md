@@ -4,7 +4,7 @@
 
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
 
-[Baixar](https://github.com/ms-fastt/Turismo7/releases/latest) · [Primeira partida](#primeira-partida) · [Funcionalidades](#funcionalidades) · [Desempenho](#desempenho) · [English](README.md)
+[Baixar](https://github.com/ms-fastt/Turismo7/releases/latest) · [Primeira partida](#primeira-partida) · [Funcionalidades](#funcionalidades) · [AMD e NVIDIA](#compatibilidade-com-amd-e-nvidia) · [Desempenho](#desempenho) · [English](README.md)
 
 ## Primeira partida
 
@@ -26,6 +26,35 @@ O download inclui as ferramentas e os componentes de execução do projeto. Os a
 | **Controles e câmera** | Configure teclado, controle ou volante. A resposta do dispositivo e o menu de câmera durante a corrida dependem do modo e do dispositivo selecionados. |
 | **Sessões online** | Hospede uma sessão por convite ou use a aba **Conta** para entrar pelo convite. A entrada depende da conexão do anfitrião e da disponibilidade do serviço. |
 | **Recursos locais** | Consulte troféus a partir dos arquivos fornecidos e abra as pastas de logs, shaders e fotos exportadas. |
+
+## Compatibilidade com AMD e NVIDIA
+
+O launcher lista os adaptadores detectados pelo Vulkan. Em um sistema com mais de uma GPU, selecione a dedicada antes de comparar os resultados. Comece com reconstrução e geração de quadros **desligadas**. Verifique a abertura, as transições e uma corrida antes de ativar efeitos opcionais.
+
+| Caminho gráfico | AMD Radeon | NVIDIA GeForce | Validação no Turismo7 |
+| --- | --- | --- | --- |
+| **Renderização Vulkan** | Disponível com driver compatível | Disponível com driver compatível | Radeon RX 5500 XT detectada no Vulkan e usada em uma captura anterior de corrida. A execução em GeForce ainda não foi verificada. |
+| **FSR 1** | Selecionável | Selecionável quando compatível | Caminho de reconstrução espacial no launcher. O desempenho e a imagem variam conforme a resolução de saída. |
+| **FSR 3.1** | Opcional em dispositivos compatíveis | Opcional em dispositivos compatíveis | Requer o componente FidelityFX para Vulkan. A reconstrução e a geração de quadros têm controles separados e precisam de testes independentes. |
+| **DLSS Super Resolution** | — | GeForce RTX com os arquivos NVIDIA necessários | O launcher oferece download dos componentes. Falta validar em corrida numa RTX. |
+| **Geração de quadros DLSS** | — | RTX série 40 ou posterior, conforme suporte dos componentes e do driver | Opcional. Valide primeiro o renderer padrão e o DLSS Super Resolution. |
+
+Consulte as referências da [AMD FidelityFX](https://gpuopen.com/fidelityfx-super-resolution-3/) e do [NVIDIA DLSS](https://www.nvidia.com/en-us/geforce/forums/geforce-graphics-cards/5/555374/dlss-4-faq/) para os requisitos dos fabricantes.
+
+### O que foi verificado
+
+- **Hardware AMD:** o Vulkan enumerou a Radeon RX 5500 XT com versão 1.4.315 da API no dispositivo. A captura de referência abaixo registra a cadência e o uso da memória gráfica em um teste anterior nessa GPU.
+- **Launcher e preparação:** a suíte automatizada passou em 467 verificações do launcher e 103 da preparação. Os testes de escala também cobriram patches de abertura, dimensões, limpeza e rejeição de alterações conflitantes.
+- **Hardware NVIDIA:** nenhuma GeForce estava disponível para este teste. Ainda não há resultados de corrida nem métricas de FPS em RTX.
+
+### Como validar um perfil gráfico
+
+| Etapa | O que conferir |
+| --- | --- |
+| **Comece em renderização nativa** | Abra com os recursos opcionais desligados. Confira a imagem e a cadência desde a tela inicial, passando pelo carregamento, garagem, corrida e HUD, até voltar aos menus. |
+| **Mude uma opção por vez** | Ative a reconstrução ou a geração de quadros. Confira cortes de câmera, replay, bordas do HUD e resposta dos controles. Repita a cena para isolar a mudança. |
+| **Repita após trocar o driver ou a versão** | Use as mesmas opções e identifique em quais passagens o cache já estava preenchido antes de comparar. |
+| **Confira o online separadamente** | Use um perfil funcional e um convite para entrar em uma sessão hospedada. Registre se a entrada e o retorno aos menus funcionam. |
 
 ## Desempenho
 
@@ -54,6 +83,16 @@ Os números vêm de uma única captura de aproximadamente 70 segundos em contrar
 
 Feche o jogo e acesse **Configurações → Sobre → Atualizações → Atualizar por ZIP**. Selecione o ZIP para Windows e o arquivo SHA-256 da mesma release. O launcher confere o pacote e faz backup dos saves e perfis antes da instalação. **Voltar à versão anterior** restaura os arquivos do programa e preserva o progresso e as configurações atuais. Se o launcher não abrir, execute `update/Turismo7-Recovery.exe` na pasta da instalação. [Guia de atualização e recuperação](docs/GUIA.md#4-atualizar-e-preservar-o-progresso)
 
+## Como o pacote funciona
+
+| Componente | Função |
+| --- | --- |
+| **Launcher** | Prepara a instalação, guarda as opções, seleciona o adaptador Vulkan e inicia o runtime. |
+| **Conversor e runtime** | Preparam os arquivos fornecidos pelo jogador e carregam cena, controles e progresso. |
+| **Renderer Vulkan** | Apresenta os quadros, gerencia o cache de shaders e pipelines e oferece as opções gráficas compatíveis com o dispositivo. |
+| **Atualização e recuperação** | Conferem o pacote, fazem backup de saves e perfis e oferecem recuperação após uma instalação interrompida. |
+| **Ferramentas online** | Cuidam das sessões por convite. A validação de recursos gráficos pode ser feita separadamente da entrada em uma sessão. |
+
 ## Resolução de problemas
 
 | Sintoma | Primeira verificação |
@@ -63,6 +102,10 @@ Feche o jogo e acesse **Configurações → Sobre → Atualizações → Atualiz
 | Travadas na primeira passagem | Repita o mesmo trecho com o cache preservado e compare os tempos de quadro. |
 | Não entra pelo convite | Confira a conta selecionada, se a sessão ainda está aberta e a conexão do anfitrião. |
 | Erro ao iniciar | Abra os logs em **Sobre → Pastas**. Inclua a versão do projeto e a etapa do erro no relato. Remova caminhos privados e dados de conta dos logs compartilhados. |
+
+## Como relatar compatibilidade
+
+Informe a versão do Turismo7, a GPU, o driver, as resoluções de saída e interna, as opções gráficas e a etapa exata em que houve sucesso ou falha. Para relatar desempenho, inclua um replay reproduzível, a duração da captura e tempos de quadro em duas passagens comparáveis. Remova dados da conta e caminhos privados dos logs antes de anexá-los. [Relatar um problema](https://github.com/ms-fastt/Turismo7/issues)
 
 ## Informações do projeto
 
