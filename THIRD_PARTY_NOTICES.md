@@ -1,0 +1,9 @@
+# Licenças e componentes de terceiros
+
+- O código principal vem do RyGT e permanece sob GPL-2.0-only. As atribuições originais estão em [AUTHORS.md](AUTHORS.md) e os termos em [LICENSE](LICENSE).
+- O renderer deriva de shadGT, shadPS4 e componentes citados no próprio código. Consulte [renderer/LICENSE](renderer/LICENSE) e as licenças dos submódulos fixados.
+- O plugin DLSS, em [plugins/dlss](plugins/dlss), usa MIT. O carregador NGX tem os termos próprios do NVIDIA RTX SDK. As DLLs do runtime NVIDIA são obtidas da NVIDIA pelo mecanismo existente. Consulte a seção de licenças da [documentação original](https://github.com/RyGT-Team/RyGT/blob/aa79a9a07a24e667ce5c024a38e0f6af8445551d/README.md#license).
+- A DLL AMD FidelityFX Vulkan vem do SDK AMD 1.1.4 e acompanha sua licença upstream. O toolchain, o FFmpeg e o GTAdhocToolchain são identificados em [ci/runtime-toolchain.json](ci/runtime-toolchain.json).
+- O `shadnet.exe` e as 15 DLLs de `server/shadnet` coincidem por SHA-256 com o artefato Windows 12176963519 do commit `6b12966c79102f7b3f749bce229e070f34e68ccd`. O código correspondente está no ZIP de fontes da candidata. [Artefato oficial do shadNet](https://github.com/shadps4-emu/shadNet/actions/runs/39233706675/artifacts/12176963519) · [Licença GPL-2.0-or-later do shadNet](https://github.com/shadps4-emu/shadNet/blob/6b12966c79102f7b3f749bce229e070f34e68ccd/LICENSES/GPL-2.0-or-later.txt)
+- O código-fonte de Qt Base, Qt HTTP Server e Qt WebSockets 6.10.3 e a licença do ICU acompanham o ZIP de fontes. As licenças do Qt dependem do módulo. Qt HTTP Server está disponível sob GPLv3. [Licenças Qt](https://doc.qt.io/qt-6/licenses-used-in-qt.html) · [Licença do Qt HTTP Server](https://doc.qt.io/qt-6/qthttpserver-index.html#licenses-and-attributions)
+- Gran Turismo é marca da Sony Interactive Entertainment. Turismo7 é independente da Sony e da Polyphony Digital. Utilize somente arquivos de jogo e módulos que você tenha autorização para usar.

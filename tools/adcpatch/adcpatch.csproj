@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="openGrim.ad;grim.ad" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="..\GTAdhocToolchain\GTAdhocToolchain.Disasm\GTAdhocToolchain.Disasm.csproj" />
+    <ProjectReference Include="..\GTAdhocToolchain\GTAdhocToolchain.CodeGen\GTAdhocToolchain.CodeGen.csproj" />
+    <ProjectReference Include="..\GTAdhocToolchain\GTAdhocToolchain.Compiler\GTAdhocToolchain.Compiler.csproj" />
+    <ProjectReference Include="..\GTAdhocToolchain\GTAdhocToolchain.Core\GTAdhocToolchain.Core.csproj" />
+    <ProjectReference Include="..\GTAdhocToolchain\GTAdhocToolchain.Preprocessor\GTAdhocToolchain.Preprocessor.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,54 @@
+# FEAT-RT-173: publish a verified Windows build from the selected tag.
+name: Publish Turismo7 release
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Completed Turismo7 build run for the selected release tag
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: Turismo7-ci-${{ github.sha }}
+          path: release/
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.build_run_id }}
+      - name: Publish and verify release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: |
+          set -euo pipefail
+          test "$(jq -r .pipeline release/Turismo7-BuildManifest.json)" = "https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID"
+          gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -qx true
+          version="${GITHUB_REF_NAME#v}"
+          package="Turismo7-$version-Windows-x64.zip"
+          (cd release && sha256sum -c Turismo7-SHA256.txt)
+          test "$(jq -r .commit release/Turismo7-BuildManifest.json)" = "$GITHUB_SHA"
+          test "$(jq -r .version release/Turismo7-BuildManifest.json)" = "$version"
+          options=()
+          title="Turismo7 $version — Initial Release"
+          if [[ "$version" == *-* ]]; then
+            options+=(--prerelease)
+            title="Turismo7 $version — Release Candidate"
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file docs/VALIDATION_REPORT.md \
+            "${options[@]}" "release/$package" release/Turismo7-SHA256.txt release/Turismo7-BuildManifest.json \
+            docs/VALIDATION_REPORT.md CHANGELOG.md
+          gh release view "$GITHUB_REF_NAME" --json tagName,assets,url
+          gh release download "$GITHUB_REF_NAME" --pattern "$package" --dir verified-release
+          (cd verified-release && sha256sum -c ../release/Turismo7-SHA256.txt)

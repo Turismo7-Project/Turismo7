@@ -1,0 +1,11 @@
+# FEAT-RT-173: diagnostics use the same source and verification pipeline.
+name: Turismo7 Diagnostics
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-package:
+    uses: ./.github/workflows/ci-package-release.yml
+    with:
+      diagnostics: true

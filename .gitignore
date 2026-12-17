@@ -1,0 +1,70 @@
+# Build outputs
+build/
+build-*/
+# GT7 packaging sources (FEAT-GTS-291), not build output
+!/build-support/
+out/
+*.o
+*.obj
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.a
+*.lib
+*.pdb
+*.exp
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+CMakeUserPresets.json
+compile_commands.json
+.cmake/
+
+# Test and tooling artifacts
+Testing/
+CTestTestfile.cmake.tmp
+/tests/
+*.spv
+*.registry.json
+port-report*.json
+
+# Qt
+moc_*.cpp
+qrc_*.cpp
+*.moc
+ui_*.h
+.qtc_clangd/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+/.ci-renderer/
+/artifacts/
+/converter-tests.xml
+/dist/
+/.ci-runtime-base.zip
+
+# CI bridge regression tests are source files.
+!/ci/tests/
+
+/.ci-renderer-diagnostics/
+
+# FEAT-GTS-263: upstream sources the Tools target clones for adcpatch, and its build output
+tools/GTAdhocToolchain/
+tools/adcpatch/bin/
+tools/adcpatch/obj/
