@@ -9,6 +9,8 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FIX-RT-187: wait for the launcher window before checking the saved online server's latency.
+
 ## 1.1.1 - 2026-12-16
 
 - FEAT-RT-186: install verified Windows release ZIPs from Settings, back up saves and profiles, and roll back program files while keeping current progress.

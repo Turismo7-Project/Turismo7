@@ -2335,6 +2335,7 @@ namespace Turismo7
             Shown += delegate
             {
                 ActiveControl = play.Enabled ? (Control)play : homeSettings;
+                if (target == GameKind.GT7 && onlineState != null) RefreshOnline(); // FIX-RT-187: the window can now receive the ping result.
                 if (target == GameKind.GTSport) BeginInvoke((MethodInvoker)PromptObsoleteSettings); // once the window is up
                 if (RootReady(target) && ReadSetting("Launcher", "check_updates", true)) CheckForUpdate(false); // FEAT-GTS-272
                 // FEAT-RT-078: --play presses Play once the window is up (Shift held: the window as usual).

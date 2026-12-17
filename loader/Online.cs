@@ -770,15 +770,21 @@ namespace Turismo7
                 string text = "Online as " + id + " on the server at " + server + ".";
                 onlineState.Text = text;
                 int colon = server.LastIndexOf(':'), port;
-                if (colon > 0 && int.TryParse(server.Substring(colon + 1), out port))
+                // FIX-RT-187: BuildPages refreshes while the launcher is still creating its window.
+                if (IsHandleCreated && colon > 0 && int.TryParse(server.Substring(colon + 1), out port))
                 {
                     var thread = new Thread(delegate ()
                     {
                         int ms = OnlinePlay.Ping(server.Substring(0, colon), port);
-                        BeginInvoke(new Action(delegate
+                        if (IsDisposed || !IsHandleCreated) return;
+                        try
                         {
-                            if (onlineState.Text == text) onlineState.Text = text + (ms < 0 ? " Ping: no answer." : " Ping: " + ms + " ms.");
-                        }));
+                            BeginInvoke(new Action(delegate
+                            {
+                                if (onlineState.Text == text) onlineState.Text = text + (ms < 0 ? " Ping: no answer." : " Ping: " + ms + " ms.");
+                            }));
+                        }
+                        catch (InvalidOperationException) { } // The window closed while the ping was running.
                     });
                     thread.IsBackground = true;
                     thread.Start();
