@@ -9,6 +9,10 @@ A primeira candidata está disponível na [Release privada v1.0.0-rc.1](https://
 - Checksums, manifesto e relatório de validação anexados. O GitHub confirmou os hashes dos assets publicados.
 - O pacote foi extraído em uma pasta isolada e usado para converter e iniciar GT7 1.71 com Vulkan numa Radeon RX 5500 XT. As diferenças e limitações estão em [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
 
+## Turismo7 1.1.2
+
+Integra as mudanças oficiais da [build #236 do RyGT](https://github.com/RyGT-Team/RyGT/actions/runs/49931572398), a correção de entrada em salas online e a correção de inicialização do launcher com servidor salvo. Consulte as [notas da versão](RELEASE-1.1.2.md).
+
 ## Turismo7 1.1.1
 
 Atualização por ZIP com verificação, backup de saves e perfis e restauração da versão anterior. O usuário validou os dois fluxos. Consulte as [notas da versão](RELEASE-1.1.1.md).

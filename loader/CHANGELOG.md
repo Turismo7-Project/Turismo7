@@ -9,6 +9,11 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 1.1.2 - 2026-12-17
+
+- FIX-SGT-383: read the Turismo7 profile when routing requests to compatible online rooms.
+- PERF-RT-159 and PERF-RT-160: integrate the official RyGT memory mapping improvements for GT7 streaming.
+- DIAG-SGT-365 and PERF-SGT-366–369: integrate the official RyGT diagnostics improvements.
 - FIX-RT-187: wait for the launcher window before checking the saved online server's latency.
 
 ## 1.1.1 - 2026-12-16
