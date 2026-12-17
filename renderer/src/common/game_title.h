@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
 #include "common/types.h"
 
@@ -102,12 +103,17 @@ inline std::filesystem::path App0Folder(const std::filesystem::path& root) {
     return std::filesystem::is_directory(own, error) ? own : root / "app0";
 }
 
-// The game's RyGT.ini in `root`: <serial>.RyGT.ini, so two games in one folder keep their own
-// settings; RyGT.ini while a folder has not been moved to the per-game name yet.
+// FIX-SGT-383: use the Turismo7 profile for PSN routing and the other renderer settings.
+// Keep reading legacy profiles from installations that have not been migrated.
 inline std::filesystem::path RygtIniPath(const std::filesystem::path& root) {
     std::error_code error;
-    const auto own = root / (std::string(CurrentGameSerial()) + ".RyGT.ini");
-    return std::filesystem::exists(own, error) ? own : root / "RyGT.ini";
+    const std::string serial(CurrentGameSerial());
+    const auto profile = root / (serial + ".Turismo7.ini");
+    if (std::filesystem::exists(profile, error)) {
+        return profile;
+    }
+    const auto legacy = root / (serial + ".RyGT.ini");
+    return std::filesystem::exists(legacy, error) ? legacy : root / "RyGT.ini";
 }
 
 // GAME-005: the serial whose user\custom_configs\<serial>.json holds the launcher's settings.
