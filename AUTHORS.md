@@ -20,11 +20,11 @@ upstream projects. This includes work by [xacidr4inx](https://github.com/xacidr4
 co-authors recorded in the archived history. WillScarlettOhara authored changes
 that Turismo7 imports from RyGT. The original commits also
 record Claude as a co-author on some changes. The
-[original history](https://github.com/ms-fastt/Turismo7/tree/codex/backup-main-before-contributor-rewrite)
+[original history](https://github.com/ms-fastt/Turismo7-arquivo/tree/codex/backup-main-before-contributor-rewrite)
 preserves the commit authors, co-authors and messages.
 
 The default branch starts with a snapshot assembled by ms-fastt. The snapshot
-credits its integrator. [The history before the snapshot](https://github.com/ms-fastt/Turismo7/tree/codex/backup-main-before-owner-only-history)
+credits its integrator. [The history before the snapshot](https://github.com/ms-fastt/Turismo7-arquivo/tree/codex/backup-main-before-owner-only-history)
 links to the individual commits and their authors, and the original history
 above preserves the initial upstream metadata. Published release tags still
 point to their original commits. The latest imported official build is
@@ -37,9 +37,9 @@ updates against their original upstream revisions.
 
 [aminenrr](https://github.com/aminenrr) contributed changes to the GT7 trophy
 page and the playback of pre-rendered scenes in the original project.
-The [archived default branch](https://github.com/ms-fastt/Turismo7/tree/codex/backup-main-before-aminenrr-rewrite)
+The [archived default branch](https://github.com/ms-fastt/Turismo7-arquivo/tree/codex/backup-main-before-aminenrr-rewrite)
 preserves those commits and their original authorship. Examples include the
-[GT7 trophy page](https://github.com/ms-fastt/Turismo7/commit/47842ac20)
+[GT7 trophy page](https://github.com/ms-fastt/Turismo7-arquivo/commit/47842ac20)
 and the [upstream AvPlayer proposal](https://github.com/RyGT-Team/rygt7/pull/71).
 
 ## Contribution

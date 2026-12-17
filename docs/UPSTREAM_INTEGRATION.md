@@ -7,7 +7,7 @@ O remoto `upstream` aponta para o [RyGT](https://github.com/RyGT-Team/RyGT) e se
 3. Integre a alteração isoladamente, preserve autoria e procedência e adapte os textos apresentados ao jogador à identidade do Turismo7. Rode os testes correspondentes.
 4. Registre a origem e o efeito sobre os componentes em `IMPLEMENTATION_STATUS.md` e `VALIDATION_REPORT.md`.
 
-A `main` atual começa com um snapshot do código. Consulte o [histórico anterior](https://github.com/ms-fastt/Turismo7/tree/codex/backup-main-before-owner-only-history)
+A `main` atual começa com um snapshot do código. Consulte o [histórico anterior](https://github.com/ms-fastt/Turismo7-arquivo/tree/codex/backup-main-before-owner-only-history)
 para verificar a autoria e as alterações antigas. As tags publicadas apontam para as revisões usadas nas respectivas releases.
 Para comparar a próxima atualização oficial, use `git log c999da42fd85df9a67bc023c27913c65e142bd62..upstream/development`.
 Selecione as correções que interessam ao Turismo7, aplique cada patch à árvore atual e registre o autor original
