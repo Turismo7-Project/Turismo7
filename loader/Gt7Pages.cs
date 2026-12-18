@@ -651,6 +651,45 @@ namespace Turismo7
         }
 
 
+        // FEAT-GT7-998: stable keys regardless of the launcher's display language.
+        static readonly string[] WeightUnits = { "", "kg", "lbs" };
+
+        void AddWeightUnitSetting(TableLayoutPanel panel)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 2), WrapContents = false };
+            var label = new Label { Text = "Weight unit", AutoSize = false, Width = 196, Height = 20, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) };
+            var unit = new DarkComboBox { Name = "WeightUnit", DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
+            unit.Items.AddRange(new object[] { Translate("Automatic (game language)"), Translate("Kilograms (kg)"), Translate("Pounds (lbs)") });
+            int saved = Math.Max(0, Array.IndexOf(WeightUnits, ReadStringSetting("General", "weight_unit", "")));
+            unit.SelectedIndex = saved;
+            unit.SelectedIndexChanged += delegate
+            {
+                int index = unit.SelectedIndex;
+                if (index < 0 || index == saved) return;
+                try
+                {
+                    WriteSetting("General", "weight_unit", WeightUnits[index]);
+                    saved = index;
+                }
+                catch (Exception e)
+                {
+                    unit.SelectedIndex = saved;
+                    MessageBox.Show(this, Translate("Could not save the weight unit.") + " " + e.Message);
+                }
+            };
+            row.Controls.Add(label);
+            row.Controls.Add(unit);
+            panel.Controls.Add(row);
+        }
+
+        internal static void ConfigureWeightUnit(ProcessStartInfo start, string root)
+        {
+            const string key = "SHADGT_GT7_WEIGHT_UNIT";
+            string value = GameSetting(root, "General", "weight_unit") as string;
+            if (Array.IndexOf(WeightUnits, value) > 0) start.EnvironmentVariables[key] = value;
+            else start.EnvironmentVariables.Remove(key);
+        }
+
         /// A GPU section setting from the game's settings file, or null.
         static object GpuSetting(string root, string key)
         {
@@ -1313,6 +1352,7 @@ namespace Turismo7
                     TrophyStore.ApplyEnvironment(root, start);
                     var customEnv = new Settings(GameInfo.GT7.IniPath(root)).Env;
                     ConfigureDisplayLaunch(start, root, GameInfo.GT7, customEnv);
+                    ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.
                     string customLine = CustomEnvironment.Describe(customEnv);
                     if (customLine != null) AppendSetupLog(root, GameInfo.GT7.TitleId, customLine);

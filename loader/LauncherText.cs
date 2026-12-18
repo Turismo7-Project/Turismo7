@@ -212,6 +212,12 @@ namespace Turismo7
             { "Player name", "Nome do jogador" },
             { "Country", "País" },
             { "Game language", "Idioma do jogo" },
+            // FEAT-GT7-998
+            { "Weight unit", "Unidade de peso" },
+            { "Automatic (game language)", "Automático (idioma do jogo)" },
+            { "Kilograms (kg)", "Quilogramas (kg)" },
+            { "Pounds (lbs)", "Libras (lbs)" },
+            { "Could not save the weight unit.", "Não foi possível salvar a unidade de peso." },
             { "Controller", "Controle" },
             { "Keyboard", "Teclado" },
             { "Wheel", "Volante" },

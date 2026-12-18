@@ -95,6 +95,7 @@ namespace Turismo7
 
         static readonly HashSet<string> Gt7Managed = new HashSet<string>
         {
+            "SHADGT_GT7_WEIGHT_UNIT", // FEAT-GT7-998: Display > Weight unit
             // Set by GT7's StartGame every time (from its own settings); the Advanced page would only
             // override them. The ones it sets only when an option is checked (RYGT_MANIFEST_*,
             // RYGT_COMPILE_PACK) stay listed.

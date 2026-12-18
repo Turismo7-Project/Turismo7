@@ -456,6 +456,8 @@ RYGT_SWITCH_EXPORT const char* const RyGT_SwitchDescriptions[] = {
     "RYGTSW1|SHADGT_FSR_TEMPORAL|flag|Frame pacing & present|on with FSR and FSR 3 enabled, unless fsr_temporal=false or DLSS is used; GT Sport only|1 = on, any other value = off|Overrides whether temporal FSR 3.1 upscaling is used (GT Sport); when on, the half-rate mirror patch is not applied.",
     "RYGTSW1|SHADGT_FSR_UPSCALER|choice|Frame pacing & present|GPU.fsr_upscaler setting, else FSR 3|3 = FSR 3; 4 = FSR 4; xess = XeSS (with temporal FSR on)|Picks the temporal upscaler: FSR 3, FSR 4 or XeSS. Overrides GPU.fsr_upscaler.",
     "RYGTSW1|SHADGT_UPSCALE_RATIO|float|Frame pacing & present|upscale_ratio setting (0 = off)|1.0-4.0 (above 4 is clamped); below 1 = off|Render-resolution ratio for upscaling (e.g. 1.5); overrides the upscale_ratio setting.",
+    // FEAT-GT7-998: owned by the GT7 Display page.
+    "RYGTSW1|SHADGT_GT7_WEIGHT_UNIT|choice|Runtime|game language|kg, lbs|Choose the display unit for vehicle weight in GT7 without changing the game language.",
     // Rendering workarounds
     "RYGTSW1|SHADGT_ASPECT|string|Rendering workarounds|GPU.aspect_ratio config (game's 16:9 when unset)|auto, 21:9, 32:9, width:height or a number; overrides the config|Camera aspect ratio for screens wider or narrower than 16:9 (GTS-009). Overrides the launcher's aspect ratio option.",
     "RYGTSW1|SHADGT_GT7_JOB_XMM_COPY|flag|Rendering workarounds|on|0 = off|GT7: four frame-job copies use 128-bit moves, so a Windows 11 kernel that drops AVX state at a fault cannot zero them (FIX-GT7-201, mid-race crash in RyGT #83).",

@@ -5409,7 +5409,36 @@ void Install(u8* base) {
 }
 } // namespace Gt7NativeMenu
 
+// FEAT-GT7-998: GT7 1.71 initializes the display units together. Both locale
+// paths end with a separate store to the mass field. The game reads that same
+// field for numeric conversion and the unit label. Leave the other stores alone.
+static void InstallGt7WeightUnit(u8* base) {
+    const char* unit = std::getenv("SHADGT_GT7_WEIGHT_UNIT");
+    if (!Common::IsGt7() || !unit || !*unit) return;
+    const bool pounds = std::strcmp(unit, "lbs") == 0;
+    if (!pounds && std::strcmp(unit, "kg") != 0) return;
+
+    constexpr u64 metric = 0x33bb41c, imperial = 0x33bb4a7;
+    constexpr u8 kg_store[] = {0xc7, 0x05, 0x5a, 0x82, 0x5a, 0x02, 0, 0, 0, 0, 0xc3};
+    constexpr u8 lb_store[] = {0xc7, 0x05, 0xcf, 0x81, 0x5a, 0x02, 1, 0, 0, 0, 0xc3};
+    if (!ReadableRange(base + metric, imperial - metric + sizeof(lb_store)) ||
+        std::memcmp(base + metric, kg_store, sizeof(kg_store)) != 0 ||
+        std::memcmp(base + imperial, lb_store, sizeof(lb_store)) != 0) {
+        std::fputs("[weight] unsupported GT7 unit layout, keeping automatic units\n", stderr);
+        return;
+    }
+    // Only the opposite locale needs a different immediate. No change on disk.
+    const u8 value = pounds ? 1 : 0;
+    if (Apply(base, {(pounds ? metric : imperial) + 6, {static_cast<u8>(1 - value)},
+                     {value}, "GT7 display weight"})) {
+        std::fprintf(stderr, "[weight] GT7 display mass override: %s\n", unit);
+    } else {
+        std::fputs("[weight] could not apply override, keeping automatic units\n", stderr);
+    }
+}
+
 void RytyApplyGamePatches() {
+    InstallGt7WeightUnit(reinterpret_cast<u8*>(GetModuleHandleA(nullptr))); // FEAT-GT7-998
     Gt7CarSign::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));
     InstallPhotoExport();
     InstallScopedMenuCompiles(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));

@@ -9,6 +9,8 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FEAT-GT7-998: choose kilograms, pounds or the game language default below Game language on the GT7 Display page. Restart the game through the launcher to apply the selection.
+
 - FIX-RT-192: update packaged launcher help and server diagnostics and label the historical upstream guides.
 - FIX-RT-191 and FIX-SGT-385: use Turismo7 filenames for the network bridge source, Metal sources, optional desktop assets, wheel probe fallback and selected tests.
 - FIX-RT-190: update branding on the project site, the optional converter GUI and the web studio.

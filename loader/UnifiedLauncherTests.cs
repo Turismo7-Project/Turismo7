@@ -244,6 +244,40 @@ namespace Turismo7
             return pages.Keys.ToList();
         }
 
+        // FEAT-GT7-998: exercise the real Display control and launch environment.
+        static void WeightChecks(string root)
+        {
+            File.WriteAllText(GameInfo.GT7.IniPath(root), ""); // Enable the Display page in a fresh test folder.
+            string path = GameInfo.GT7.ConfigPath(root);
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            File.WriteAllText(path, "{\"General\":{\"system_language\":\"17\"}}");
+            var start = new System.Diagnostics.ProcessStartInfo();
+            start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"] = "17";
+            const string key = "SHADGT_GT7_WEIGHT_UNIT";
+            start.EnvironmentVariables[key] = "lbs";
+            using (var form = new LoaderForm(GameInfo.GT7.Kind, root))
+            {
+                var box = (System.Windows.Forms.ComboBox)form.Controls.Find("WeightUnit", true).Single();
+                Check(box.SelectedIndex == 0 && box.Items.Count == 3, "Weight defaults to game language");
+                foreach (int i in new int[] { 0, 1, 2 })
+                {
+                    box.SelectedIndex = i;
+                    LoaderForm.ConfigureWeightUnit(start, root);
+                    Check(start.EnvironmentVariables[key] == new string[] { null, "kg", "lbs" }[i] &&
+                          start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"] == "17", "Weight independent of language");
+                }
+            }
+            using (var again = new LoaderForm(GameInfo.GT7.Kind, root))
+            {
+                var box = (System.Windows.Forms.ComboBox)again.Controls.Find("WeightUnit", true).Single();
+                Check(box.SelectedIndex == 2, "Pounds survive reopening");
+                box.SelectedIndex = 0;
+                LoaderForm.ConfigureWeightUnit(start, root);
+                Check(start.EnvironmentVariables[key] == null && File.ReadAllText(path).Contains("\"system_language\":\"17\""),
+                      "Automatic clears the override and preserves language");
+            }
+        }
+
         static void CheckSceneSelector(LoaderForm form, GameInfo game, string root)
         {
             var pages = (Dictionary<string, System.Windows.Forms.Panel>)typeof(LoaderForm)
@@ -253,6 +287,8 @@ namespace Turismo7
                   ((System.Windows.Forms.ComboBox)pages["Game"].Controls.Find("PlayerCountry", true).Single()).Items.Count > 200,
                   "The Game page has the player name and country");
             var display = pages["Display"];
+            Check(display.Controls.Find("WeightUnit", true).Length == (game.Kind == GameKind.GT7 ? 1 : 0),
+                  "FEAT-GT7-998: weight selection is exclusive to GT7");
             var scene = (System.Windows.Forms.ComboBox)display.Controls.Find("SceneResolution", true).Single();
             var output = (System.Windows.Forms.ComboBox)display.Controls.Find("OutputResolution", true).Single();
             Check((string)scene.SelectedItem == "Game default", "Existing profiles use the game's scene size");
@@ -1675,6 +1711,7 @@ namespace Turismo7
             Directory.CreateDirectory(root);
             try
             {
+                WeightChecks(Folder(root, "weight")); // FEAT-GT7-998
                 StateChecks(root);
                 DistributionChecks(root);
                 SettingsChecks(root);
