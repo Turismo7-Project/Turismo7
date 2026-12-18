@@ -455,6 +455,10 @@ void Swapchain::Create(u32 width_, u32 height_) {
                 LOG_INFO(Render_Vulkan,
                     "HYBRID-HDR3: active, native Vulkan presentation bypassed");
 
+                // DIAG-SGT-997: the hybrid output changes presentation, while rendering stays Vulkan.
+                LOG_INFO(Render_Vulkan,
+                         "Graphics APIs: render=Vulkan; presentation=DXGI (hybrid HDR10)");
+
                 return;
             }
 #ifdef RYTY_GPU
@@ -565,6 +569,8 @@ void Swapchain::Create(u32 width_, u32 height_) {
     SetupImages();
     RefreshSemaphores();
     frame_index = 0; // FIX-SGT-068: the replacement can have fewer images and a fresh semaphore ring.
+    // DIAG-SGT-997: report each successful creation, including recovery from the hybrid path.
+    LOG_INFO(Render_Vulkan, "Graphics APIs: render=Vulkan; presentation=Vulkan");
 }
 
 #ifdef RYTY_GPU
