@@ -12,9 +12,10 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        public const string Value = "1.1.2";
-        // FEAT-RT-185: the first stable Turismo7 release uses the numeric version.
-        public const string Semantic = Value;
+        public const string Value = "1.1.3";
+        // FEAT-RT-193: keep the Windows assembly version numeric for the candidate.
+        public const string Prerelease = "rc.1";
+        public const string Semantic = Value + "-" + Prerelease;
         public const string Banner = Product + " " + Semantic;
     }
 }

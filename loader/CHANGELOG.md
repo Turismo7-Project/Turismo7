@@ -9,6 +9,10 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 1.1.3 - 2026-12-18 (rc.1)
+
+- DIAG-SGT-997: Info logs identify the rendering and presentation APIs when the output is created or recreated.
+
 - FEAT-GT7-998: choose kilograms, pounds or the game language default below Game language on the GT7 Display page. Restart the game through the launcher to apply the selection.
 
 - FIX-RT-192: update packaged launcher help and server diagnostics and label the historical upstream guides.
