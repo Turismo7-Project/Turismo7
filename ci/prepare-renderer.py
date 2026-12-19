@@ -12,7 +12,8 @@ def run(*args):
     subprocess.run(args, check=True)
 
 
-IN_REPO_REPOSITORY = "https://github.com/ms-fastt/Turismo7.git"
+# FEAT-RT-195: keep the canonical origin in sync with renderer/source.json.
+IN_REPO_REPOSITORY = "https://github.com/Turismo7-Project/Turismo7.git"
 
 
 def prepare_in_repo(root, source, destination):

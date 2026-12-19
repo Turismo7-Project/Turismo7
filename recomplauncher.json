@@ -2,7 +2,7 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "Turismo7",
-  "repo": "ms-fastt/Turismo7",
+  "repo": "Turismo7-Project/Turismo7",
   "start": {"program": ["Turismo7.exe"]},
   "inputs": [
     {

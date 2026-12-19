@@ -10,6 +10,6 @@ Release estável para **Windows x64**, focada em **Gran Turismo 7 1.71 (CUSA2476
 
 ## Instalação e validação
 
-Extraia o ZIP para uma pasta gravável e abra **Turismo7.exe**. Use a aba de instalação para configurar sua própria cópia do jogo. Se for atualizar uma instalação, faça o backup dos seus saves e perfis antes de copiar os arquivos. [Manual de pista](https://github.com/ms-fastt/Turismo7/blob/v1.1.0/docs/GUIA.md)
+Extraia o ZIP para uma pasta gravável e abra **Turismo7.exe**. Use a aba de instalação para configurar sua própria cópia do jogo. Se for atualizar uma instalação, faça o backup dos seus saves e perfis antes de copiar os arquivos. [Manual de pista](https://github.com/Turismo7-Project/Turismo7/blob/v1.1.0/docs/GUIA.md)
 
 O usuário verificou as transições em **2560 × 1080** na **RX 5500 XT** com o perfil habitual, que mantinha FSR e geração de quadros desligados. As correções do FSR tiveram validação em testes separados. A compilação e os hashes dos arquivos distribuídos são identificados no manifesto. Código-fonte, licenças e avisos de terceiros acompanham a release.

@@ -11,8 +11,8 @@
 
 | Version | Best for | Files |
 | --- | --- | --- |
-| **1.1.2 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/ms-fastt/Turismo7/releases/download/v1.1.2/Turismo7-1.1.2-Windows-x64.zip) · [SHA-256](https://github.com/ms-fastt/Turismo7/releases/download/v1.1.2/Turismo7-SHA256.txt) · [Release notes](https://github.com/ms-fastt/Turismo7/releases/tag/v1.1.2) |
-| **1.1.3-rc.1 · Pre-release** | Testing new features in a separate folder | [Download ZIP](https://github.com/ms-fastt/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-1.1.3-rc.1-Windows-x64.zip) · [SHA-256](https://github.com/ms-fastt/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/ms-fastt/Turismo7/releases/tag/v1.1.3-rc.1) |
+| **1.1.2 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.2/Turismo7-1.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.2/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v1.1.2) |
+| **1.1.3-rc.1 · Pre-release** | Testing new features in a separate folder | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-1.1.3-rc.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v1.1.3-rc.1) |
 
 ### What's new in 1.1.3-rc.1
 
@@ -118,10 +118,10 @@ Close the game and open **Settings → About → Updates → Update from ZIP**. 
 
 ## Report a compatibility result
 
-Open a report with the Turismo7 version, GPU model, driver version, output and internal resolutions, graphics options used, and the exact step that succeeds or fails. For a performance report, include a repeatable replay, capture duration, and paired frame-time measurements. Remove account details and private paths before attaching logs. [Issue tracker](https://github.com/ms-fastt/Turismo7/issues)
+Open a report with the Turismo7 version, GPU model, driver version, output and internal resolutions, graphics options used, and the exact step that succeeds or fails. For a performance report, include a repeatable replay, capture duration, and paired frame-time measurements. Remove account details and private paths before attaching logs. [Issue tracker](https://github.com/Turismo7-Project/Turismo7/issues)
 
 ## Project information
 
-[Release notes](https://github.com/ms-fastt/Turismo7/releases) · [Build guide](docs/BUILDING.md) · [Credits](AUTHORS.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Release notes](https://github.com/Turismo7-Project/Turismo7/releases) · [Build guide](docs/BUILDING.md) · [Credits](AUTHORS.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Turismo7 is an independent project. Product names in the compatibility guide identify the files required for setup.
