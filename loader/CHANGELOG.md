@@ -9,6 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- Identify msfastt as the current Turismo7 developer and maintainer in About and executable metadata; preserve existing legal attribution.
+- Identificação de msfastt como desenvolvedor e mantenedor atual em Sobre e nos metadados do executável; atribuições legais preservadas.
+
 ## 2.0.1 - 2026-12-21
 
 - FEAT-RT-271 · Original menu sounds now install with the launcher. Choose Off, Soft or Normal in About.
