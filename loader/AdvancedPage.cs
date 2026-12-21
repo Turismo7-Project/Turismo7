@@ -78,7 +78,7 @@ namespace Turismo7
         public const string RendererFile = @"libs\libSceVideoOut.prx";
         public const string DiagnosticsGroup = "Diagnostics & tracing";
         public const string UndescribedGroup = "Not described in this renderer build";
-        const string MetadataPrefix = "RYGTSW1|";
+        const string MetadataPrefix = "RYGTSW1|", TurismoMetadataPrefix = "TURISMO7SW1|";
 
         /// FEAT-GTS-290: the game whose renderer and launch the page is for (set by the launcher before it
         /// builds the page); each game's launch sets its own variables.
@@ -175,15 +175,15 @@ namespace Turismo7
                 // Strings may follow other data directly (the compiler packs them), so only a name
                 // character right before rules a match out.
                 if ((data[i] != (byte)'R' && data[i] != (byte)'S' && data[i] != (byte)'T') || (i > 0 && IsNameByte(data[i - 1]))) continue;
-                if (!StartsWith(data, i, "TURISMO7_") && !StartsWith(data, i, "RYGT") && !StartsWith(data, i, "SHADGT_") && !StartsWith(data, i, "SHARED_")) continue;
+                if (!StartsWith(data, i, "TURISMO7_") && !StartsWith(data, i, TurismoMetadataPrefix) && !StartsWith(data, i, "RYGT") && !StartsWith(data, i, "SHADGT_") && !StartsWith(data, i, "SHARED_")) continue;
                 int end = i;
                 while (end < data.Length && data[end] != 0 && end - i < 4096) ++end;
                 if (end >= data.Length || data[end] != 0) continue;
                 string text = Encoding.UTF8.GetString(data, i, end - i);
                 i = end;
-                if (text.StartsWith(MetadataPrefix, StringComparison.Ordinal))
+                if (text.StartsWith(MetadataPrefix, StringComparison.Ordinal) || text.StartsWith(TurismoMetadataPrefix, StringComparison.Ordinal))
                 {
-                    var entry = Parse(text.Substring(MetadataPrefix.Length));
+                    var entry = Parse(text.Substring(text.IndexOf('|') + 1));
                     if (entry != null) described[entry.Name] = entry;
                 }
                 else if (IsSwitchName(text))
@@ -301,7 +301,7 @@ namespace Turismo7
                 byte[] tag = Encoding.ASCII.GetBytes("RYGTREV1|");
                 for (int i = 0; i + tag.Length < data.Length; ++i)
                 {
-                    if (data[i] != tag[0] || !StartsWith(data, i, "RYGTREV1|")) continue;
+                    if (!StartsWith(data, i, "RYGTREV1|") && !StartsWith(data, i, "TURISMO7REV1|")) continue;
                     int end = i;
                     while (end < data.Length && data[end] != 0 && end - i < 512) ++end;
                     var fields = Encoding.ASCII.GetString(data, i, end - i).Split('|');
@@ -323,7 +323,7 @@ namespace Turismo7
                 byte[] data = File.ReadAllBytes(Path.Combine(root, RendererFile));
                 for (int i = 0; i + 9 < data.Length; ++i)
                 {
-                    if (data[i] != (byte)'R' || !StartsWith(data, i, "RYGTREV1|")) continue;
+                    if (!StartsWith(data, i, "RYGTREV1|") && !StartsWith(data, i, "TURISMO7REV1|")) continue;
                     int end = i;
                     while (end < data.Length && data[end] != 0 && end - i < 512) ++end;
                     var fields = Encoding.ASCII.GetString(data, i, end - i).Split('|');
