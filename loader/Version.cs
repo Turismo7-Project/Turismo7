@@ -5,7 +5,7 @@
 [assembly: System.Reflection.AssemblyInformationalVersion(Turismo7.LauncherVersion.Semantic)]
 [assembly: System.Reflection.AssemblyProduct(Turismo7.LauncherVersion.Product)]
 [assembly: System.Reflection.AssemblyTitle(Turismo7.LauncherVersion.Product)]
-[assembly: System.Reflection.AssemblyCompany(Turismo7.LauncherVersion.Product)]
+[assembly: System.Reflection.AssemblyCompany("msfastt")]
 
 namespace Turismo7
 {
