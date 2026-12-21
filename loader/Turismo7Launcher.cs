@@ -16,7 +16,8 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyCopyright("Copyright © 2026 RyGT-Team; original Turismo7 contributions © 2026 msfastt")]
+// Historical copyright: Copyright © 2026 RyGT-Team (see AUTHORS.md).
+[assembly: System.Reflection.AssemblyCopyright("© 2026 msfastt — Original Turismo7 contributions")]
 [assembly: System.Reflection.AssemblyCompany("msfastt")]
 [assembly: System.Reflection.AssemblyDescription("Gran Turismo Sport and Gran Turismo 7 launcher for Windows")]
 
