@@ -18,7 +18,6 @@ using System.Windows.Forms;
 
 // Historical copyright: Copyright © 2026 RyGT-Team (see AUTHORS.md).
 [assembly: System.Reflection.AssemblyCopyright("© 2026 msfastt — Original Turismo7 contributions")]
-[assembly: System.Reflection.AssemblyCompany("msfastt")]
 [assembly: System.Reflection.AssemblyDescription("Gran Turismo Sport and Gran Turismo 7 launcher for Windows")]
 
 namespace Turismo7
