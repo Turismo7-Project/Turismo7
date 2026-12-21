@@ -1,4 +1,4 @@
-// FEAT-GTS-290: checks of the launcher for both games: RyGT-Launcher.ini (the game picked last and each
+﻿// FEAT-GTS-290: checks of the launcher for both games: RyGT-Launcher.ini (the game picked last and each
 // game's folder), each game's settings file read and written as its own launcher did, the accent
 // colours, and the pages built for each game and after switching. Built with test-launcher.cmd.
 // SPDX-License-Identifier: GPL-2.0-only
@@ -190,8 +190,8 @@ namespace Turismo7
         {
             Color red = GameInfo.GTSport.Accent, turismo = GameInfo.GT7.Accent;
             Check(red.R > red.B * 3 && GameInfo.GTSport.AccentText.R > GameInfo.GTSport.AccentText.B, "GT Sport is red");
-            Check(turismo.ToArgb() == Color.FromArgb(194, 32, 50).ToArgb() &&
-                  GameInfo.GT7.AccentText.R > GameInfo.GT7.AccentText.B, "GT7 uses the Turismo7 red");
+            Check(turismo.R==turismo.G && Math.Abs(turismo.B-turismo.R)<5 &&
+                  GameInfo.GT7.AccentText.R>turismo.R+100, "FEAT-RT-256: GT7 graphite contrast");
             var half = Anim.Mix(red, turismo, 0.5f);
             Check(half.R == (red.R + turismo.R) / 2 && Math.Abs(half.B - (red.B + turismo.B) / 2) <= 1, "The fade passes half way");
             Check(Anim.Mix(red, turismo, 0) == Color.FromArgb(red.ToArgb()) && Anim.Mix(red, turismo, 1).ToArgb() == turismo.ToArgb(), "The fade ends on the colours");
@@ -259,6 +259,29 @@ namespace Turismo7
             {
                 var box = (System.Windows.Forms.ComboBox)form.Controls.Find("WeightUnit", true).Single();
                 Check(box.SelectedIndex == 0 && box.Items.Count == 3, "Weight defaults to game language");
+                // FEAT-GT7-275
+                var torque=(System.Windows.Forms.ComboBox)form.Controls.Find("TorqueUnit",true).Single();
+                var power=(System.Windows.Forms.ComboBox)form.Controls.Find("PowerUnit",true).Single();
+                for(int t=0;t<4;t++) for(int p=0;p<4;p++) {
+                    torque.SelectedIndex=t;
+                    power.SelectedIndex=p;
+                    LoaderForm.ConfigureWeightUnit(start,root);
+                    Check(start.EnvironmentVariables["SHADGT_GT7_TORQUE_UNIT"]==new string[]{null,"kgfm","lbft","nm"}[t] &&
+                        start.EnvironmentVariables["SHADGT_GT7_POWER_UNIT"]==new string[]{null,"ps","hp","kw"}[p] &&
+                        start.EnvironmentVariables[key]==null && start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]=="17","Independent units");
+                }
+                // FEAT-RT-200
+                var cfg=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(path));
+                cfg["secret"]="private";
+                string portable=PortableProfile.Pack(PortableProfile.Capture(cfg));
+                Check(!portable.Contains("private") && !portable.Contains("system_language"),"Portable preferences only");
+                PortableProfile.Merge(cfg,PortableProfile.Parse(portable));
+                Check((string)cfg["secret"]=="private","Keep unknown settings");
+                foreach(string bad in new[]{portable.Replace("kw","bad"),portable.Replace("power_unit","password"),portable.Replace("schema","wrong")}) {
+                    bool rejected=false;
+                    try {PortableProfile.Parse(bad);}catch(InvalidDataException){rejected=true;}
+                    Check(rejected,"Reject invalid profile");
+                }
                 foreach (int i in new int[] { 0, 1, 2 })
                 {
                     box.SelectedIndex = i;
@@ -287,8 +310,10 @@ namespace Turismo7
                   ((System.Windows.Forms.ComboBox)pages["Game"].Controls.Find("PlayerCountry", true).Single()).Items.Count > 200,
                   "The Game page has the player name and country");
             var display = pages["Display"];
-            Check(display.Controls.Find("WeightUnit", true).Length == (game.Kind == GameKind.GT7 ? 1 : 0),
-                  "FEAT-GT7-998: weight selection is exclusive to GT7");
+            Check(pages.ContainsKey("Units")== (game.Kind==GameKind.GT7),"FEAT-RT-255: GT7 units page");
+            foreach(string control in new[]{"WeightUnit","TorqueUnit","PowerUnit"})
+                Check(display.Controls.Find(control,true).Length==0 && (game.Kind!=GameKind.GT7 ||
+                    pages["Units"].Controls.Find(control,true).Length==1),"FEAT-RT-255: "+control);
             var scene = (System.Windows.Forms.ComboBox)display.Controls.Find("SceneResolution", true).Single();
             var output = (System.Windows.Forms.ComboBox)display.Controls.Find("OutputResolution", true).Single();
             Check((string)scene.SelectedItem == "Game default", "Existing profiles use the game's scene size");
@@ -1711,7 +1736,181 @@ namespace Turismo7
             Directory.CreateDirectory(root);
             try
             {
+                // DIAG-RT-201, FEAT-RT-202: simulated adapters exercise selection only.
+                var adapters=new List<VulkanDevice>();
+                var one=new VulkanDevice {Index=0,Uuid="aa",ApiVersion=(1u<<22)|(3u<<12)};
+                var two=new VulkanDevice {Index=1,Uuid="bb",ApiVersion=(1u<<22)|(2u<<12)};
+                adapters.Add(one);
+                Check(LoaderForm.ProfileAdapter(adapters,"",-1)==one,"Single adapter automatic");
+                adapters.Add(two);
+                Check(LoaderForm.ProfileAdapter(adapters,"",-1)==null,"Avoid guessing adapter");
+                Check(LoaderForm.ProfileAdapter(adapters,"BB",0)==two,"UUID takes precedence");
+                Check(LoaderForm.ProfileAdapter(adapters,"gone",1)==null,"Missing UUID cannot fallback");
+                Check(LoaderForm.ProfileAdapter(adapters,"",1)==two,"Explicit adapter index");
+                // DIAG-RT-250
+                adapters.Add(new VulkanDevice {Index=2,Uuid="AA"});
+                Check(LoaderForm.ProfileAdapter(adapters,"aa",0)==null,"Duplicate identity is ambiguous");
+                adapters.RemoveAt(2);
+                const string prefix6="[Render_Vulkan] <Info> () vk_instance.cpp:350 Instance: DIAG-RT-250 adapter=";
+                foreach(string method in new[]{"auto","index","uuid"})
+                    Check(FoundationLog.AdapterObservation(method,prefix6+method+" index=1")==method+"@1","GPU selection "+method);
+                Check(FoundationLog.AdapterObservation("uuid",prefix6+"fallback index=0")=="fallback@0","GPU fallback");
+                Check(FoundationLog.AdapterObservation("uuid",prefix6+"auto index=0")=="unknown","GPU mode change");
+                Check(FoundationLog.AdapterObservation("uuid",prefix6+"uuid index=-1")=="unknown","Invalid GPU index");
+                Check(FoundationLog.AdapterObservation("uuid","fake "+prefix6+"uuid index=0")==null,"Untrusted log source");
+                Check(!LoaderForm.MeetsGraphicsMinimum(one),"Missing extension evidence");
+                one.Extensions=two.Extensions=new HashSet<string>{"VK_KHR_swapchain"};
+                Check(LoaderForm.MeetsGraphicsMinimum(one),"Vulkan 1.3 and swapchain");
+                Check(!LoaderForm.MeetsGraphicsMinimum(two),"Reject Vulkan 1.2");
+                // FEAT-RT-207. Hardware and files alone cannot confirm a runtime feature.
+                Func<string,string,string> english=(en,pt)=>en;
+                var board=new VulkanDevice {VendorId=0x1002,ApiVersion=one.ApiVersion,Extensions=one.Extensions};
+                // FEAT-RT-252
+                Check(LoaderForm.AdapterKind(null,english)=="Not verified","No selected device");
+                Check(LoaderForm.AdapterKind(new VulkanDevice{VendorId=0x8086,DeviceType=1},english)=="Intel · Integrated","Intel shared");
+                Check(LoaderForm.AdapterKind(new VulkanDevice{VendorId=0x10de,DeviceType=2},english)=="NVIDIA · Discrete","NVIDIA discrete");
+                Check(LoaderForm.AdapterKind(new VulkanDevice{VendorId=0x1002,DeviceType=1},english)=="AMD · Integrated","AMD integrated");
+                Check(LoaderForm.AdapterKind(new VulkanDevice{VendorId=0x8086,DeviceType=2},english)=="Intel · Discrete","Intel discrete");
+                Check(LoaderForm.AdapterKind(new VulkanDevice{DeviceType=3},english)=="Other · Virtual","Virtual adapter");
+                Check(LoaderForm.HeapSize(board,english)=="Not verified","Unknown local heap");
+                Check(LoaderForm.HeapSize(new VulkanDevice{LocalBytes=8L<<30},english).EndsWith(" GiB"),"64 bit heap");
+                Check(LoaderForm.HdrState(16,0,english)=="Supported, off","HDR supported");
+                Check(LoaderForm.HdrState(16|32,0,english)=="Enabled, inactive","Inactive HDR");
+                Check(LoaderForm.HdrState(16|32|2,2,english)=="Active","HDR active");
+                Check(LoaderForm.HdrState(16|8,0,english)=="Limited by policy","HDR policy");
+                Check(LoaderForm.HdrState(64|128|2,1,english)=="Unavailable","WCG is not HDR");
+                Check(LoaderForm.HdrState(0,2,english)=="Not verified","Inconsistent display");
+                Check(LoaderForm.HdrState(16,7,english)=="Not verified","Unknown display mode");
+                Check(LoaderForm.MissingComponents(x=>x=="a","a","b","c")=="b, c","Only absent dependencies");
+                Check(LoaderForm.MissingComponents(x=>true,"a","b")=="","Present files");
+                Check(LoaderForm.ComponentStatus(board,true,true,english)=="Incompatible","Non-NVIDIA adapter");
+                Check(LoaderForm.ComponentStatus(board,false,false,english)=="Missing dependency","Missing AMD files");
+                Check(LoaderForm.ComponentStatus(board,false,true,english)=="Not verified","AMD files only");
+                board.VendorId=0x10de;
+                Check(LoaderForm.ComponentStatus(board,true,true,english)=="Not verified","NVIDIA files only");
+                Check(LoaderForm.ComponentStatus(null,true,true,english)=="Not verified","Ambiguous selection");
+                Check(LoaderForm.ComponentStatus(two,false,true,english)=="Incompatible","Unsupported Vulkan");
+                one.Extensions.Clear();
+                Check(!LoaderForm.MeetsGraphicsMinimum(one),"Missing swapchain");
+                // FEAT-RT-203
+                foreach(string mode in new[]{"auto","game","1920x1080","2560x1080","3440x1440","3840x2160"})
+                    Check(PortableProfile.Accepted("GPU.native_resolution",mode),"Portable scene "+mode);
+                foreach(string mode in new[]{"0x0","3841x2160","002560x1080","9999x9999","abc","320x180","1x2x3"})
+                    Check(!PortableProfile.Accepted("GPU.native_resolution",mode),"Reject scene "+mode);
+                // DIAG-RT-204: readback, redaction, rotation and evidence boundaries.
+                {
+                    string test=Folder(root,"foundation-log");
+                    var audit=new FoundationLog(test,"game_profiles","apply");
+                    string dir=LogFiles.Folder(test,GameInfo.GT7.TitleId);
+                    string path=Path.Combine(test,"config.json");
+                    var cfg=new Dictionary<string,object>();
+                    var expected=new Dictionary<string,object>{{"GPU.native_resolution","2560x1080"}};
+                    audit.Profile("test-private-name.json","profile");
+                    PortableProfile.Merge(cfg,expected);
+                    PortableProfile.Write(path,PortableProfile.Json(cfg));
+                    Check(audit.Verify(path,expected),"Read back exact preferences");
+                    expected["GPU.native_resolution"]="auto";
+                    Check(!audit.Verify(path,expected),"Reject readback mismatch");
+                    expected["GPU.native_resolution"]="test-private-string";
+                    audit.Preview(cfg,expected);
+                    File.WriteAllText(Path.Combine(dir,"stdout.log"),
+                        "Graphics APIs: render=Vulkan; presentation=DXGI (hybrid HDR10)\nUltrawide viewport: input 1920x810, output 2560x1080, scene 2560x1080 at x=0\n");
+                    audit.Finished(dir,0);
+                    // FIX-RT-251: missing, explicit and conflicting LOD evidence.
+                    Check(audit.ObservedBias=="","No implicit zero");
+                    const string neutral="[Render_Vulkan] <Info> () vk_rasterizer_native_images.cpp:758 lambda: FIX-RT-251: explicit texture LOD bias 0";
+                    File.WriteAllText(Path.Combine(dir,"stdout.log"),neutral);
+                    audit.Finished(dir,0);
+                    Check(audit.ObservedBias=="0","Explicit zero");
+                    File.WriteAllText(Path.Combine(dir,"stdout.log"),neutral+Environment.NewLine+"GFX-GT7-001: LOD bias -1 on every sampler");
+                    audit.Finished(dir,0);
+                    Check(audit.ObservedBias=="","Conflicting samples are unknown");
+                    string log=Path.Combine(dir,"foundation.log");
+                    string text=File.ReadAllText(log);
+                    Check(text.Contains("saved_verified") && text.Contains("readback_failed"),"Separate log results");
+                    Check(!text.Contains("test-private"),"No profile names or arbitrary settings in logs");
+                    Check(text.Contains("Vulkan/DXGI") && text.Contains("1920x810/2560x1080/2560x1080"),"Runtime resolution evidence");
+                    LogFiles.PrepareRuntimeLogs(test,GameInfo.GT7.TitleId);
+                    Check(File.ReadAllText(log)==text,"Preserve history when launching");
+                    // FEAT-RT-207. Never carry presentation evidence into another launch.
+                    Check(LoaderForm.LastGraphicsSample(test)==null,"Ignore profile events");
+                    var run=new FoundationLog(test,"game","launch");
+                    run.Record("stage=requested");
+                    run.Record("stage=observed render/present=Vulkan/DXGI");
+                    Check(LoaderForm.LastGraphicsSample(test).Contains("Vulkan/DXGI"),"Hybrid evidence");
+                    new FoundationLog(test,"game","launch").Record("stage=requested");
+                    Check(LoaderForm.LastGraphicsSample(test)==null,"New run clears old observation");
+                    File.WriteAllText(log,new string('a',1048576));
+                    audit.Record("rotation");
+                    Check(File.ReadAllText(log).Length<1024 && Directory.GetFiles(dir,"foundation-*.log").Length==1,"Rotate log");
+                    new FoundationLog(path,"test","unavailable").Record("non-fatal");
+                }
+                // FEAT-RT-205, FIX-GT7-277: switch both ways through a saved profile.
+                {
+                    string dir=Folder(root,"quality");
+                    string file=GameInfo.GT7.ConfigPath(dir);
+                    var args7=new System.Diagnostics.ProcessStartInfo();
+                    var config=new Dictionary<string,object>();
+                    var gpu=new Dictionary<string,object>{{"hdr_allowed",true},{"framegen_enabled",true},{"ps4_pro_mode","custom"}};
+                    config["GPU"]=gpu;
+                    foreach(int preset in new[]{0,2,0}) {
+                        var plan=LoaderForm.QualitySettings(preset,false,false);
+                        // FEAT-RT-206. Balanced filters alone cannot prove native output.
+                        var live = new Dictionary<string,object>();
+                        PortableProfile.Merge(live,plan);
+                        Check(LoaderForm.MatchingQuality(live,false,false)==(preset==1?-1:preset),"Saved quality");
+                        Check(LoaderForm.MatchingQuality(live,true,true)==-1,"Missing temporal controls");
+                        PortableProfile.Merge(live,LoaderForm.QualitySettings(2,true,true));
+                        Check(LoaderForm.MatchingQuality(live,true,true)==2,"Maximum DLSS");
+                        PortableProfile.Merge(live,new Dictionary<string,object>{{"GPU.texture_lod_bias","-0.5"}});
+                        Check(LoaderForm.MatchingQuality(live,false,false)==-1,"Manual sharpness");
+                        Check(plan.Count==2 && Equals(plan["GPU.native_resolution"],"auto"),"No DLSS dependencies");
+                        PortableProfile.Merge(config,PortableProfile.Parse(PortableProfile.Pack(plan)));
+                        PortableProfile.Write(file,PortableProfile.Json(config));
+                        LoaderForm.ConfigureTextureDetail(args7,dir);
+                        string bias=preset==2?"-1":"0";
+                        Check(args7.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]==bias &&
+                            args7.EnvironmentVariables["RYGT_TEXTURE_LOD_BIAS"]==bias,"Renderer and runtime bias");
+                        Check(Equals(gpu["hdr_allowed"],true) && Equals(gpu["framegen_enabled"],true) &&
+                            Equals(gpu["ps4_pro_mode"],"custom"),"Keep other graphics preferences");
+                    }
+                    Check(Equals(LoaderForm.QualitySettings(2,true,true)["GPU.dlss_texture_detail"],"full"),"Full DLSS detail");
+                    Check(Equals(LoaderForm.QualitySettings(2,true,false)["GPU.upscale_quality"],"native"),"Native FSR input");
+                    // FIX-RT-251: identical values, different explicit intent.
+                    Check(!LoaderForm.IsBalanced(file,config),"Do not infer Balanced");
+                    LoaderForm.RememberQuality(file,config,1);
+                    Check(LoaderForm.IsBalanced(file,config),"Balanced survives reload");
+                    gpu["hdr_allowed"]=false;
+                    Check(LoaderForm.IsBalanced(file,config),"HDR independent of Balanced");
+                    gpu["native_resolution"]="game";
+                    Check(!LoaderForm.IsBalanced(file,config),"Resolution invalidates Balanced");
+                    LoaderForm.RememberQuality(file,config,1);
+                    Check(LoaderForm.IsBalanced(file,config),"Balanced keeps non-native resolution");
+                    gpu["fsr_enabled"]=true;
+                    Check(!LoaderForm.IsBalanced(file,config),"Temporal settings changed");
+                    gpu.Remove("fsr_enabled");
+                    LoaderForm.RememberQuality(file,config,0);
+                    Check(!LoaderForm.IsBalanced(file,config),"Native supersedes Balanced");
+                    File.WriteAllText(file+".balanced","broken");
+                    Check(!LoaderForm.IsBalanced(file,config),"Malformed preset ignored");
+                    LoaderForm.RememberQuality(file,config,1);
+                    gpu["texture_lod_bias"]="-0.5";
+                    Check(!LoaderForm.IsBalanced(file,config),"Manual bias supersedes Balanced");
+                    gpu["texture_lod_bias"]="-999";
+                    PortableProfile.Write(file,PortableProfile.Json(config));
+                    LoaderForm.ConfigureTextureDetail(args7,dir);
+                    Check(args7.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]=="0","Reject invalid bias");
+                }
                 WeightChecks(Folder(root, "weight")); // FEAT-GT7-998
+                // FEAT-RT-259: inherited settings never authorize a connection.
+                string invited = "192.0.2.1:7890";
+                Check(OnlinePlay.SelectedServer(invited, null) == OnlinePlay.LocalServer, "Saved address is not consent");
+                Check(OnlinePlay.SelectedServer(invited, invited) == invited, "Accepted invitation for this session");
+                Check(OnlinePlay.SelectedServer("192.0.2.2:7890", invited) == OnlinePlay.LocalServer, "Address changed after invite");
+                Check(OnlinePlay.SelectedServer("", "") == "127.0.0.1:7890", "Default Turismo7 server");
+                // FEAT-RT-260
+                Check(Turismo7.Lan.Wire.Same(System.Net.IPAddress.Parse("192.168.1.5"),System.Net.IPAddress.Parse("192.168.1.8"),System.Net.IPAddress.Parse("255.255.255.0")), "LAN peer on same subnet");
+                Check(!Turismo7.Lan.Wire.Private(System.Net.IPAddress.Parse("203.0.113.1")), "LAN excludes public hosts");
                 StateChecks(root);
                 DistributionChecks(root);
                 SettingsChecks(root);

@@ -95,13 +95,14 @@ namespace Turismo7
 
         static readonly HashSet<string> Gt7Managed = new HashSet<string>
         {
+            "SHADGT_GT7_TORQUE_UNIT", "SHADGT_GT7_POWER_UNIT", // FEAT-GT7-275
             "SHADGT_GT7_WEIGHT_UNIT", // FEAT-GT7-998: Display > Weight unit
             // Set by GT7's StartGame every time (from its own settings); the Advanced page would only
             // override them. The ones it sets only when an option is checked (RYGT_MANIFEST_*,
             // RYGT_COMPILE_PACK) stay listed.
             "RYGT_LOG_DIRECTORY", "RYGT_NATIVE_INPLACE_RANGES", "RYGT_NATIVE_INPLACE_FROM", "SHADGT_FPS_LOCK",
             "RYGT_DRIVER_CACHE_MAX_MB", "SHADGT_DLSSG_FRAMES",
-            "SHADGT_UPSCALE_QUALITY", "RYGT_TEXTURE_LOD_BIAS", "RYGT_SYSTEM_LANGUAGE",
+            "SHADGT_UPSCALE_QUALITY", "SHADGT_TEXTURE_LOD_BIAS", "RYGT_TEXTURE_LOD_BIAS", "RYGT_SYSTEM_LANGUAGE",
             // The Graphics page's DLSS "Texture detail" (FEAT-GT7-181) sets these for Reduced and Off.
             "RYGT_DLSS_TEMPORAL_MIP_BIAS", "RYGT_DLSS_TEMPORAL_MIP_EXTRA",
             // PS4 Pro mode on the Graphics page (NEO-GT7, #33) sets or removes these itself; set here they
@@ -1346,7 +1347,7 @@ namespace Turismo7
             var track = new RectangleF(cell.X + 8, cell.Y + (cell.Height - 16) / 2f, 32, 16);
             var smoothing = g.SmoothingMode;
             g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            Color fill = middle ? BoxFill : on ? (changed ? Dark.Accent : Color.FromArgb(104, 56, 60)) : BoxFill;
+            Color fill = middle ? BoxFill : on ? (changed ? Dark.Accent : Color.FromArgb(65, 65, 68) /* FEAT-RT-256 */) : BoxFill;
             Dark.FillRounded(g, fill, track, 8);
             if (!on || middle)
                 using (var path = Dark.RoundedRect(new RectangleF(track.X + 0.5f, track.Y + 0.5f, track.Width - 1, track.Height - 1), 8))

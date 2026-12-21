@@ -68,3 +68,6 @@ Thumbs.db
 tools/GTAdhocToolchain/
 tools/adcpatch/bin/
 tools/adcpatch/obj/
+
+/server/relay/bin/
+/server/relay/obj/

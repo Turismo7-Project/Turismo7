@@ -1,3 +1,4 @@
+// FEAT-RT-259: isolated Turismo7 identity and server directory.
 // The public server list. RyGTServers that chose to be listed POST /announce every minute; the
 // launcher reads GET /servers. A server's address is the one the announcement came from, so a
 // host can only list itself. Entries are kept in memory: hosts announce again after a restart.
@@ -24,7 +25,7 @@ export default {
 // a key made from what the player typed, never the text itself (OnlinePlay.AccountKey). The answer
 // carries a pass, signed with PASS_KEY (a P-256 private key, JWK), which proves the online ID to
 // any host: RyGTServer holds the public half (AccountPass).
-const SITE = { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type" };
+const SITE = { "access-control-allow-origin": "http://127.0.0.1:17891", "access-control-allow-headers": "content-type" };
 const PASS_DAYS = 30;
 const LIMITS = { register: 10, check: 30, wrong: 10 };  // an hour, each visitor; wrong is each online ID
 
@@ -74,7 +75,7 @@ export class Accounts {
     const online = String(body?.online ?? "").trim(), password = String(body?.password ?? "");
     const email = String(body?.email ?? "").trim().toLowerCase();
     if (!/^[A-Za-z0-9_-]{3,16}$/.test(online)) return reply(false, "An online ID is 3-16 letters, digits, - or _.", 400);
-    if (!/^[0-9a-f]{32}$/.test(password)) return reply(false, "This version cannot sign in here. Update ryGT7.", 400);
+    if (!/^[0-9a-f]{32}$/.test(password)) return reply(false, "This version cannot sign in here. Update Turismo7.", 400);
     const visitor = request.headers.get("cf-connecting-ip") ?? "";
     const nameKey = online.toLowerCase();
 
@@ -109,7 +110,7 @@ export class ServerList {
     // For the website: names only, so hosts' addresses are not on the open web.
     if (request.method === "GET" && path === "/names")
       return new Response(JSON.stringify([...this.servers.values()].map(({ name, game }) => ({ name, game }))), {
-        headers: { "content-type": "application/json", "access-control-allow-origin": "*" },
+        headers: { "content-type": "application/json", "access-control-allow-origin": "http://127.0.0.1:17891" },
       });
 
     // ?game= picks the game. The GT7 launcher sends none, so it never sees another game's servers.

@@ -1,5 +1,7 @@
 # Continuidade do Turismo7
 
+FEAT-RT-270 · [Turismo7 2.0.0](RELEASE-2.0.0.md) — Launcher redesign / Launcher renovado. Online experimental.
+
 <!-- FEAT-RT-195 -->
 O repositório oficial é [Turismo7-Project/Turismo7](https://github.com/Turismo7-Project/Turismo7). Para atualizar uma cópia existente, execute `git remote set-url origin https://github.com/Turismo7-Project/Turismo7.git`. Preserve o remoto de leitura `upstream`.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+﻿// SPDX-License-Identifier: GPL-2.0-or-later
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -20,7 +20,7 @@ namespace Turismo7
         internal const string RecoveryExe = "Turismo7-Recovery.exe";
         const string InvalidPackage = "This is not a valid Turismo7 Windows release package.";
         static readonly string[] UserPaths = {
-            "user/savedata", "user/custom_configs", "user/input_config", "user/users.json",
+            "user/accounts", "user/savedata", "user/custom_configs", "user/input_config", "user/users.json",
             "launcher/profiles", "Turismo7-Launcher.ini", "RyGT-Launcher.ini",
             "CUSA24769.Turismo7.ini", "CUSA03220.Turismo7.ini", "CUSA24769.RyGT.ini",
             "CUSA03220.RyGT.ini", "RyGT.ini", "RyGT7.ini"

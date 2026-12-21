@@ -14,8 +14,8 @@ if /i "%~2"=="Diagnostics" set SYMBOLS=/debug:full /pdb:"%OUT%\Turismo7.pdb"
     /resource:"%~dp0..\assets\turismo7\wordmark.png",turismo7-logo.png /out:"%OUT%\Turismo7.exe" ^
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Xml.dll ^
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Security.dll ^
-    "%~dp0RenderResolution.cs" "%~dp0ProSettings.cs" "%~dp0VulkanDevices.cs" "%~dp0Version.cs" "%~dp0LauncherText.cs" "%~dp0GameTarget.cs" "%~dp0Turismo7Launcher.cs" "%~dp0GtsPages.cs" "%~dp0Gt7Pages.cs" ^
+    "%~dp0RenderResolution.cs" "%~dp0ProSettings.cs" "%~dp0VulkanDevices.cs" "%~dp0Foundation.cs" /r:System.Management.dll "%~dp0Version.cs" "%~dp0LauncherText.cs" "%~dp0GameTarget.cs" "%~dp0Turismo7Launcher.cs" "%~dp0GtsPages.cs" "%~dp0Gt7Pages.cs" ^
     "%~dp0ControlsForm.cs" "%~dp0PortsForm.cs" "%~dp0Logging.cs" "%~dp0WheelForm.cs" "%~dp0SharedControls.cs" "%~dp0CustomEnvironment.cs" "%~dp0AdvancedPage.cs" ^
     "%~dp0Updater.cs" "%~dp0ZipUpdater.cs" "%~dp0ObsoleteSettings.cs" ^
-    "%~dp0GT7Setup.cs" "%~dp0Bindings.cs" "%~dp0ControlsPage.cs" "%~dp0Wheel.cs" "%~dp0DlssDownload.cs" "%~dp0Online.cs" "%~dp0PlayerProfile.cs" "%~dp0Trophies.cs" ^
+    "%~dp0GT7Setup.cs" "%~dp0Bindings.cs" "%~dp0ControlsPage.cs" "%~dp0Wheel.cs" "%~dp0DlssDownload.cs" "%~dp0Online.cs" "%~dp0LanGuest.cs" "%~dp0..\LanWire.cs" "%~dp0PlayerProfile.cs" "%~dp0Trophies.cs" ^
     /resource:"%~dp0trophy_assets\bronze.png",trophy.bronze.png /resource:"%~dp0trophy_assets\silver.png",trophy.silver.png /resource:"%~dp0trophy_assets\gold.png",trophy.gold.png /resource:"%~dp0trophy_assets\platinum.png",trophy.platinum.png /resource:"%~dp0trophy_assets\trophy.wav",trophy.trophy.wav /resource:"%~dp0trophy_assets\platinum.wav",trophy.platinum.wav /resource:"%~dp0trophy_assets\font.ttf",trophy.font.ttf /resource:"%~dp0trophy_assets\font-LICENSE.txt",trophy.font-LICENSE.txt

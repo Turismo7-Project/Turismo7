@@ -9,6 +9,53 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-21
+
+- FEAT-RT-270 · Rebuilt launcher, local account setup, private invitations, hybrid racing and live network monitoring. Multiplayer is experimental.
+- Launcher renovado, contas locais, convites privados, corridas com conexão híbrida e monitor de rede. Multiplayer experimental.
+- FIX-SGT-480 · Protect keyboard callbacks during close and reopen.
+- Proteção dos eventos do teclado durante fechamento e reabertura.
+- FIX-GT7-279 · Limit texture sharpness changes to eligible filtered surfaces.
+- Ajuste de nitidez limitado às superfícies filtradas compatíveis.
+
+- FEAT-RT-257 · Brazilian Portuguese for graphics and input settings. Choose menu sound volume in About when using a local sound pack.
+- Traduções em Gráficos e Controles. Ajuste os sons do menu em Sobre ao usar um pacote local.
+
+- FEAT-RT-256 · Graphite menus, smooth button edges and a new Play animation. Ctrl+Tab switches pages and Ctrl+Shift+Tab goes back.
+- Menus em grafite, bordas arredondadas e nova animação de Jogar. Ctrl+Tab avança entre páginas e Ctrl+Shift+Tab retorna.
+
+- FEAT-RT-255 · Find weight, torque and power under Units. Use the arrow keys on the new rounded tabs.
+- Encontre peso, torque e potência em Unidades. Use as setas nas novas abas arredondadas.
+
+- FEAT-RT-254 · Compatibility uses the full panel. Press Enter to reach the first match. Profile actions require a selection.
+- Compatibilidade ocupa o painel inteiro. Pressione Enter para ir ao primeiro resultado. Ações de perfil exigem seleção.
+
+- FEAT-RT-253 · Search compatibility results by feature, status or evidence with Ctrl+F.
+- Pesquise por recurso, estado ou evidência em Compatibilidade com Ctrl+F.
+
+- DIAG-SGT-477 · Diagnostic builds distinguish virtual keyboard, keyboard service and dialog events without recording typed text.
+- Compilações de diagnóstico distinguem o teclado virtual, o serviço de teclado e a caixa de diálogo sem registrar o texto digitado.
+
+- FIX-SGT-476 · Prevent a pending frame from drawing a closed virtual keyboard.
+- Impede que um quadro pendente tente desenhar o teclado virtual já fechado.
+
+- FEAT-RT-207 · Compare quality presets before applying them. Open Compatibility for hardware, dependencies and last launch evidence.
+- Compare as predefinições antes de aplicar. Abra Compatibilidade para verificar hardware, dependências e a última execução.
+
+- FEAT-RT-206 · Graphics shows the saved quality preset, recent changes and texture LOD evidence from the last run.
+- Gráficos mostra a predefinição salva, as alterações recentes e o LOD de textura observado na última partida.
+
+- FEAT-RT-205, FIX-GT7-277: Native Quality restores neutral texture filtering and Maximum Quality selects finer texture levels at native resolution, including with DLSS off. Pass the texture preference to the Vulkan renderer.
+
+- DIAG-RT-204: local GT7 Foundation log for Smart Graphics and Game Profiles, verified configuration writes and separate runtime evidence.
+
+- DIAG-RT-201, FEAT-RT-202, FEAT-RT-203: inspect Vulkan extensions and component availability, check native scene recommendations against the selected adapter and display, and preview portable profile changes in English or Brazilian Portuguese.
+
+- DIAG-GT7-276: diagnostic builds log GT7 torque and power preferences after reading them back during initialization.
+
+- FEAT-RT-197, DIAG-RT-198, FEAT-RT-199, FEAT-RT-200: preview graphics settings, inspect adapters and manage portable GT7 preferences from Display or Graphics.
+- FEAT-GT7-275: experimental torque and power units for GT7 1.71. Torque also changes linked spring units.
+
 - FEAT-GT7-998: choose kilograms, pounds or the game language default below Game language on the GT7 Display page. Restart the game through the launcher to apply the selection.
 
 - FIX-RT-192: update packaged launcher help and server diagnostics and label the historical upstream guides.

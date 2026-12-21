@@ -17,7 +17,11 @@ TOOLS_FILES = ('adcpatch.exe', 'grim.ad', 'openGrim.ad', 'adcpatch-README.txt', 
 # FEAT-RT-006: GT7's own built files, also from the Tools target, and where they go: one RyGTS folder runs
 # both games (FEAT-RT-005), so the package carries what only ryGT7's package had.
 GT7_TOOLS_FILES = (('libSceTextToSpeech.prx', 'libs/libSceTextToSpeech.prx'),  # GT7's stubs (runtime/gt7)
-                   ('Turismo7Server.exe', 'server/Turismo7Server.exe'))               # online play (server/)
+                   ('Turismo7Server.exe', 'server/Turismo7Server.exe'),
+                   # FEAT-RT-270: packaged service and optional relay.
+                   ('node.exe', 'server/directory/node.exe'), ('Node-LICENSE.txt', 'licenses/Node-LICENSE.txt'),
+                   *((f'Turismo7Relay{ext}', f'server/relay/Turismo7Relay{ext}')
+                     for ext in ('.dll','.exe','.deps.json','.runtimeconfig.json')))               # online play (server/)
 # FEAT-RT-006: the server's zstd, from the Runtime target's pinned toolchain.
 GT7_RUNTIME_FILES = (('libzstd.dll', 'server/libzstd.dll'), ('zstd-LICENSE.txt', 'server/libzstd-LICENSE.txt'))
 # FEAT-RT-006: folders of GT7's files taken from this repository as they are tracked (shadNet's committed
@@ -26,7 +30,11 @@ REPOSITORY_TREES = (('server/shadnet', 'server/shadnet'), ('server/data', 'serve
 # FIX-RT-072: where defaults go in a package (loader PackagedDefaults.Folder).
 DEFAULTS = 'launcher/defaults/'
 # Files that come from this repository.
-REPOSITORY_FILES = (('loader/launcher/background.png', 'launcher/background.png'),
+REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs'),
+                    ('server/directory/quota.mjs', 'server/directory/quota.mjs'),
+                    ('server/list-worker/worker.js', 'server/list-worker/worker.js'),
+                    ('docs/RELEASE-2.0.0.md', 'Turismo7-2.0.md'),
+                    ('loader/launcher/background.png', 'launcher/background.png'),
                     ('assets/turismo7/logo.png', 'launcher/turismo7.png'),
                     ('assets/turismo7/turismo7.ico', 'launcher/turismo7.ico'),
                     ('AUTHORS.md', 'AUTHORS.md'),
@@ -307,7 +315,7 @@ def assemble(commit, flavor, channel, suffix):
         else:
             place(tool, 'tools/adcpatch/' + ('README.txt' if file == 'adcpatch-README.txt' else file))
     for file, relative in GT7_TOOLS_FILES:
-        place(verify_artifact(tools_folder, file, commit), relative)
+        place(verify_artifact(tools_folder, file, commit, 'data' if file.endswith(('.txt', '.json')) else 'pe'), relative)
     for file, relative in GT7_RUNTIME_FILES:
         place(verify_artifact(runtime_folder, file, commit, 'pe' if file.endswith('.dll') else 'data'), relative)
     check_package_imports(stage)

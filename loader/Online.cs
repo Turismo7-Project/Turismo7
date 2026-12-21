@@ -1,3 +1,4 @@
+﻿// FEAT-RT-259: isolated Turismo7 identity and server directory.
 // Turismo7 launcher: online play. GT7's own servers are replaced by ones a player hosts on their PC
 // (Turismo7Server for GT7's online service, "Vegas", and its rooms; shadNet for PSN sign-in, both in
 // server\ in the Turismo7 folder), and friends join with an invite code. Room races are peer to peer:
@@ -181,12 +182,12 @@ namespace Turismo7
             try
             {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                using (var client = new WebClient())
+                using (var client = new WebClient { Proxy = null })
                 {
-                    var servers = new JavaScriptSerializer().DeserializeObject(client.DownloadString("https://rygt-server-list.rygt7.workers.dev/servers")) as object[];
+                    var servers = new JavaScriptSerializer().DeserializeObject(client.DownloadString("http://127.0.0.1:17891/servers")) as object[];
                     foreach (var server in (servers ?? new object[0]).OfType<Dictionary<string, object>>())
                     {
-                        try { found.Add(new KeyValuePair<string, string>(MakeCode(IPAddress.Parse(Text(server, "address")), Convert.ToInt32(server["port"]), Text(server, "token")), Text(server, "name") + " (public)")); }
+                        try { found.Add(new KeyValuePair<string, string>(MakeCode(IPAddress.Parse(Text(server, "address")), Convert.ToInt32(server["port"]), Text(server, "token")), Text(server, "name") + " (Turismo7)")); }
                         catch (Exception) { }  // one bad entry does not hide the others
                     }
                 }
@@ -196,12 +197,13 @@ namespace Turismo7
         }
 
         /// What says this PC owns its online IDs on the servers it joins (kept in the GT7 profile).
-        public static string Secret(string root)
+        public static string Secret(string root, string target = "local")
         {
-            string secret = Get(ReadIni(root), "online_secret");
+            string field = "turismo7_online_secret_" + target;
+            string secret = Get(ReadIni(root), field);
             if (secret.Length > 0) return secret;
             secret = NewToken();
-            WriteIni(root, new Dictionary<string, string> { { "online_secret", secret } });
+            WriteIni(root, new Dictionary<string, string> { { field, secret } });
             return secret;
         }
 
@@ -393,6 +395,8 @@ namespace Turismo7
         public static Dictionary<string, object> Get(string url, int timeoutMs)
         {
             var request = (HttpWebRequest)WebRequest.Create(url);
+            request.AllowAutoRedirect = false;
+            request.Proxy = null;
             request.Timeout = timeoutMs;
             request.ReadWriteTimeout = timeoutMs;
             try
@@ -412,13 +416,59 @@ namespace Turismo7
             }
         }
 
-        public const string AccountService = "https://rygt-server-list.rygt7.workers.dev/account/";
+        // FEAT-RT-259: start only for an explicit online action. The child owns the listener.
+        static readonly object serviceGate = new object();
+        static Process service;
+        public static void EnsureDirectory()
+        {
+            lock (serviceGate)
+            {
+                if (service != null && !service.HasExited) return;
+                string folder = AppDomain.CurrentDomain.BaseDirectory;
+                string node = Path.Combine(folder, "server", "directory", "node.exe");
+                string script = Path.Combine(folder, "server", "directory", "local.mjs");
+                if (!Path.IsPathRooted(node) || !File.Exists(node) || !File.Exists(script))
+                    throw new InvalidOperationException("Turismo7 local service is missing.");
+                var info = new ProcessStartInfo(node, "\"" + script + "\" --launcher") {
+                    WorkingDirectory = Path.GetDirectoryName(script), CreateNoWindow = true,
+                    UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true
+                };
+                info.EnvironmentVariables.Remove("NODE_OPTIONS");
+                var child = Process.Start(info);
+                var line = child.StandardOutput.ReadLineAsync();
+                if (!line.Wait(8000) || line.Result != "Turismo7 ready")
+                {
+                    child.StandardInput.Close();
+                    child.Dispose();
+                    throw new InvalidOperationException("Turismo7 could not start its local service. Check port 17891.");
+                }
+                service = child;
+            }
+        }
+
+        public const string LocalServer = "127.0.0.1:7890";
+        public static string SelectedServer(string saved, string accepted)
+        {
+            return !String.IsNullOrEmpty(accepted) && saved == accepted ? accepted : LocalServer;
+        }
+
+        public static Dictionary<string, object> JoinCompatible(string root, string id, string host, int port, string token)
+        {
+            // A third-party invite receives only a separate, target-specific secret.
+            string target = host + "_" + port + "_" + id;
+            return Get("http://" + host + ":" + port + "/rygt/invite/join?token=" + Uri.EscapeDataString(token) +
+                "&online=" + Uri.EscapeDataString(id) + "&secret=" + Uri.EscapeDataString(Secret(root, target)), 15000);
+        }
+
+        public const string AccountService = "http://127.0.0.1:17891/account/";
 
         /// POST of JSON to the account service; the JSON reply, also for errors it answers with a message.
         public static Dictionary<string, object> Post(string url, Dictionary<string, object> values, int timeoutMs)
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var request = (HttpWebRequest)WebRequest.Create(url);
+            request.AllowAutoRedirect = false;
+            request.Proxy = null;
             request.Method = "POST";
             request.ContentType = "application/json";
             request.Timeout = timeoutMs;
@@ -446,26 +496,27 @@ namespace Turismo7
         public static bool SignedIn(string root)
         {
             var ini = ReadIni(root);
-            return Get(ini, "online_id").Length > 0 && Get(ini, "account_key").Length > 0 && Get(ini, "account_pass").Length > 0;
+            return Get(ini, "online_id").Length > 0 && Get(ini, "turismo7_account_key").Length > 0 && Get(ini, "turismo7_account_pass").Length > 0;
         }
 
         /// A pass for hosts to check: a new one from the account service, or the saved one when the
         /// service cannot be reached (it lasts 30 days).
         public static string FreshPass(string root)
         {
+            if (!SignedIn(root)) return "";
             var ini = ReadIni(root);
             try
             {
                 var reply = Post(AccountService + "check", new Dictionary<string, object> {
-                    { "online", Get(ini, "online_id") }, { "password", Get(ini, "account_key") } }, 10000);
+                    { "online", Get(ini, "online_id") }, { "password", Get(ini, "turismo7_account_key") } }, 10000);
                 if (Text(reply, "result") == "True")
                 {
-                    WriteIni(root, new Dictionary<string, string> { { "account_pass", Text(reply, "pass") } });
+                    WriteIni(root, new Dictionary<string, string> { { "turismo7_account_pass", Text(reply, "pass") } });
                     return Text(reply, "pass");
                 }
             }
             catch (WebException) { }
-            return Get(ini, "account_pass");
+            return Get(ini, "turismo7_account_pass");
         }
 
         /// What goes to the account service instead of the password a player types, so it never
@@ -473,7 +524,7 @@ namespace Turismo7
         /// does the same.
         public static string AccountKey(string onlineId, string password)
         {
-            byte[] salt = Encoding.UTF8.GetBytes("ryGT7:" + onlineId.ToLowerInvariant() + "\0\0\0\u0001");
+            byte[] salt = Encoding.UTF8.GetBytes("Turismo7:" + onlineId.ToLowerInvariant() + "\0\0\0\u0001");
             using (var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(password)))
             {
                 byte[] round = hmac.ComputeHash(salt), key = (byte[])round.Clone();
@@ -516,15 +567,179 @@ namespace Turismo7
         }
     }
 
+    // FEAT-RT-269. Non-modal, independent from the game's window and render loop.
+    sealed class RaceMonitor : Form {
+        readonly Func<string> poll,usage;
+        readonly bool pt;
+        readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer{Interval=1000};
+        readonly Font title=Dark.Semibold(16),normal=Dark.Ui(10),strong=Dark.Semibold(10),small=Dark.Ui(9),number=Dark.Mono(10);
+        readonly Color blue=Color.FromArgb(118,189,255),gold=Color.FromArgb(255,196,98);
+        bool reading,fetching,failed;
+        string latest="";
+        double[] values;
+        DateTime next=DateTime.MinValue,stamp,day;
+        string L(string en,string br){return pt?br:en;}
+        internal RaceMonitor(bool portuguese,Func<string> snapshot,Func<string> quota){
+            pt=portuguese;poll=snapshot;usage=quota;
+            Text="Turismo7   /   "+L("Network monitor","Monitor de rede");
+            BackColor=Dark.Back;ForeColor=Dark.Text;DoubleBuffered=true;
+            StartPosition=FormStartPosition.CenterScreen;
+            AutoScaleMode=AutoScaleMode.None;
+            ClientSize=new Size(840,700);MinimumSize=new Size(620,490);
+            MaximizeBox=true;ResizeRedraw=true;
+            timer.Tick+=delegate{UpdateData();};
+            Shown+=delegate{UpdateData();timer.Start();};
+        }
+        protected override void Dispose(bool disposing){
+            if(disposing){timer.Dispose();title.Dispose();normal.Dispose();strong.Dispose();small.Dispose();number.Dispose();}
+            base.Dispose(disposing);
+        }
+        void LoadAsync(Func<string> read,Action<string> done){
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate{
+                string data="";
+                try{data=read()??"";}catch(Exception){}
+                try{BeginInvoke((MethodInvoker)delegate{if(!IsDisposed)done(data);});}catch(InvalidOperationException){}
+            });
+        }
+        internal static double[] Quota(string raw,DateTime today){
+            string[] f=raw.Trim().Split('|');var a=new double[4];
+            if(f.Length!=5||f[0]!=today.ToString("yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture))return null;
+            for(int i=0;i<4;i++)if(!double.TryParse(f[i+1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out a[i])||
+                double.IsNaN(a[i])||double.IsInfinity(a[i])||a[i]<0)return null;
+            return new[]{a[0],a[1]+a[2]/20.0,a[3]};
+        }
+        void UpdateData(){
+            if(WindowState==FormWindowState.Minimized)return;
+            if(!reading){
+                reading=true;
+                LoadAsync(poll,delegate(string data){reading=false;latest=data;Invalidate();});
+            }
+            var now=DateTime.UtcNow;
+            if(day!=now.Date){day=now.Date;next=DateTime.MinValue;values=null;failed=false;Invalidate();}
+            if(usage!=null && !fetching && now>=next){
+                fetching=true;
+                LoadAsync(usage,delegate(string data){
+                    fetching=false;
+                    var received=DateTime.UtcNow;
+                    var fresh=Quota(data,received.Date);
+                    failed=fresh==null;
+                    if(!failed){values=fresh;stamp=received;}
+                    next=received.AddSeconds(60);Invalidate();
+                });
+            }
+        }
+        static void LabelAt(Graphics g,string text,Font font,Color color,float x,float y,float w,float h,bool right=false){
+            using(var b=new SolidBrush(color))
+            using(var format=new StringFormat{Alignment=right?StringAlignment.Far:StringAlignment.Near,LineAlignment=StringAlignment.Center,
+                Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap})
+                g.DrawString(text,font,b,new RectangleF(x,y,w,h),format);
+        }
+        static void Rect(Graphics g,Color c,float x,float y,float w,float h){
+            using(var b=new SolidBrush(c))g.FillRectangle(b,x,y,w,h);
+        }
+        protected override void OnPaint(PaintEventArgs e){
+            base.OnPaint(e);
+            var g=e.Graphics;
+            float scale=Math.Min(ClientSize.Width/840f,ClientSize.Height/700f);
+            if(scale<=0)return;
+            g.TranslateTransform((ClientSize.Width-840*scale)/2,(ClientSize.Height-700*scale)/2);g.ScaleTransform(scale,scale);
+            g.TextRenderingHint=System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            var parts=latest.Split(';');var header=parts[0].Split('|');
+            bool online=header.Length==4 && header[0]=="V1";
+            Rect(g,Dark.Accent,24,19,5,24);
+            LabelAt(g,L("Network monitor","Monitor de rede"),title,Dark.Text,39,12,390,38);
+            LabelAt(g,online?(parts.Length-1)+" "+L("opponents","adversários")+"   /   "+DateTime.Now.ToString("HH:mm:ss"):L("Waiting for session","Aguardando sessão"),strong,online?Dark.Ready:Dark.DimText,440,15,375,32,true);
+            string counters=online?L("This PC     •     Direct packets  ","Neste PC     •     Pacotes diretos  ")+header[2]+"      /      Cloudflare  "+header[3]:L("Open a compatible group session to see players.","Abra uma sessão de grupo compatível para ver os jogadores.");
+            LabelAt(g,counters,normal,Dark.DimText,24,50,792,23);
+            Rect(g,Dark.Card,24,83,792,28);
+            LabelAt(g,L("PLAYER","JOGADOR"),strong,Dark.Heading,38,83,270,28);
+            LabelAt(g,L("RACE CONNECTION","CONEXÃO DE CORRIDA"),strong,Dark.Heading,326,83,315,28);
+            LabelAt(g,"PING",strong,Dark.Heading,640,83,160,28,true);
+            if(online)for(int i=1;i<parts.Length && i<=15;i++){
+                var row=parts[i].Split('|');int ms;
+                if(row.Length!=4 || !int.TryParse(row[3],out ms))continue;
+                int y=111+(i-1)*23;
+                if(i%2==1)Rect(g,Dark.Panel,24,y,792,23);
+                LabelAt(g,row[0]=="0"?L("Host","Anfitrião"):row[1],number,Dark.Text,38,y,280,23);
+                bool direct=row[2]=="D",mixed=row[2]=="M";
+                Color state=direct?Dark.Ready:mixed?gold:blue;
+                Rect(g,state,327,y+8,7,7);
+                LabelAt(g,direct?L("Direct UDP","UDP direto"):mixed?L("Mixed • UDP + Cloudflare","Misto • UDP + Cloudflare"):"Cloudflare",normal,state,342,y,310,23);
+                LabelAt(g,ms<0?"—":ms==0?"< 1 ms":ms+" ms",number,ms<0?Dark.DimText:ms>=150?gold:Dark.Text,665,y,135,23,true);
+            }
+            if(!online||parts.Length==1)LabelAt(g,L("No remote players connected","Nenhum jogador remoto conectado"),normal,Dark.DimText,38,124,690,32);
+            LabelAt(g,L("Ping is round-trip time. Mixed shows UDP ping with relay traffic in the last 8 s. A dash means no recent sample.",
+                "Ping de ida e volta. Misto mostra o ping UDP com tráfego pelo intermediário nos últimos 8 s. Traço indica falta de amostra."),small,Dark.DimText,24,457,796,25);
+            Rect(g,Dark.Line,24,492,792,1);
+            LabelAt(g,L("Cloudflare Free   /   Account today","Cloudflare Free   /   Conta hoje"),strong,Dark.Text,24,502,390,26);
+            if(usage==null){
+                LabelAt(g,L("Account usage requires host analytics setup. See the 2.0 guide.","Uso da conta disponível com a configuração do operador. Consulte o guia 2.0."),normal,Dark.DimText,24,540,790,32);return;
+            }
+            var reset=DateTime.UtcNow.Date.AddDays(1).ToLocalTime();
+            LabelAt(g,L("Resets at ","Renova às ")+reset.ToString("HH:mm")+L(" local time"," (hora local)"),normal,Dark.DimText,450,502,365,26,true);
+            if(values!=null && day==DateTime.UtcNow.Date){
+                string[] labels={L("Worker requests","Requisições do Worker"),L("Durable Objects • est.","Durable Objects • estimativa"),L("Duration (GB·s)","Duração (GB·s)")};
+                for(int i=0;i<3;i++){
+                    float x=24+i*268;double max=i==2?13000:100000;
+                    double pct=values[i]*100/max;
+                    Color c=pct>=95?Dark.AccentText:pct>=80?gold:Dark.Ready;
+                    Rect(g,Dark.Card,x,537,256,93);
+                    LabelAt(g,labels[i],small,Dark.DimText,x+10,543,236,22);
+                    LabelAt(g,values[i].ToString(i==0?"N0":"N2")+" / "+max.ToString("N0"),strong,Dark.Text,x+10,566,236,23);
+                    LabelAt(g,pct.ToString("N2")+"%",small,c,x+10,591,235,23,true);
+                    Rect(g,Dark.Border,x+10,601,155,4);
+                    if(pct>0)Rect(g,c,x+10,601,Math.Max(1,(float)Math.Min(155,pct*1.55)),4);
+                }
+            }else LabelAt(g,failed?L("No data. Check the operator login.","Dados indisponíveis. Confira o login da conta na Cloudflare."):L("Checking Cloudflare…","Consultando a Cloudflare…"),normal,Dark.DimText,24,540,780,34);
+            string when=values==null?"":L("Checked at ","Consulta às ")+stamp.ToLocalTime().ToString("HH:mm:ss")+"   •   ";
+            LabelAt(g,when+(failed?L("Refresh failed. Retrying in 1 min.","Falha ao atualizar. Nova tentativa em 1 min."):L("Refresh every minute. Cloudflare analytics can be delayed.","Atualização a cada minuto. A Cloudflare pode informar o uso com atraso.")),small,failed?gold:Dark.DimText,24,635,794,24);
+            LabelAt(g,L("Durable Objects: requests + incoming WebSocket messages / 20. Separate limits, shared across the account.",
+                "Durable Objects: requisições + mensagens WebSocket recebidas / 20. Limites separados para toda a conta."),small,Dark.DimText,24,660,792,22);
+        }
+    }
+
     partial class LoaderForm
     {
         TextBox joinCode, accountId; // the online ID is only on the Account page
         ComboBox hostAddress;
         Label hostState, inviteCode, joinState, onlineState;
         ToggleRow onlineSwitch;
+        // FEAT-RT-269. Account credentials remain outside the launcher and guest package.
+        RaceMonitor monitor;
+        string ReadUsage(){
+            if(GuestInstall)return "";
+            // FEAT-RT-270: only configured operators query account totals.
+            string script=Path.Combine(root,"server","directory","quota.mjs");
+            if(!File.Exists(script)||!File.Exists(Path.Combine(root,"user","cloudflare-analytics.txt")))return "";
+            string node=Path.Combine(root,"server","directory","node.exe");
+            if(!Path.IsPathRooted(node)||!File.Exists(node))return "";
+            var info=new ProcessStartInfo(node,"\""+script+"\""){
+                UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Path.GetDirectoryName(script),
+                RedirectStandardOutput=true,RedirectStandardError=true
+            };
+            info.EnvironmentVariables.Remove("NODE_OPTIONS");
+            using(var child=Process.Start(info)){
+                var output=child.StandardOutput.ReadToEndAsync();
+                child.BeginErrorReadLine();
+                if(!child.WaitForExit(28000)){try{child.Kill();}catch{}return "";}
+                return child.ExitCode==0 && output.Wait(1000)?output.Result:"";
+            }
+        }
         bool refreshingOnline;
         Button startHosting, stopHosting;
+        // FEAT-RT-260: the guest uses a separate, disposable installation.
+        LanGuest guest;
+        string lanInvite;
+        bool groupHosting;
+        bool GuestInstall { get { return File.Exists(Path.Combine(root,"Turismo7-LAN-Guest.txt")); } }
         bool preparingServer;
+        bool localAccountReady;
+        bool sharingServer; // FEAT-RT-259: only an explicit host action allows remote clients.
+        // FEAT-RT-262: never publish a public listener automatically.
+        TextBox internetIp;
+        CheckBox sharedRelay; // FEAT-RT-266
+        CheckBox automatic; // FEAT-RT-264
+        CheckBox relayLocal; // FEAT-RT-263
         CheckBox listPublicly;
         FlowLayoutPanel serverList;
         TextBox serverAddress;
@@ -538,37 +753,46 @@ namespace Turismo7
         /// The Online page: host (start the servers, show the invite code), join (enter a code), play.
         void BuildOnlinePage()
         {
-            var page = NewPage("Online", "Online",
-                "Host GT7's online service on this PC and invite friends with a code (joining a friend is in Settings > Account). " +
-                "Room races are peer to peer, so every player needs to reach the others: the same network, a VPN " +
-                "(Radmin VPN, Tailscale), or the internet with port 3658 forwarded on every player's router.");
+            var page = NewPage("Online","Online", "Automatic invites try IPv6 or IPv4, then direct UDP for racing. TLS stays available.");
             var ini = OnlinePlay.ReadIni(root);
 
             // Host.
             var host = Section(page, "Host");
             host.Controls.Add(Hint("Runs GT7's online service on this PC. " +
                                    "Friends join with the invite code below; you play too, with the online ID from Settings > Account."));
-            host.Controls.Add(FieldLabel("Friends reach this PC at"));
+            sharedRelay=new CheckBox { Text=Translate("Shared relay (CGNAT)"),AutoSize=true,Checked=File.Exists(Path.Combine(root,"Turismo7Relay.host")) };
+            host.Controls.Add(sharedRelay);
+            automatic=new CheckBox { Text=Translate("Automatic internet (IPv6 / NAT-PMP)"),AutoSize=true,Checked=true };
+            host.Controls.Add(automatic);
+            relayLocal=new CheckBox { Text=Translate("Turismo7 Relay (local test)"),AutoSize=true,Checked=true };
+            host.Controls.Add(relayLocal);
+            var adapterLabel=FieldLabel("Friends reach this PC at");
+            host.Controls.Add(adapterLabel);
             var addressRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0), BackColor = Color.Transparent };
-            // Editable: an internet address can be typed in when Find my internet address cannot get it.
+            // FEAT-RT-260: only a private IPv4 address assigned to this PC can be used.
             hostAddress = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 420, Margin = new Padding(0, 0, 8, 0) };
-            addresses = OnlinePlay.LocalAddresses();
+            addresses = OnlinePlay.LocalAddresses().Where(a => Turismo7.Lan.Wire.Select(IPAddress.Parse(a.Key),true)!=null).ToList();
             string savedAddress = OnlinePlay.Get(ini, "invite_address");
-            if (savedAddress.Length > 0 && !addresses.Any(a => a.Key == savedAddress))
-                addresses.Insert(0, new KeyValuePair<string, string>(savedAddress, "internet, ports forwarded"));
             foreach (var address in addresses) hostAddress.Items.Add(address.Key + "   (" + address.Value + ")");
             if (hostAddress.Items.Count > 0) hostAddress.SelectedIndex = Math.Max(0, addresses.FindIndex(a => a.Key == savedAddress));
             hostAddress.SelectedIndexChanged += delegate { ShowInviteCode(); };
             hostAddress.TextChanged += delegate { ShowInviteCode(); };
-            var findPublic = new Button { Text = "Find my internet address", AutoSize = true, Margin = new Padding(0) };
-            findPublic.Click += delegate { FindPublicAddress(); };
             addressRow.Controls.Add(hostAddress);
-            addressRow.Controls.Add(findPublic);
             host.Controls.Add(addressRow);
-            host.Controls.Add(Hint("For friends over the internet, forward these ports on your router to this PC: TCP and UDP " +
-                                   OnlinePlay.ServerPort + " (online service and its relay for players who cannot reach each other), TCP " +
-                                   OnlinePlay.ShadNetPort + " and " + OnlinePlay.ShadNetWebApiPort +
-                                   " (shadNet) and TCP and UDP " + OnlinePlay.P2PPort + " (the game), then use your internet address."));
+            var directLabel=FieldLabel("Direct internet - public IPv4 (optional)");
+            host.Controls.Add(directLabel);
+            internetIp=new TextBox {Width=220,MaxLength=15};
+            host.Controls.Add(internetIp);
+            Action modes=delegate{
+                automatic.Visible=!sharedRelay.Checked;
+                relayLocal.Visible=!sharedRelay.Checked && !automatic.Checked;
+                addressRow.Visible=adapterLabel.Visible=internetIp.Visible=directLabel.Visible=!sharedRelay.Checked && !automatic.Checked && !relayLocal.Checked;
+            };
+            sharedRelay.CheckedChanged+=delegate{modes();};
+            automatic.CheckedChanged+=delegate{modes();};
+            relayLocal.CheckedChanged+=delegate{modes();};
+            modes();
+            host.Controls.Add(Hint("Keep the launcher open. Only use the direct IPv4 option with a reachable TCP port 17892."));
             var hostButtons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 10, 0, 0), BackColor = Color.Transparent };
             startHosting = new Button { Text = "Start hosting", AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
             stopHosting = new Button { Text = "Stop hosting", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
@@ -578,10 +802,10 @@ namespace Turismo7
             serverStatus.Click += delegate { try { Process.Start("http://127.0.0.1:" + OnlinePlay.ServerPort + "/"); } catch (Exception) { } };
             hostButtons.Controls.AddRange(new Control[] { startHosting, stopHosting, serverStatus });
             host.Controls.Add(hostButtons);
-            listPublicly = new CheckBox { Text = "List my server publicly (anyone can join, and everyone can see this PC's internet address)", AutoSize = true,
+            listPublicly = new CheckBox { Text = "List my server in the local Turismo7 directory", AutoSize = true,
                                           Checked = OnlinePlay.Get(ini, "public_server") == "1", Margin = new Padding(0, 8, 0, 0) };
             listPublicly.CheckedChanged += delegate { OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "public_server", listPublicly.Checked ? "1" : "0" } }); };
-            host.Controls.Add(listPublicly);
+            listPublicly.Visible = false;
             hostState = Hint("");
             host.Controls.Add(hostState);
             host.Controls.Add(FieldLabel("Invite code"));
@@ -591,20 +815,44 @@ namespace Turismo7
             var copyCode = new Button { Text = "Copy", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
             var newCode = new Button { Text = "New code", AutoSize = true, Margin = new Padding(0) };
             copyCode.Click += delegate {
-                string hostAddressText, token;
-                int port;
-                if (!OnlinePlay.ReadCode(inviteCode.Text, out hostAddressText, out port, out token)) return;
-                Clipboard.SetText(inviteCode.Text);
+                if (!sharingServer) return;
+                try {
+                    lanInvite = ReadLanInvite();
+                    ShowInviteCode();
+                    if (String.IsNullOrEmpty(lanInvite)) { SetStatus("Invite expired or already used."); return; }
+                } catch(Exception) { SetStatus("Host session first."); return; }
+                Clipboard.SetText(lanInvite);
                 SetStatus(Translate("Invite code copied."));
             };
             newCode.Click += delegate { NewInviteCode(); };
             codeRow.Controls.AddRange(new Control[] { copyCode, newCode });
+            var roster=new Button {Text=Translate("Guests"),AutoSize=true};
+            roster.Click+=delegate{
+                if(!sharingServer||!groupHosting)return;
+                try{
+                    var ids=ReadLanInvite("list").Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
+                    if(ids.Length==0){SetStatus(Translate("No guests connected."));return;}
+                    using(var dialog=new Form{Text=Translate("Guests"),Width=360,Height=320,StartPosition=FormStartPosition.CenterParent}){
+                        var box=new ListBox{Dock=DockStyle.Fill};box.Items.AddRange(ids);
+                        var kick=new Button{Text=Translate("Remove guest"),Dock=DockStyle.Bottom,Height=40};
+                        kick.Click+=delegate{
+                            if(box.SelectedIndex<0)return;
+                            string id=(string)box.SelectedItem;
+                            if(MessageBox.Show(dialog,Translate("Remove guest")+" "+id+"?",dialog.Text,MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                            try{if(ReadLanInvite("remove/"+id)=="OK")box.Items.Remove(id);}
+                            catch(Exception){MessageBox.Show(dialog,Translate("Could not update the group."));}
+                        };
+                        dialog.Controls.Add(box);dialog.Controls.Add(kick);dialog.ShowDialog(this);
+                    }
+                }catch(Exception){SetStatus(Translate("Could not update the group."));}
+            };
+            codeRow.Controls.Add(roster);
             host.Controls.Add(codeRow);
-            host.Controls.Add(Hint("A new code stops older ones working for friends who have not joined yet."));
+            host.Controls.Add(Hint("Shared relay: Copy for the first guest, then New code for each additional guest. Each invite lasts 15 minutes."));
 
             // Servers on this network.
             var servers = Section(page, "Servers");
-            servers.Controls.Add(Hint("Finds public servers and servers on your home network, or type a local address. No code needed."));
+            servers.Controls.Add(Hint("Legacy compatible servers only. For Turismo7 LAN, paste your private invite under Account."));
             serverList = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(0, 6, 0, 0), BackColor = Color.Transparent };
             servers.Controls.Add(serverList);
             serverAddress = OnlineField(servers, "Server address (optional)", "");
@@ -626,16 +874,28 @@ namespace Turismo7
                 RefreshOnline();
             };
             play.Controls.Add(onlineSwitch);
-            play.Controls.Add(Hint("When on, Play starts GT7 connected to your online server (the one you host or joined in " +
-                                   "Settings > Account), so you can race with friends. When off, GT7 starts offline and stays off the network."));
+            play.Controls.Add(Hint("Turismo7 uses this PC by default. An invite applies to this session only (" +
+                                   "Settings > Account). Turn off for offline play."));
             onlineState = Hint("");
             play.Controls.Add(onlineState);
-            var firewall = new Button { Text = "Allow through firewall", AutoSize = true, Margin = new Padding(0, 10, 0, 6) };
-            firewall.Click += delegate { AllowThroughFirewall(); };
-            play.Controls.Add(firewall);
-            play.Controls.Add(Hint("Allow through firewall lets the other players' games in (GT7.exe, and the host's server ports) " +
-                                   "on every network type. Windows asks for administrator rights."));
-
+            // FEAT-RT-269. Keep the monitor usable while the game is running.
+            var routes=new Button{Text=Translate("Network monitor"),AutoSize=true};
+            routes.Click+=delegate{
+                if(monitor==null||monitor.IsDisposed){
+                    monitor=new RaceMonitor(state.Language==LauncherText.Portuguese,delegate{
+                        var current=guest;
+                        if(current!=null)return current.Snapshot();
+                        if(sharingServer&&groupHosting)return ReadLanInvite("monitor");
+                        return "";
+                    },GuestInstall||!File.Exists(Path.Combine(root,"user","cloudflare-analytics.txt"))?null:(Func<string>)ReadUsage);
+                    monitor.Show();
+                }else{
+                    if(monitor.WindowState==FormWindowState.Minimized)monitor.WindowState=FormWindowState.Normal;
+                    monitor.Activate();
+                }
+            };
+            play.Controls.Add(routes);
+            if (GuestInstall) { host.Visible = false; servers.Visible = false; }
             ShowInviteCode();
             RefreshOnline();
         }
@@ -664,8 +924,8 @@ namespace Turismo7
         {
             return Process.GetProcessesByName(name).Where(p =>
             {
-                try { return p.MainModule.FileName.StartsWith(folder, StringComparison.OrdinalIgnoreCase); }
-                catch (Exception) { return true; }
+                try { return String.Equals(Path.GetDirectoryName(p.MainModule.FileName), Path.GetFullPath(folder), StringComparison.OrdinalIgnoreCase); }
+                catch (Exception) { return false; }
             }).ToArray();
         }
 
@@ -703,27 +963,34 @@ namespace Turismo7
             }
         }
 
+        static string ReadLanInvite(string command=null)
+        {
+            var request=(HttpWebRequest)WebRequest.Create("http://"+OnlinePlay.LocalServer+"/turismo7/lan/"+(command==null?"invite":"group/"+command));
+            if(command!=null){request.Method="POST";request.ContentLength=0;}
+            request.Proxy=null; request.AllowAutoRedirect=false; request.Timeout=4000;
+            request.Headers["X-Turismo7-Launcher"]="1";
+            using(var response=request.GetResponse())
+            using(var reader=new StreamReader(response.GetResponseStream())) return reader.ReadToEnd().Trim();
+        }
         void ShowInviteCode()
         {
-            IPAddress address;
-            if (SelectedAddress == null || !IPAddress.TryParse(SelectedAddress, out address))
-            {
-                inviteCode.Text = "-";
-                return;
-            }
-            inviteCode.Text = OnlinePlay.MakeCode(address, OnlinePlay.ServerPort, InviteToken());
-            OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "invite_address", address.ToString() } });
+            inviteCode.Text=sharingServer && !String.IsNullOrEmpty(lanInvite) ? Translate("Private invite ready") : "-";
         }
-
         void NewInviteCode()
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(TokenPath));
-            File.WriteAllText(TokenPath, OnlinePlay.NewToken());
-            ShowInviteCode();
-            if (Hosting) StartHosting();  // RyGTServer takes the new token on a restart
+            // FEAT-RT-267: never restart an active group for another invite.
+            if(sharingServer && groupHosting){
+                try{
+                    string next=ReadLanInvite("next");
+                    if(next.Length==0){SetStatus(Translate("No free slots. Unused invites reserve a slot for 15 minutes."));return;}
+                    lanInvite=next;ShowInviteCode();Clipboard.SetText(next);SetStatus(Translate("Invite code copied."));
+                }catch(Exception){SetStatus(Translate("Could not update the group."));}
+                return;
+            }
+            if (sharingServer && MessageBox.Show(this,"Restart hosting? The existing guest will disconnect.",
+                LauncherVersion.Product,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes) StartHosting();
         }
 
-        /// Adds this PC's internet address (for friends reaching it through forwarded ports) to the list.
         void FindPublicAddress()
         {
             SetStatus("Asking api.ipify.org for this PC's internet address...");
@@ -753,48 +1020,34 @@ namespace Turismo7
             if (InvokeRequired) { BeginInvoke(new Action(RefreshOnline)); return; }
             var ini = OnlinePlay.ReadIni(root);
             bool hosting = Hosting;
-            hostState.Text = hosting ? "Hosting: the Turismo7 online services are running." : "Not hosting.";
-            startHosting.Text = hosting ? "Restart hosting" : "Start hosting";
+            hostState.Text = hosting && !sharingServer ? "Turismo7 - local server" : hosting ? "Hosting: the Turismo7 online services are running." : "Not hosting.";
+            startHosting.Text = Translate(hosting ? "Restart session" : "Host session");
             stopHosting.Enabled = hosting;
-            string server = OnlinePlay.Get(ini, "online_server");
+            string server = OnlinePlay.SelectedServer(OnlinePlay.Get(ini, "online_server"), acceptedServer);
             string id = OnlinePlay.Get(ini, "online_id");
             refreshingOnline = true;
             onlineSwitch.Checked = OnlinePlay.Enabled(root);
             refreshingOnline = false;
             if (!OnlinePlay.Enabled(root))
                 onlineState.Text = "";
-            else if (server.Length == 0)
-                onlineState.Text = "No online account yet: make one in Settings > Account (host or join a friend).";
-            else if (server.StartsWith("127.0.0.1"))
-                onlineState.Text = "Online as " + id + " on this PC's server" + (hosting ? "." : " - start hosting first, or GT7 finds no server.");
+            // FEAT-RT-259: never probe an inherited address when opening Settings.
+            else if (!OnlinePlay.SignedIn(root) || server.Length == 0)
+                onlineState.Text = "Sign in to Turismo7 or play offline.";
+            else if (server == "127.0.0.1:" + OnlinePlay.ServerPort)
+                onlineState.Text = "Turismo7 - " + id + " (local)";
             else
-            {
-                string text = "Online as " + id + " on the server at " + server + ".";
-                onlineState.Text = text;
-                int colon = server.LastIndexOf(':'), port;
-                // FIX-RT-187: BuildPages refreshes while the launcher is still creating its window.
-                if (IsHandleCreated && colon > 0 && int.TryParse(server.Substring(colon + 1), out port))
-                {
-                    var thread = new Thread(delegate ()
-                    {
-                        int ms = OnlinePlay.Ping(server.Substring(0, colon), port);
-                        if (IsDisposed || !IsHandleCreated) return;
-                        try
-                        {
-                            BeginInvoke(new Action(delegate
-                            {
-                                if (onlineState.Text == text) onlineState.Text = text + (ms < 0 ? " Ping: no answer." : " Ping: " + ms + " ms.");
-                            }));
-                        }
-                        catch (InvalidOperationException) { } // The window closed while the ping was running.
-                    });
-                    thread.IsBackground = true;
-                    thread.Start();
-                }
-            }
+                onlineState.Text = "Turismo7 - " + id + " (" + server + ")";
             onlineState.Visible = onlineState.Text.Length > 0;
+            // FEAT-RT-265: report only a confirmed UDP path.
+            if (GuestInstall) onlineState.Text = guest==null ? Translate("Online - paste invite in Account") : "Online - "+guest.Id+(guest.PathUdp==null?"":guest.PathUdp.Active?" (UDP)":" (TLS)");
             if (accountState != null)
             {
+                if (GuestInstall) {
+                    signOut.Visible=false;
+                    accountState.Text=guest==null?Translate("Paste your Turismo7 invite below."):"Online - "+guest.Id;
+                    accountId.Text=guest==null?"":guest.Id;
+                    return;
+                }
                 accountState.Text = !OnlinePlay.SignedIn(root) ? "Not signed in. You can play offline without an account."
                     : "Signed in as " + id + (!HasAccount ? ". Join a friend or host your own server to play online." :
                                               server.StartsWith("127.0.0.1") ? " on this PC's server." : " on the server at " + server + ".");
@@ -814,9 +1067,11 @@ namespace Turismo7
 
         /// Starts shadNet and RyGTServer (with the invite token), makes this player's account and
         /// points the game at this PC.
-        void StartHosting(Action done = null)
+        void StartHosting(Action done = null, bool share = true)
         {
-            if (!OnlinePlay.SignedIn(root)) { AskForSignIn(delegate { RefreshOnline(); StartHosting(done); }); return; }
+            if(GuestInstall || guest!=null || preparingServer)return;
+            if (share && Running("Gran Turismo 7",root).Length>0) { MessageBox.Show(this,Translate("Close GT7 before restarting hosting.")); return; }
+            if (!OnlinePlay.SignedIn(root)) { AskForSignIn(delegate { RefreshOnline(); StartHosting(done, share); }); return; }
             string id = accountId.Text.Trim();
             if (!ValidOnlineId(id)) { AskForOnlineId(); return; }
             string shadnetExe = Path.Combine(ShadNetFolder, "shadnet.exe"), serverExe = DistributionTools.Server(ServerFolder);
@@ -827,8 +1082,40 @@ namespace Turismo7
             }
             // A VPN address is this PC's address for the other players too; an internet or LAN one
             // is not (the game finds its own on the route to the server).
-            string address = SelectedAddress;
-            bool vpn = hostAddress.SelectedIndex >= 0 && new[] { "Radmin VPN", "Tailscale", "ZeroTier", "Hamachi" }.Contains(addresses[hostAddress.SelectedIndex].Value);
+            bool cloud=share && sharedRelay!=null && sharedRelay.Checked;
+            // FEAT-RT-268. Explicit consent per hosted session.
+            bool hybrid=false;
+            if(cloud){
+                var choice=MessageBox.Show(this,Translate("Prefer direct UDP? Players who opt in can see each other's public IP. Yes: hybrid. No: relay only. Cancel: stop."),LauncherVersion.Product,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+                if(choice==DialogResult.Cancel)return;
+                hybrid=choice==DialogResult.Yes;
+                try{Turismo7.Lan.Wire.Shared.Settings();}
+                catch(Exception){MessageBox.Show(this,Translate("Shared relay not configured for this host."));return;}
+            }
+            bool auto=!cloud && share && automatic!=null && automatic.Checked;
+            if(auto && MessageBox.Show(this,Translate("Allow incoming IPv6 or IPv4 and a temporary NAT-PMP mapping? The invite contains your network addresses. Share privately."),
+                LauncherVersion.Product,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            bool mediated=cloud || auto || (share && relayLocal!=null && relayLocal.Checked);
+            string address = mediated?null:SelectedAddress;
+            IPAddress bind;
+            if(share && !mediated && (!IPAddress.TryParse(address,out bind) || Turismo7.Lan.Wire.Select(bind,true)==null)){
+                MessageBox.Show(this,"Select the IPv4 address of your Tailscale, Wi-Fi or Ethernet connection in Online.");
+                return;
+            }
+            string external=share && !mediated && internetIp!=null ? internetIp.Text.Trim() : "";
+            if(external.Length>0){
+                IPAddress ip;
+                if(!IPAddress.TryParse(external,out ip) || ip.ToString()!=external || !Turismo7.Lan.Wire.Internet(ip) ||
+                   Turismo7.Lan.Wire.Overlay(IPAddress.Parse(address))){
+                    MessageBox.Show(this,Translate("Select Wi-Fi or Ethernet and enter a public IPv4."));return;
+                }
+                if(MessageBox.Show(this,Translate("Allow a direct invite on TCP 17892? Your guest will see your public IP. Share only with a trusted player.")+" "+external,
+                   LauncherVersion.Product,MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            }
+            groupHosting=cloud;lanInvite=null;
+            if (preparingServer) return;
+            preparingServer = true;
+
             startHosting.Enabled = false;
             hostState.Text = "Starting...";
             var thread = new Thread(delegate ()
@@ -836,9 +1123,16 @@ namespace Turismo7
                 string problem = null;
                 try
                 {
+                    OnlinePlay.EnsureDirectory();
+                    string localPass = OnlinePlay.FreshPass(root);
+                    if (String.IsNullOrEmpty(localPass)) throw new InvalidOperationException("Sign in to Turismo7 again.");
+                    if (!RunningServers().Any() && OnlinePlay.PortOpen("127.0.0.1", OnlinePlay.ServerPort))
+                        throw new InvalidOperationException("The Turismo7 server port is in use.");
                     // shadNet: left running if it already is (it keeps players signed in).
                     if (Running("shadnet", ShadNetFolder).Length == 0)
                     {
+                        if (OnlinePlay.PortOpen("127.0.0.1", OnlinePlay.ShadNetPort))
+                            throw new InvalidOperationException("The sign-in port is in use.");
                         EnsureShadNetKeys();
                         // A shadNet that was not closed normally leaves a lock that stops the next one starting.
                         string stale = Path.Combine(ShadNetFolder, "worlds.cfg.running");
@@ -851,27 +1145,32 @@ namespace Turismo7
                     foreach (var old in RunningServers()) { try { old.Kill(); old.WaitForExit(3000); } catch (Exception) { } }
                     // FIX-GTS-271: GT7's online keys are read from the player's own eboot.bin.
                     string eboot = GameFile("eboot.bin");
-                    Process.Start(new ProcessStartInfo(serverExe, "--data \"" + ServerData + "\" --invite " + InviteToken() + " --shadnet \"" + ShadNetFolder + "\" --require-pass" +
-                                                                  (listPublicly.Checked ? " --list \"" + id + "\"" : "") +
+                    Process.Start(new ProcessStartInfo(serverExe, "--data \"" + ServerData + "\" --invite " + InviteToken() + " --shadnet \"" + ShadNetFolder + "\" --require-pass --local-authority --no-capture" +
+                                                                  (cloud?(hybrid?" --shared-relay --hybrid":" --shared-relay"):auto?" --auto-invite":mediated?" --relay-local":share ? " --lan "+address+(external.Length>0?" --direct "+external:"") : " --loopback") +
                                                                   (eboot != null ? " --gt7-eboot \"" + eboot + "\"" : ""))
                     { WorkingDirectory = ServerFolder, WindowStyle = ProcessWindowStyle.Minimized });
-                    if (!OnlinePlay.WaitForPort(OnlinePlay.ServerPort, 15)) throw new InvalidOperationException("The online server did not start (see its window).");
+                    if (!OnlinePlay.WaitForPort(OnlinePlay.ServerPort, 15)) throw new InvalidOperationException(auto?Translate("No automatic route. Check IPv6 and NAT-PMP or switch hosts."):"The online server did not start (see its window).");
 
                     // This player's account, made the same way as a friend's. Always asked for: a
                     // new server (fresh shadNet database) has no account yet even when users.json
                     // has a password, so that password is offered for it.
-                    string stored = OnlinePlay.StoredPassword(root, id);
-                    var reply = OnlinePlay.Get("http://127.0.0.1:" + OnlinePlay.ServerPort + "/rygt/invite/join?token=" + InviteToken() +
-                                               "&online=" + Uri.EscapeDataString(id) + "&secret=" + OnlinePlay.Secret(root) + "&pass=" + OnlinePlay.FreshPass(root) +
-                                               (stored != null ? "&password=" + Uri.EscapeDataString(stored) : ""), 15000);
+                    var reply = OnlinePlay.Get("http://" + OnlinePlay.LocalServer + "/rygt/invite/join?token=" + InviteToken() +
+                                               "&online=" + Uri.EscapeDataString(id) + "&secret=" + OnlinePlay.Secret(root) + "&pass=" + Uri.EscapeDataString(localPass), 15000);
                     if (OnlinePlay.Text(reply, "result") != "True") throw new InvalidOperationException(OnlinePlay.Text(reply, "message"));
                     OnlinePlay.SetAccount(root, id, OnlinePlay.Text(reply, "password"));
+                    acceptedServer = null;
                     UseShadNet("127.0.0.1");
-                    UseServer(id, "127.0.0.1:" + OnlinePlay.ServerPort, vpn ? address : null);
+                    if (share) {
+                        lanInvite=ReadLanInvite();
+                        if (!lanInvite.StartsWith((cloud?(hybrid?"T7C3":"T7C2"):auto?"T7A2":mediated?"T7R1":external.Length>0?"T7D1:"+external:Turismo7.Lan.Wire.Prefix(IPAddress.Parse(address))+":"+address)+":",StringComparison.Ordinal)) throw new IOException("LAN invite unavailable.");
+                    }
+                    UseServer(id, OnlinePlay.LocalServer, mediated?Turismo7.Lan.Wire.RelayHost.ToString():share ? (external.Length>0?external:address) : null);
                 }
                 catch (Exception e) { problem = e.Message; }
                 BeginInvoke(new Action(delegate
                 {
+                    localAccountReady = problem == null;
+                    sharingServer = problem == null && share;
                     startHosting.Enabled = true;
                     RefreshOnline();
                     ShowInviteCode();
@@ -882,7 +1181,7 @@ namespace Turismo7
                         if (done != null) MessageBox.Show(this, hostState.Text);
                         return;
                     }
-                    SetStatus("Hosting. Send friends the invite code, then press Play online.");
+                    SetStatus(cloud?Translate("Shared relay connected. Copy the private invite."):auto?Translate("Invite ready. Connectivity is checked when joining."):mediated?Translate("Local relay active. Test on this PC only."):share ? "Hosting. Send friends the invite code, then press Play online." : "Turismo7 - local server");
                     if (done != null) done();
                 }));
             });
@@ -914,6 +1213,8 @@ namespace Turismo7
 
         void StopHosting()
         {
+            sharingServer = false;
+            ShowInviteCode();
             foreach (var process in RunningServers().Concat(Running("shadnet", ShadNetFolder)))
             {
                 try { process.Kill(); process.WaitForExit(3000); } catch (Exception) { }
@@ -973,7 +1274,11 @@ namespace Turismo7
             var thread = new Thread(delegate ()
             {
                 var found = OnlinePlay.FindServers(address);
-                if (then == null) found.AddRange(OnlinePlay.PublicServers());
+                if (then == null && address == null)
+                {
+                    try { OnlinePlay.EnsureDirectory(); found.AddRange(OnlinePlay.PublicServers()); }
+                    catch (Exception ex) { BeginInvoke(new Action(delegate { SetStatus(ex.Message); })); }
+                }
                 BeginInvoke(new Action(delegate
                 {
                     serverList.Controls.Clear();
@@ -990,8 +1295,49 @@ namespace Turismo7
             thread.Start();
         }
 
+        void JoinLan(Action done)
+        {
+            if (preparingServer || guest!=null) return;
+            if (!GuestInstall) { MessageBox.Show(this,state.Language==LauncherText.Portuguese?"Use uma cópia separada com Turismo7-LAN-Guest.txt ao lado do Turismo7.exe. Consulte o guia 2.0.":"Use a separate copy with Turismo7-LAN-Guest.txt next to Turismo7.exe. See the 2.0 guide.");return; }
+            LanGuest pending;
+            try { pending=new LanGuest(joinCode.Text); }
+            catch(ArgumentException ex){joinState.Text=ex.Message;return;}
+            if(pending.Hybrid){
+                var choice=MessageBox.Show(this,"turismo7-pilot."+pending.Pilot+".workers.dev\n"+Translate("Prefer direct UDP? Players who opt in can see each other's public IP. Yes: hybrid. No: relay only. Cancel: stop."),LauncherVersion.Product,MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2);
+                if(choice==DialogResult.Cancel)return;
+                pending.Hybrid=choice==DialogResult.Yes;
+            }
+            else if(MessageBox.Show(this,pending.SharedRelay?Translate("Join through this shared relay?")+" turismo7-pilot."+pending.Pilot+".workers.dev":pending.Paths!=null?Translate("Connect to this player over the internet?"):pending.Host.Equals(Turismo7.Lan.Wire.RelayHost)?Translate("Join this local relay test?"):Translate("Join this Turismo7 host?")+" "+pending.Host,
+                LauncherVersion.Product,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+            preparingServer=true;
+            joinState.Text="Connecting to Turismo7...";
+            var worker=new Thread(delegate() {
+                string error=null;
+                try{pending.Start();}
+                catch(Exception ex){error=pending.Paths!=null && ex.Message=="No reachable IPv6 or IPv4 path."?Translate(ex.Message):ex.GetBaseException().Message;}
+                if(IsDisposed || !IsHandleCreated){pending.Dispose();return;}
+                BeginInvoke(new Action(delegate{
+                    preparingServer=false;
+                    if(error!=null){pending.Dispose();joinState.Text=error;return;}
+                    try {
+                        OnlinePlay.SetAccount(root,pending.Id,pending.Password);
+                        UseShadNet("127.0.0.1");
+                        UseServer(pending.Id,OnlinePlay.LocalServer,pending.Host.Equals(Turismo7.Lan.Wire.RelayHost)?Turismo7.Lan.Wire.Slot(pending.Slot).ToString():pending.Local.Equals(IPAddress.Any)?null:pending.Local.ToString());
+                        guest=pending;
+                        joinCode.Text="";
+                        joinState.Text=Translate("Connected. Press Play, then Multiplayer > Lobby.");
+                        RefreshOnline();
+                    } catch(Exception e){pending.Dispose();guest=null;joinState.Text=e.Message;return;}
+                    if(done!=null)done();
+                }));
+            }) {IsBackground=true};
+            worker.Start();
+        }
+
         void Join(Action done = null)
         {
+            // FEAT-RT-261: internet invites use the isolated guest profile too.
+            if (GuestInstall || joinCode.Text.Trim().StartsWith("T7C3:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7C2:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7C1:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7A2:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7A1:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7R1:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7D1:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7I1:",StringComparison.Ordinal) || joinCode.Text.Trim().StartsWith("T7L1:",StringComparison.Ordinal)) {JoinLan(done);return;}
             if (!OnlinePlay.SignedIn(root)) { AskForSignIn(delegate { RefreshOnline(); Join(done); }); return; }
             string id = accountId.Text.Trim(), host, token;
             int port;
@@ -1001,10 +1347,15 @@ namespace Turismo7
                 MessageBox.Show(this, Translate("Enter an invite code in the format XXXXX-XXXXX-XXXXX-XXXXX."));
                 return;
             }
+            if (host == "127.0.0.1" && port == OnlinePlay.ServerPort) { StartHosting(done, false); return; }
+            if (MessageBox.Show(this, "Connect to " + host + ":" + port + " for this session? Only join a trusted server. The invite uses HTTP.",
+                LauncherVersion.Product, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             // Over a VPN, this PC's VPN address is its address for the other players.
             string vpnAddress = OnlinePlay.LocalAddresses()
                 .Where(a => new[] { "Radmin VPN", "Tailscale", "ZeroTier", "Hamachi" }.Contains(a.Value))
                 .Select(a => a.Key).FirstOrDefault(a => a.Split('.')[0] == host.Split('.')[0]);
+            if (preparingServer) return;
+            preparingServer = true;
             joinState.Text = "Contacting " + host + "...";
             var thread = new Thread(delegate ()
             {
@@ -1012,11 +1363,13 @@ namespace Turismo7
                 bool joined = false;
                 try
                 {
-                    var reply = OnlinePlay.Get("http://" + host + ":" + port + "/rygt/invite/join?token=" + token + "&online=" + Uri.EscapeDataString(id) + "&secret=" + OnlinePlay.Secret(root) + "&pass=" + OnlinePlay.FreshPass(root), 15000);
+                    var reply = OnlinePlay.JoinCompatible(root, id, host, port, token);
                     if (OnlinePlay.Text(reply, "result") != "True") throw new InvalidOperationException(OnlinePlay.Text(reply, "message"));
                     OnlinePlay.SetAccount(root, id, OnlinePlay.Text(reply, "password"));
                     UseShadNet(host);
                     UseServer(id, host + ":" + port, vpnAddress);
+                    localAccountReady = false;
+                    acceptedServer = host + ":" + port;
                     result = "Joined " + host + " as " + id + ". Press Play online.";
                     joined = true;
                 }
@@ -1028,6 +1381,7 @@ namespace Turismo7
                 catch (Exception e) { result = "Could not join: " + e.Message; }
                 BeginInvoke(new Action(delegate
                 {
+                    preparingServer = false;
                     joinState.Text = result;
                     RefreshOnline();
                     SetStatus(result);
@@ -1041,8 +1395,12 @@ namespace Turismo7
 
         /// Offline needs no account or server: GT7.exe has the Offline mode patch either way, and
         /// without a network GT7 does not wait for a sign-in.
+        // FEAT-RT-259: never auto-join a server from a previous launcher session.
+        string acceptedServer;
         void GoOffline()
         {
+            acceptedServer = null;
+            if(guest!=null){guest.Dispose();guest=null;}
             OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "online", "0" } });
             WriteSetting("General", "shad_net_enabled", false);
             WriteSetting("General", "connected_to_network", false);
@@ -1066,32 +1424,50 @@ namespace Turismo7
         /// `done` runs once signed in; Cancel leaves everything as it was.
         void AskForSignIn(Action done)
         {
-            using (var form = new Form { Text = "Your Turismo7 account", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
-                                         StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(470, 400), BackColor = Dark.Panel })
+            // FEAT-RT-259: a visible email field belongs only to the registration flow.
+            bool pt = this.state.Language == LauncherText.Portuguese;
+            using (var form = new Form { Text = pt ? "Conta do Turismo7" : "Turismo7 account", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false,
+                StartPosition = FormStartPosition.CenterParent, ClientSize = new Size(480, 422), BackColor = Dark.Panel })
             {
                 var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, Padding = new Padding(16), BackColor = Color.Transparent };
-                layout.Controls.Add(Hint("One account for every compatible Turismo7 server. New here? Fill in everything and press Create account."));
-                var id = OnlineField(layout, "Online ID", OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_id"));
-                var password = OnlineField(layout, "Password (at least 8 characters)", "");
+                var prompt = Hint("");
+                prompt.MaximumSize = new Size(420, 0);
+                layout.Controls.Add(prompt);
+                var id = OnlineField(layout, pt ? "ID online" : "Online ID", OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_id"));
+                var password = OnlineField(layout, pt ? "Senha (mínimo de 8 caracteres)" : "Password (at least 8 characters)", "");
                 password.UseSystemPasswordChar = true;
-                var email = OnlineField(layout, "Email (new accounts only)", "");
-                var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 12, 0, 0), BackColor = Color.Transparent };
-                var signIn = new Button { Text = "Sign in", AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
-                var create = new Button { Text = "Create account", AutoSize = true, Margin = new Padding(0, 0, 10, 0) };
-                var cancel = new Button { Text = "Cancel", AutoSize = true, Margin = new Padding(0), DialogResult = DialogResult.Cancel };
-                buttons.Controls.AddRange(new Control[] { signIn, create, cancel });
+                var email = OnlineField(layout, pt ? "E-mail" : "Email", "");
+                var emailLabel = layout.Controls[layout.Controls.Count - 2];
+                var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(440, 0), Margin = new Padding(0, 12, 0, 0), BackColor = Color.Transparent };
+                var submit = new Button { Name = "submit", AutoSize = true, Tag = "accent" };
+                var toggle = new Button { Name = "switchMode", AutoSize = true };
+                var cancel = new Button { Text = pt ? "Cancelar" : "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+                buttons.Controls.AddRange(new Control[] { submit, toggle, cancel });
                 layout.Controls.Add(buttons);
                 var state = Hint("");
+                state.MaximumSize = new Size(420, 0);
                 layout.Controls.Add(state);
                 form.Controls.Add(layout);
                 form.CancelButton = cancel;
+                bool register = String.IsNullOrWhiteSpace(id.Text);
+                Action mode = delegate {
+                    emailLabel.Visible = email.Parent.Visible = register;
+                    prompt.Text = register ? (pt ? "Crie uma conta local neste PC." : "Create a local account on this PC.")
+                        : (pt ? "Entre com uma conta criada neste PC." : "Sign in with an account created on this PC.");
+                    submit.Text = register ? (pt ? "Criar conta" : "Create account") : (pt ? "Entrar" : "Sign in");
+                    toggle.Text = register ? (pt ? "Já tenho conta" : "I have an account") : (pt ? "Sou novo" : "New here?");
+                    state.Text = "";
+                    form.AcceptButton = submit;
+                };
+                mode();
+                toggle.Click += delegate { register = !register; mode(); id.Focus(); };
                 Action<bool> send = delegate (bool making)
                 {
                     string name = id.Text.Trim(), mail = email.Text.Trim();
-                    if (!ValidOnlineId(name)) { state.Text = "An online ID is 3-16 letters, digits, - or _."; return; }
-                    if (password.Text.Length < 8) { state.Text = "A password is at least 8 characters."; return; }
-                    if (making && mail.IndexOf('@') <= 0) { state.Text = "New accounts need an email."; return; }
-                    state.Text = "Contacting the account service...";
+                    if (!ValidOnlineId(name)) { state.Text = pt ? "Use de 3 a 16 letras, números, hífen ou sublinhado." : "An online ID is 3-16 letters, digits, - or _."; return; }
+                    if (password.Text.Length < 8) { state.Text = pt ? "A senha precisa de pelo menos 8 caracteres." : "A password is at least 8 characters."; return; }
+                    if (making && mail.IndexOf('@') <= 0) { state.Text = pt ? "Informe o e-mail para criar a conta." : "New accounts need an email."; return; }
+                    state.Text = pt ? "Conectando ao serviço local..." : "Contacting the account service...";
                     form.Update();
                     form.UseWaitCursor = true;
                     try
@@ -1099,17 +1475,29 @@ namespace Turismo7
                         string key = OnlinePlay.AccountKey(name, password.Text);
                         var values = new Dictionary<string, object> { { "online", name }, { "password", key } };
                         if (making) values["email"] = mail;
+                        OnlinePlay.EnsureDirectory();
                         var reply = OnlinePlay.Post(OnlinePlay.AccountService + (making ? "register" : "check"), values, 15000);
-                        if (OnlinePlay.Text(reply, "result") != "True") { state.Text = OnlinePlay.Text(reply, "message"); return; }
+                        if (OnlinePlay.Text(reply, "result") != "True")
+                        {
+                            string message = OnlinePlay.Text(reply, "message");
+                            if (message == "Wrong online ID or password.")
+                                message = pt ? "ID ou senha incorretos. Para criar uma conta, escolha Sou novo." : "Wrong ID or password. To register, choose New here?";
+                            if (message == "That online ID or email already has an account.")
+                                message = pt ? "ID ou e-mail já cadastrado. Escolha Já tenho conta para entrar." : "ID or email already registered. Choose I have an account to sign in.";
+                            if (pt && message == "That email does not look right.") message = "Confira o endereço de e-mail.";
+                            state.Text = message;
+                            return;
+                        }
                         OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "online_id", OnlinePlay.Text(reply, "online") },
-                            { "account_key", key }, { "account_pass", OnlinePlay.Text(reply, "pass") } });
+                            { "online_server", "127.0.0.1:" + OnlinePlay.ServerPort }, { "online_address", null }, { "turismo7_account_key", key }, { "turismo7_account_pass", OnlinePlay.Text(reply, "pass") } });
+                        localAccountReady = false;
+                        acceptedServer = null;
                         form.DialogResult = DialogResult.OK;
                     }
-                    catch (Exception e) { state.Text = e is WebException ? "Could not reach the account service. Check your internet." : e.Message; }
+                    catch (Exception e) { state.Text = e is WebException ? "Start the local Turismo7 account service and try again." : e.Message; }
                     finally { form.UseWaitCursor = false; }
                 };
-                signIn.Click += delegate { send(false); };
-                create.Click += delegate { send(true); };
+                submit.Click += delegate { send(register); };
                 Dark.Apply(form);
                 if (form.ShowDialog(this) == DialogResult.OK) done();
             }
@@ -1156,7 +1544,7 @@ namespace Turismo7
                 if (MessageBox.Show(this, "Sign out? Play then starts GT7 offline. Your account stays yours; sign in again to use it.",
                                     "Sign out", MessageBoxButtons.OKCancel) != DialogResult.OK)
                     return;
-                OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "online_server", "" }, { "account_key", null }, { "account_pass", null } });
+                OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "online_server", "" }, { "turismo7_account_key", null }, { "turismo7_account_pass", null } });
                 GoOffline();
             };
             var signInButton = new Button { Text = "Sign in or create account", AutoSize = true, Tag = "accent", Margin = new Padding(0, 10, 10, 0) };
@@ -1166,13 +1554,13 @@ namespace Turismo7
             status.Controls.Add(statusButtons);
 
             var create = Section(page, "Join or host");
-            var intro = Hint("Your account works on every server. Join a friend with their invite code, or host your own server.");
+            var intro = Hint("Turismo7 hosts on this PC by default. Use an invite to join a compatible server.");
             create.Controls.Add(intro);
             accountId = OnlineField(create, "Your online ID", OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_id"));
             accountId.ReadOnly = true;  // the signed-in account's
             // Joining a friend lives here only (it was the Online page's "Join a friend").
             create.Controls.Add(Hint("Enter the invite code your friend sees in Turismo7. It points GT7 at their server."));
-            joinCode = OnlineField(create, "Invite code (to join a friend)", CommunityCode ?? "");
+            joinCode = OnlineField(create, "Invite code (to join a friend)", "");
             var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 12, 0, 0), BackColor = Color.Transparent };
             var joinFriend = new Button { Text = "Join friend", AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
             var hostOwn = new Button { Text = "Host my own server", AutoSize = true, Margin = new Padding(0) };
@@ -1184,11 +1572,19 @@ namespace Turismo7
             {
                 StartHosting(RefreshOnline);
             };
-            buttons.Controls.AddRange(new Control[] { joinFriend, hostOwn });
+            buttons.Controls.AddRange(new Control[] { hostOwn, joinFriend });
             create.Controls.Add(buttons);
             joinState = Hint("");
             create.Controls.Add(joinState);
-            create.Controls.Add(Hint("Hosting, invite codes and the firewall are on the Online page."));
+            create.Controls.Add(Hint("Keep the launcher open while playing. The guest joins from Multiplayer > Lobby."));
+            joinCode.MaxLength=200;
+            joinCode.UseSystemPasswordChar=true;
+            if(GuestInstall){
+                statusButtons.Visible=false;
+                hostOwn.Visible=false;
+                intro.Text="Turismo7 - paste the private invite from the host.";
+                joinFriend.Text="Join by invite";
+            }
             RefreshOnline();
         }
 
@@ -1206,34 +1602,30 @@ namespace Turismo7
         void PlayWithServer()
         {
             if (preparingServer) return;
-            // Signed in, but this account has not used this PC's server yet: hosting makes its login.
-            if (NeedsAccount && OnlinePlay.SignedIn(root) && OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_server").StartsWith("127.0.0.1"))
+            if (!OnlinePlay.Enabled(root)) { GoOffline(); PlayGt7(); return; }
+            if (GuestInstall) {
+                if(guest==null || !guest.Alive()){
+                    SetStatus("Paste a new invite under Account.");
+                    if(guest!=null){guest.Dispose();guest=null;}
+                    ShowSettings("Account");RefreshOnline();return;
+                }
+                UseShadNet("127.0.0.1");PlayGt7();return;
+            }
+            if (!OnlinePlay.SignedIn(root))
             {
-                preparingServer = true;
-                SetStatus("Starting your server...");
-                StartHosting(PlayGt7);
+                AskForSignIn(delegate { RefreshOnline(); PlayFromSwitch(); });
                 return;
             }
-            if (NeedsAccount)
+            string saved = OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_server");
+            string server = OnlinePlay.SelectedServer(saved, acceptedServer);
+            if (server == OnlinePlay.LocalServer)
             {
-                MessageBox.Show(this, OnlinePlay.SignedIn(root)
-                                    ? "You're signed in. Join a friend or host your own server in Settings > Account, or turn Online play off in Settings > Online."
-                                    : "Online play needs an account. Sign in or make one in Settings > Account, or turn Online play off in Settings > Online.",
-                                LauncherVersion.Product);
-                ShowSettings("Account");
+                if (Hosting && HasAccount && saved == server && localAccountReady) { UseShadNet("127.0.0.1"); PlayGt7(); return; }
+                StartHosting(PlayGt7, false);
                 return;
             }
-            string server = OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_server");
-            if (!OnlinePlay.Enabled(root)) { PlayGt7(); return; }
-            UseShadNet(server.Substring(0, Math.Max(0, server.LastIndexOf(':'))));
-            if (server.StartsWith("127.0.0.1"))
-            {
-                if (Hosting) { PlayGt7(); return; }
-                preparingServer = true;
-                SetStatus("Starting your server...");
-                StartHosting(PlayGt7);
-                return;
-            }
+            if (!HasAccount) { ShowSettings("Account"); return; }
+            UseShadNet(server.Substring(0, server.LastIndexOf(':')));
             preparingServer = true;
             SetStatus("Checking the server at " + server + "...");
             var thread = new Thread(delegate ()

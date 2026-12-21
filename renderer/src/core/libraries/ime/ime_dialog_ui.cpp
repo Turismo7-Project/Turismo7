@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <cstring>
 #include <cwchar>
@@ -1825,8 +1826,14 @@ void ImeDialogUi::Draw() {
             LOG_INFO(Lib_ImeDialog, "ImeDialog OK text(len={}): \"{}\"", state->current_text.size(),
                      state->current_text.begin());
             FinishDialog(OrbisImeDialogEndStatus::Ok, false, "OK");
+#ifdef SHADGT_DIAGNOSTICS
+            std::fprintf(stderr, "[DIAG-SGT-477] dialog confirm\n");
+#endif
         } else if (cancel_pressed) {
             FinishDialog(OrbisImeDialogEndStatus::UserCanceled, true, "Cancel");
+#ifdef SHADGT_DIAGNOSTICS
+            std::fprintf(stderr, "[DIAG-SGT-477] dialog cancel\n");
+#endif
         }
         CommitOskPadInputFrame(panel_input, panel_pad_state);
         lock_window_scroll();
@@ -1834,6 +1841,11 @@ void ImeDialogUi::Draw() {
     }
     End();
 
+#ifdef SHADGT_DIAGNOSTICS
+    if (first_render) {
+        std::fprintf(stderr, "[DIAG-SGT-477] dialog first_draw\n");
+    }
+#endif
     first_render = false;
 }
 

@@ -457,6 +457,8 @@ RYGT_SWITCH_EXPORT const char* const RyGT_SwitchDescriptions[] = {
     "RYGTSW1|SHADGT_FSR_UPSCALER|choice|Frame pacing & present|GPU.fsr_upscaler setting, else FSR 3|3 = FSR 3; 4 = FSR 4; xess = XeSS (with temporal FSR on)|Picks the temporal upscaler: FSR 3, FSR 4 or XeSS. Overrides GPU.fsr_upscaler.",
     "RYGTSW1|SHADGT_UPSCALE_RATIO|float|Frame pacing & present|upscale_ratio setting (0 = off)|1.0-4.0 (above 4 is clamped); below 1 = off|Render-resolution ratio for upscaling (e.g. 1.5); overrides the upscale_ratio setting.",
     // FEAT-GT7-998: owned by the GT7 Display page.
+    "RYGTSW1|SHADGT_GT7_TORQUE_UNIT|choice|Runtime|game language|kgfm, lbft, nm|GT7 torque display units. Also affects linked spring unit labels.",
+    "RYGTSW1|SHADGT_GT7_POWER_UNIT|choice|Runtime|game language|ps, hp, kw|GT7 power display units.",
     "RYGTSW1|SHADGT_GT7_WEIGHT_UNIT|choice|Runtime|game language|kg, lbs|Choose the display unit for vehicle weight in GT7 without changing the game language.",
     // Rendering workarounds
     "RYGTSW1|SHADGT_ASPECT|string|Rendering workarounds|GPU.aspect_ratio config (game's 16:9 when unset)|auto, 21:9, 32:9, width:height or a number; overrides the config|Camera aspect ratio for screens wider or narrower than 16:9 (GTS-009). Overrides the launcher's aspect ratio option.",

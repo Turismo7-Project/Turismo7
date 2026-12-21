@@ -10,6 +10,41 @@ namespace Turismo7
     partial class LoaderForm
     {
         static readonly string[] ProModes = { "off", "4k", "1080p", "full", "custom" };
+        // FEAT-RT-257: these hints also change after the initial language pass.
+        void LocalizeGraphics(Control parent)
+        {
+            foreach(Control c in parent.Controls){
+                var label=c as Label;
+                if(label!=null || c is Button){
+                    EventHandler refresh=delegate{
+                        string original=c.Text;
+                        string pt=GraphicsText(original);
+                        if(pt!=original)c.Text=pt;
+                    };
+                    c.TextChanged+=refresh;
+                    refresh(c,EventArgs.Empty);
+                }
+                if(c.HasChildren)LocalizeGraphics(c);
+            }
+        }
+        string GraphicsText(string text)
+        {
+            if(string.IsNullOrEmpty(text))return text;
+            string translated=Translate(text);
+            if(translated!=text)return translated;
+            if(text==Native4kGuide)return "Para 4K nativo, escolha PS4 Pro com TV 1080p, desative o aumento de resolução e selecione 3840 × 2160 em Tela → Resolução de renderização.";
+            if(text.Contains(UseDlssGuide))return (text==UseDlssGuide?"":"Desative o DLSS para manter a reconstrução em padrão xadrez. ")+
+                "Para DLSS temporal, use PS4 básico ou PS4 Pro com TV 1080p, SDR e geração de quadros NVIDIA desligada. A geração de quadros FSR 3.1 é compatível. Escolha a resolução em Tela. Automático e Padrão do jogo usam o tamanho da janela ou da tela.";
+            if(text.StartsWith("Auto targets the window size",StringComparison.Ordinal))return "Automático usa o tamanho da janela (1920 × 1080 → 3840 × 2160 em uma janela 4K).";
+            if(text.StartsWith("Textures are read finer",StringComparison.Ordinal))return "O detalhe aumenta um nível a cada duplicação da resolução pelo DLSS, mais um nível adicional. Texturas finas podem cintilar. Deixe a nitidez de texturas no padrão do jogo.";
+            if(text.StartsWith("One level less than Full",StringComparison.Ordinal))return "Um nível abaixo do modo Completo. Reduz a cintilação e se soma ao ajuste de nitidez das texturas.";
+            int at=text.IndexOf(" renders the scene at about ",StringComparison.Ordinal);
+            if(at>0)return Translate(text.Substring(0,at))+text.Substring(at).Replace(" renders the scene at about "," renderiza a cena em cerca de ").Replace(" per axis and reconstructs it before the HUD."," por eixo e a reconstrói antes do HUD.");
+            return text.Replace("Download NVIDIA DLSS ","Baixar NVIDIA DLSS ").Replace("Base PS4 renders at 1920 × 1080 and reconstructs to ","O PS4 básico renderiza em 1920 × 1080 e reconstrói para ")
+                .Replace("NVIDIA DLSS files: ","Arquivos NVIDIA DLSS — ").Replace("no DLSS","sem DLSS").Replace("no Streamline","sem Streamline")
+                .Replace(". Ready.",". Pronto.").Replace(". Missing: ",". Ausentes — ");
+        }
+
         static string Native4kGuide { get { return "For native 4K, choose PS4 Pro, 1080p TV, set upscaling to Off and choose 3840 × 2160 under Display " + Dark.Arrow + " Render resolution."; } }
         const string CheckerboardWarning = "PS4 Pro, 4K TV uses the game's checkerboard reconstruction. DLSS and custom render resolutions are unavailable with checkerboard on.";
         const string DlaaLabel = "DLAA (native resolution)";

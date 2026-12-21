@@ -5437,7 +5437,82 @@ static void InstallGt7WeightUnit(u8* base) {
     }
 }
 
+// FEAT-GT7-275: GT7 1.71 display preferences. Run the original locale
+// initializer first, including all language-dependent rounding and labels.
+namespace Gt7DisplayUnits {
+using Init = void(PS4_SYSV_ABI*)(u32);
+static Init original;
+static u8* image;
+static int torque, power;
+
+static int Choice(const char* value, const char* first, const char* second, const char* third) {
+    if (!value) return -1;
+    if (!std::strcmp(value, first)) return 0;
+    if (!std::strcmp(value, second)) return 1;
+    if (!std::strcmp(value, third)) return 2;
+    return -1;
+}
+
+#if defined(SHADGT_DIAGNOSTICS) || defined(TURISMO7_UNIT_DIAGNOSTICS)
+// DIAG-GT7-276: read back the actual display preference after initialization.
+// Keep this out of normal releases. No work in the frame loop.
+static void Report(const char* field, const u8* address, int requested,
+                   const char* const (&names)[3], u32 language) {
+    if (requested < 0) return;
+    const int actual = *reinterpret_cast<const volatile int*>(address);
+    if (actual != requested) {
+        std::fprintf(stderr, "[%s] GT7 display override FAILED: requested=%s readback=%d language=%u\n",
+                     field, names[requested], actual, language);
+        return;
+    }
+    std::fprintf(stderr, "[%s] GT7 display override applied: %s (readback=%d language=%u)\n",
+                 field, names[actual], actual, language);
+}
+#endif
+
+static void PS4_SYSV_ABI Initialize(u32 language) {
+    original(language);
+    if (power >= 0) std::memcpy(image + 0x596366c, &power, sizeof(power));
+    if (torque >= 0) std::memcpy(image + 0x5963670, &torque, sizeof(torque));
+#if defined(SHADGT_DIAGNOSTICS) || defined(TURISMO7_UNIT_DIAGNOSTICS)
+    static constexpr const char* torque_names[] = {"kgf.m", "lb.ft", "N.m"};
+    static constexpr const char* power_names[] = {"PS/cv", "hp", "kW"};
+    Report("torque", image + 0x5963670, torque, torque_names, language);
+    Report("power", image + 0x596366c, power, power_names, language);
+#endif
+}
+
+static void Install(u8* base) {
+    if (!Common::IsGt7()) return;
+    torque = Choice(std::getenv("SHADGT_GT7_TORQUE_UNIT"), "kgfm", "lbft", "nm");
+    power = Choice(std::getenv("SHADGT_GT7_POWER_UNIT"), "ps", "hp", "kw");
+#if defined(SHADGT_DIAGNOSTICS) || defined(TURISMO7_UNIT_DIAGNOSTICS)
+    std::fprintf(stderr, "[units] torque=%s power=%s (selection only)\n",
+                 torque < 0 ? "automatic" : "manual", power < 0 ? "automatic" : "manual");
+#endif
+    if (torque < 0 && power < 0) return;
+    constexpr u8 entry[] = {0xb8, 1, 0, 0, 0};
+    constexpr u8 dispatch[] = {0x89,0x3d,0x52,0x81,0x5a,0x02,0x89,0xc7,0xe9,0xe7,0xfe,0xff,0xff};
+    constexpr u8 stores[] = {0xc5,0xf8,0x11,0x05,0x57,0x82,0x5a,0x02};
+    if (!ReadableRange(base + 0x33bb400, 0x119) || !ReadableRange(base + 0x5963664, 32) ||
+        std::memcmp(base + 0x33bb50c, dispatch, sizeof(dispatch)) ||
+        std::memcmp(base + 0x33bb409, stores, sizeof(stores))) {
+        std::fputs("[units] unsupported layout, using game defaults\n", stderr);
+        return;
+    }
+    image = base;
+    static Native::NearCode code{base};
+    original = reinterpret_cast<Init>(Native::HookEntry(code, base, 0x33bb4e0 - Native::kEbootToExe,
+        entry, reinterpret_cast<void*>(&Initialize), "GT7 display units"));
+#if defined(SHADGT_DIAGNOSTICS) || defined(TURISMO7_UNIT_DIAGNOSTICS)
+    std::fputs(original ? "[units] waiting for GT7 display initialization\n"
+                        : "[units] display hook FAILED, keeping game defaults\n", stderr);
+#endif
+}
+} // namespace Gt7DisplayUnits
+
 void RytyApplyGamePatches() {
+    Gt7DisplayUnits::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));
     InstallGt7WeightUnit(reinterpret_cast<u8*>(GetModuleHandleA(nullptr))); // FEAT-GT7-998
     Gt7CarSign::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));
     InstallPhotoExport();

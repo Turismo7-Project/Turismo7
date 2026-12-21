@@ -635,7 +635,7 @@ namespace Turismo7
         {
             var row = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 2), WrapContents = false };
             var label = new Label { Text = "Game language", AutoSize = false, Width = 196, Height = 20, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) };
-            var language = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
+            var language = new DarkComboBox { Name="GameLanguageChoice", DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
             language.Items.AddRange(SystemLanguages);
             int stored;
             language.SelectedIndex = int.TryParse(ReadStringSetting("General", "system_language", "1"), out stored) &&
@@ -654,13 +654,52 @@ namespace Turismo7
         // FEAT-GT7-998: stable keys regardless of the launcher's display language.
         static readonly string[] WeightUnits = { "", "kg", "lbs" };
 
+        // FEAT-GT7-275: use the same persistence and launch path as mass.
+        internal static readonly string[] TorqueUnits = { "", "kgfm", "lbft", "nm" };
+        internal static readonly string[] PowerUnits = { "", "ps", "hp", "kw" };
+
+        // FEAT-RT-255: keep the same per-unit storage and startup mappings.
+        void BuildUnitsPage()
+        {
+            var page=NewPage("Units","Units",LocalText(
+                "Changes are saved automatically. Restart GT7 to use the new units.",
+                "As alterações são salvas automaticamente. Reinicie o GT7 para usar as novas unidades."));
+            pages["Units"].Padding=new Padding(46,22,46,16);
+            var vehicle=Section(page,LocalText("Vehicle specifications","Especificações do veículo"));
+            AddWeightUnitSetting(vehicle);
+            vehicle.Controls.Add(Hint(LocalText(
+                "Automatic follows the game language. The torque unit also changes the spring units.",
+                "Automático segue o idioma do jogo. A unidade de torque também altera as unidades das molas.")));
+            var speed=Section(page,LocalText("Speed","Velocidade"));
+            string explanation=LocalText("The game language determines km/h or mph.",
+                "O idioma do jogo define se a velocidade aparece em km/h ou mph.");
+            var link=new Button {Name="GoToGameLanguage",Text=LocalText("Game language","Idioma do jogo"),
+                AutoSize=true,Margin=new Padding(0,10,0,2)};
+            link.Click+=delegate {
+                ShowSettings("Display",false);
+                var language=pages["Display"].Controls.Find("GameLanguageChoice",true).FirstOrDefault();
+                if(language!=null){pages["Display"].ScrollControlIntoView(language);language.Focus();}
+            };
+            speed.Controls.Add(new SettingRow(explanation,link){NoLine=true});
+        }
+
         void AddWeightUnitSetting(TableLayoutPanel panel)
         {
+            AddUnit(panel, "WeightUnit", "Weight unit", "weight_unit", WeightUnits,
+                Translate("Kilograms (kg)"), Translate("Pounds (lbs)"));
+            AddUnit(panel, "TorqueUnit", Translate("Torque unit"), "torque_unit", TorqueUnits, "kgf·m", "lb·ft", "N·m");
+            AddUnit(panel, "PowerUnit", Translate("Power unit"), "power_unit", PowerUnits, "cv / PS", "hp", "kW");
+
+        }
+
+        void AddUnit(TableLayoutPanel panel, string name, string caption, string key, string[] values, params string[] labels)
+        {
             var row = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 2), WrapContents = false };
-            var label = new Label { Text = "Weight unit", AutoSize = false, Width = 196, Height = 20, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) };
-            var unit = new DarkComboBox { Name = "WeightUnit", DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
-            unit.Items.AddRange(new object[] { Translate("Automatic (game language)"), Translate("Kilograms (kg)"), Translate("Pounds (lbs)") });
-            int saved = Math.Max(0, Array.IndexOf(WeightUnits, ReadStringSetting("General", "weight_unit", "")));
+            var label = new Label { Text = caption, AutoSize = false, Width = 196, Height = 20, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) };
+            var unit = new DarkComboBox { Name = name, AccessibleName=Translate(caption), DropDownStyle = ComboBoxStyle.DropDownList, Width = 260, FlatStyle = FlatStyle.Flat };
+            unit.Items.Add(Translate("Automatic (game language)"));
+            unit.Items.AddRange(labels);
+            int saved = Math.Max(0, Array.IndexOf(values, ReadStringSetting("General", key, "")));
             unit.SelectedIndex = saved;
             unit.SelectedIndexChanged += delegate
             {
@@ -668,13 +707,13 @@ namespace Turismo7
                 if (index < 0 || index == saved) return;
                 try
                 {
-                    WriteSetting("General", "weight_unit", WeightUnits[index]);
+                    WriteSetting("General", key, values[index]);
                     saved = index;
                 }
                 catch (Exception e)
                 {
                     unit.SelectedIndex = saved;
-                    MessageBox.Show(this, Translate("Could not save the weight unit.") + " " + e.Message);
+                    MessageBox.Show(this, Translate("Could not save the unit.") + " " + e.Message);
                 }
             };
             row.Controls.Add(label);
@@ -682,11 +721,28 @@ namespace Turismo7
             panel.Controls.Add(row);
         }
 
+        // FIX-GT7-277. Keep the runtime key and supply the renderer key before
+        // explicit advanced overrides. Never pass unvalidated JSON to samplers.
+        internal static void ConfigureTextureDetail(ProcessStartInfo start,string root)
+        {
+            string bias=GpuSetting(root,"texture_lod_bias") as string;
+            if(!PortableProfile.Accepted("GPU.texture_lod_bias",bias)) bias="0";
+            start.EnvironmentVariables["RYGT_TEXTURE_LOD_BIAS"]=bias;
+            start.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]=bias;
+        }
+
         internal static void ConfigureWeightUnit(ProcessStartInfo start, string root)
         {
-            const string key = "SHADGT_GT7_WEIGHT_UNIT";
-            string value = GameSetting(root, "General", "weight_unit") as string;
-            if (Array.IndexOf(WeightUnits, value) > 0) start.EnvironmentVariables[key] = value;
+            SetUnit(start, root, "weight_unit", WeightUnits);
+            SetUnit(start, root, "torque_unit", TorqueUnits);
+            SetUnit(start, root, "power_unit", PowerUnits);
+        }
+
+        static void SetUnit(ProcessStartInfo start, string root, string setting, string[] values)
+        {
+            string key = "SHADGT_GT7_" + setting.ToUpperInvariant();
+            string value = GameSetting(root, "General", setting) as string;
+            if (Array.IndexOf(values, value) > 0) start.EnvironmentVariables[key] = value;
             else start.EnvironmentVariables.Remove(key);
         }
 
@@ -1274,13 +1330,15 @@ namespace Turismo7
 
         /// Starts GT7.exe once, with session log rotation; after a GPU device loss it is not started
         /// again (FIX-GTS-491), the setup log says so.
-        static void StartGameGt7(string root, Action<string> failed)
+        void StartGameGt7(string root, Action<string> failed)
         {
             string exe = GameInfo.GT7.ExePath(root); // FEAT-RT-082
             // Folders set up by an earlier launcher (RyGT7.exe) get the icon and the Windows subsystem now.
             try { if (!GameExe.IsPrepared(exe)) GameExe.PrepareGt7(exe); } catch { }
             ThreadPool.QueueUserWorkItem(delegate
             {
+                // DIAG-RT-204: correlate this launch with the saved preferences.
+                var audit=new FoundationLog(root,"game","launch");
                 string logDirectory;
                 try
                 {
@@ -1288,6 +1346,7 @@ namespace Turismo7
                 }
                 catch (Exception e)
                 {
+                    audit.Failure(e);
                     AppendSetupLog(root, GameInfo.GT7.TitleId, "Could not prepare game logs: " + e.Message);
                     failed("Could not prepare game logs: " + e.Message);
                     return;
@@ -1337,7 +1396,7 @@ namespace Turismo7
                     if (!start.EnvironmentVariables.ContainsKey("SHADGT_UPSCALE_QUALITY"))
                         start.EnvironmentVariables["SHADGT_UPSCALE_QUALITY"] = GpuSetting(root, "upscale_quality") as string ?? "auto";
                     // Texture sharpness from the Graphics page (detail levels added to every sampler's bias).
-                    start.EnvironmentVariables["RYGT_TEXTURE_LOD_BIAS"] = GpuSetting(root, "texture_lod_bias") as string ?? "0";
+                    ConfigureTextureDetail(start,root);
                     // FEAT-RT-032: the game language from the Display page (a PS4 language id). Never
                     // chosen: nothing is set, so an RTY_SYSTEM_LANGUAGE set by hand still applies.
                     string language = GameSetting(root, "General", "system_language") as string;
@@ -1357,15 +1416,18 @@ namespace Turismo7
                     string customLine = CustomEnvironment.Describe(customEnv);
                     if (customLine != null) AppendSetupLog(root, GameInfo.GT7.TitleId, customLine);
                     // FIX-RT-084: not as the launcher's child, so Discord finds the game.
+                    audit.Launch(start);
                     started = DetachedStart.Start(start, line => AppendSetupLog(root, GameInfo.GT7.TitleId, line));
                 }
                 catch (Exception e)
                 {
+                    audit.Failure(e);
                     AppendSetupLog(root, GameInfo.GT7.TitleId, "Could not start GT7: " + e.Message);
                     failed(e.Message);
                     return;
                 }
-                if (started == null) return;
+                if (started == null) {audit.Record("result=no_process_handle");return;}
+                audit.Record("stage=started");
                 GameStarted(); // FIX-RT-075: GameEnded below ends the count
                 int exitCode = -1; // FIX-RT-075: GameEnded always runs, so the count never stays up
                 try { using (Process game = started) { game.WaitForExit(); exitCode = game.ExitCode; } }
@@ -1376,6 +1438,16 @@ namespace Turismo7
                 // and ran a second session under the first one's launch (tests mixed the two).
                 if (RendererReportedDeviceLoss(logDirectory))
                     AppendSetupLog(root, GameInfo.GT7.TitleId, "Vulkan lost the GPU device (" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "); GT7 was closed and is not started again. Its log: " + Path.Combine(logDirectory, "stdout.log") + ", renamed stdout-<UTC time>.log at the next start (the first one after this time).");
+                audit.Finished(logDirectory,exitCode);
+                // FEAT-RT-206. Keep evidence separate from the pending settings.
+                try {
+                    if (IsHandleCreated) BeginInvoke(new Action(delegate {
+                        if (IsDisposed || this.root != root || target != GameKind.GT7) return;
+                        lastBias = audit.ObservedBias;
+                        try { RefreshQuality(LoadConfig()); }
+                        catch (Exception ex) { audit.Failure(ex); }
+                    }));
+                } catch (InvalidOperationException) { }
                 GameEnded(root, GameInfo.GT7, exitCode); // FIX-RT-073, FIX-RT-074
             });
         }

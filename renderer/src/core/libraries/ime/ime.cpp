@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <queue>
 #include "common/logging/log.h"
 #include "core/libraries/ime/ime.h"
@@ -15,11 +17,27 @@
 
 namespace Libraries::Ime {
 
+// FIX-SGT-476: ImGui defers removal until a later frame. Only queue a permanent
+// layer and serialize dispatch with closing the UI, state and handler (in that order).
+static std::mutex g_ime_mutex;
 static std::queue<OrbisImeEvent> g_ime_events;
 static std::unique_ptr<ImeState> g_ime_state;
 static std::unique_ptr<ImeUi> g_ime_ui;
 
 namespace {
+
+class ImeLayer final : public ImGui::Layer {
+public:
+    void Draw() override {
+        std::scoped_lock lock{g_ime_mutex};
+        if (g_ime_ui) {
+            g_ime_ui->Draw();
+        }
+    }
+};
+
+ImeLayer ime_layer;
+
 
 u32 GetCompiledSdkVersion() {
     s32 ver = 0;
@@ -227,34 +245,31 @@ public:
                       openEvent.param.rect.x, openEvent.param.rect.y, openEvent.param.rect.width,
                       openEvent.param.rect.height);
             g_ime_state->SendEvent(&openEvent);
+            ImGui::Layer::AddLayer(&ime_layer);
+#ifdef SHADGT_DIAGNOSTICS
+            std::fprintf(stderr, "[DIAG-SGT-477] ime open\n");
+#endif
         }
     }
 
-    Error Update(OrbisImeEventHandler handler) {
-        if (!m_ime_mode) {
-            // FIX-GT7-032: the only ImeKeyboard event delivered is the one that says it opened. GT7
-            // waits for it: without it, each menu page it pushes or pops waits 5 s for the keyboard
-            // (its OSK close spins 300 times until the keyboard reports it is ready).
-            if (m_keyboard_open_pending) {
-                m_keyboard_open_pending = false;
-                Execute(handler, &m_keyboard_open_event, false);
-            }
-            return Error::OK;
+    bool TakeKeyboardOpen(OrbisImeEvent& event) {
+        // FIX-GT7-032: GT7 waits for the keyboard open event on menu transitions.
+        if (m_keyboard_open_pending) {
+            m_keyboard_open_pending = false;
+            event = m_keyboard_open_event;
+            return true;
         }
-        if (!g_ime_state) {
-            LOG_ERROR(Lib_Ime, "ImeHandler::Update called without active IME state");
-            return Error::INTERNAL;
+        return false;
+    }
+
+    bool PopEvent(OrbisImeEvent& event) {
+        std::scoped_lock lock{g_ime_state->queue_mutex};
+        if (g_ime_state->event_queue.empty()) {
+            return false;
         }
-
-        std::unique_lock<std::mutex> lock{g_ime_state->queue_mutex};
-
-        while (!g_ime_state->event_queue.empty()) {
-            OrbisImeEvent event = g_ime_state->event_queue.front();
-            g_ime_state->event_queue.pop();
-            Execute(handler, &event, false);
-        }
-
-        return Error::OK;
+        event = g_ime_state->event_queue.front();
+        g_ime_state->event_queue.pop();
+        return true;
     }
 
     void Execute(OrbisImeEventHandler handler, OrbisImeEvent* event, bool use_param_handler) {
@@ -337,8 +352,8 @@ private:
     bool m_keyboard_open_pending = false;
 };
 
-static std::unique_ptr<ImeHandler> g_ime_handler;
-static std::unique_ptr<ImeHandler> g_keyboard_handler;
+static std::shared_ptr<ImeHandler> g_ime_handler;
+static std::shared_ptr<ImeHandler> g_keyboard_handler;
 
 int PS4_SYSV_ABI FinalizeImeModule() {
     LOG_ERROR(Lib_Ime, "(STUBBED) called");
@@ -366,6 +381,7 @@ int PS4_SYSV_ABI sceImeCheckUpdateTextInfo() {
 }
 
 Error PS4_SYSV_ABI sceImeClose() {
+    std::scoped_lock lock{g_ime_mutex};
     LOG_DEBUG(Lib_Ime, "called");
 
     if (!g_ime_handler) {
@@ -373,13 +389,13 @@ Error PS4_SYSV_ABI sceImeClose() {
         return Error::NOT_OPENED;
     }
 
+    ImGui::Layer::RemoveLayer(&ime_layer);
+    g_ime_ui.reset();
+    g_ime_state.reset();
     g_ime_handler.reset();
-    if (g_ime_handler) {
-        LOG_ERROR(Lib_Ime, "Failed to close IME handler, it is still open");
-        return Error::INTERNAL;
-    }
-    g_ime_ui = std::make_unique<ImeUi>();
-    g_ime_state = std::make_unique<ImeState>();
+#ifdef SHADGT_DIAGNOSTICS
+    std::fprintf(stderr, "[DIAG-SGT-477] ime closed\n");
+#endif
 
     LOG_DEBUG(Lib_Ime, "IME closed successfully");
     return Error::OK;
@@ -489,6 +505,7 @@ Error PS4_SYSV_ABI sceImeGetPanelSize(const OrbisImeParam* param, u32* width, u3
 Error PS4_SYSV_ABI sceImeKeyboardClose(Libraries::UserService::OrbisUserServiceUserId userId) {
     LOG_INFO(Lib_Ime, "called");
 
+    std::scoped_lock keyboard_lock{g_ime_mutex}; // FIX-SGT-480
     if (!g_keyboard_handler) {
         LOG_ERROR(Lib_Ime, "No keyboard handler is open");
         return Error::NOT_OPENED;
@@ -507,6 +524,9 @@ Error PS4_SYSV_ABI sceImeKeyboardClose(Libraries::UserService::OrbisUserServiceU
     }
 
     LOG_DEBUG(Lib_Ime, "Keyboard handler closed successfully for user ID: {}", userId);
+#ifdef SHADGT_DIAGNOSTICS
+    std::fprintf(stderr, "[DIAG-SGT-477] keyboard closed\n");
+#endif
     return Error::OK;
 }
 
@@ -540,6 +560,7 @@ sceImeKeyboardGetResourceId(Libraries::UserService::OrbisUserServiceUserId userI
         return Error::INVALID_USER_ID;
     }
 
+    std::scoped_lock keyboard_lock{g_ime_mutex}; // FIX-SGT-480
     if (!g_keyboard_handler) {
         LOG_ERROR(Lib_Ime, "Keyboard handler not opened");
         resourceIdArray->user_id = userId;
@@ -619,17 +640,21 @@ Error PS4_SYSV_ABI sceImeKeyboardOpen(Libraries::UserService::OrbisUserServiceUs
         return Error::CONNECTION_FAILED;
     }
 
+    std::scoped_lock keyboard_lock{g_ime_mutex}; // FIX-SGT-480
     if (g_keyboard_handler) {
         LOG_ERROR(Lib_Ime, "Keyboard handler is already open");
         return Error::BUSY;
     }
 
-    g_keyboard_handler = std::make_unique<ImeHandler>(param);
+    g_keyboard_handler = std::make_shared<ImeHandler>(param);
     if (!g_keyboard_handler) {
         LOG_ERROR(Lib_Ime, "Failed to create keyboard handler");
         return Error::INTERNAL; // or Error::NO_MEMORY;
     }
     LOG_DEBUG(Lib_Ime, "Keyboard handler created successfully for user ID: {}", userId);
+#ifdef SHADGT_DIAGNOSTICS
+    std::fprintf(stderr, "[DIAG-SGT-477] keyboard open\n");
+#endif
     return Error::OK;
 }
 
@@ -652,6 +677,7 @@ int PS4_SYSV_ABI sceImeKeyboardUpdate() {
 }
 
 Error PS4_SYSV_ABI sceImeOpen(const OrbisImeParam* param, const OrbisImeParamExtended* extended) {
+    std::scoped_lock lock{g_ime_mutex};
     LOG_INFO(Lib_Ime, "called");
 
     if (g_ime_handler) {
@@ -896,9 +922,9 @@ Error PS4_SYSV_ABI sceImeOpen(const OrbisImeParam* param, const OrbisImeParamExt
     std::memset(param->work, 0, 0x5000);
 
     if (extended) {
-        g_ime_handler = std::make_unique<ImeHandler>(param, extended);
+        g_ime_handler = std::make_shared<ImeHandler>(param, extended);
     } else {
-        g_ime_handler = std::make_unique<ImeHandler>(param);
+        g_ime_handler = std::make_shared<ImeHandler>(param);
     }
     if (!g_ime_handler) {
         LOG_ERROR(Lib_Ime, "Failed to create IME handler");
@@ -932,6 +958,7 @@ int PS4_SYSV_ABI sceImeSetCandidateIndex(s32 index) {
 }
 
 Error PS4_SYSV_ABI sceImeSetCaret(const OrbisImeCaret* caret) {
+    std::scoped_lock lock{g_ime_mutex};
     LOG_TRACE(Lib_Ime, "called");
 
     if (!g_ime_handler) {
@@ -949,6 +976,7 @@ Error PS4_SYSV_ABI sceImeSetCaret(const OrbisImeCaret* caret) {
 }
 
 Error PS4_SYSV_ABI sceImeSetText(const char16_t* text, u32 length) {
+    std::scoped_lock lock{g_ime_mutex};
     LOG_TRACE(Lib_Ime, "called");
 
     if (!g_ime_handler) {
@@ -977,6 +1005,7 @@ Error PS4_SYSV_ABI sceImeSetText(const char16_t* text, u32 length) {
 
 int PS4_SYSV_ABI sceImeSetTextGeometry(OrbisImeTextAreaMode mode,
                                        const OrbisImeTextGeometry* geometry) {
+    std::scoped_lock lock{g_ime_mutex};
     if (!g_ime_handler) {
         return static_cast<int>(Error::NOT_OPENED);
     }
@@ -998,17 +1027,28 @@ int PS4_SYSV_ABI sceImeSetTextGeometry(OrbisImeTextAreaMode mode,
 }
 
 Error PS4_SYSV_ABI sceImeUpdate(OrbisImeEventHandler handler) {
+    std::unique_lock lock{g_ime_mutex};
     if (!g_ime_handler && !g_keyboard_handler) {
         LOG_ERROR(Lib_Ime, "sceImeUpdate called with no active handler");
         return Error::NOT_OPENED;
     }
 
     const u32 sdk = GetCompiledSdkVersion();
+    // FIX-SGT-480: callbacks may close and reopen either service.
+    const auto keyboard = g_keyboard_handler;
     bool ime_dispatched = false;
 
     if (g_ime_handler) {
         if (handler == g_ime_handler->GetHandler()) {
-            g_ime_handler->Update(handler);
+            // FIX-SGT-476: a callback can close and reopen IME. Keep the old
+            // handler alive, release both locks and never drain its replacement.
+            const auto current = g_ime_handler;
+            OrbisImeEvent event{};
+            while (current == g_ime_handler && current->PopEvent(event)) {
+                lock.unlock();
+                current->Execute(handler, &event, false);
+                lock.lock();
+            }
             ime_dispatched = true;
         } else if (sdk < 0x1500000U) {
             ime_dispatched = true;
@@ -1017,11 +1057,16 @@ Error PS4_SYSV_ABI sceImeUpdate(OrbisImeEventHandler handler) {
         }
     }
 
-    if (g_keyboard_handler) {
-        g_keyboard_handler->Update(handler);
+    if (keyboard && keyboard == g_keyboard_handler) {
+        OrbisImeEvent event{};
+        if (keyboard->TakeKeyboardOpen(event)) {
+            lock.unlock();
+            keyboard->Execute(handler, &event, false);
+        }
+        return Error::OK;
     }
 
-    if (!ime_dispatched && !g_keyboard_handler) {
+    if (!ime_dispatched) {
         return Error::NOT_OPENED;
     }
 

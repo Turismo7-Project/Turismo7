@@ -11,10 +11,11 @@
 
 | Versão | Indicação | Arquivos |
 | --- | --- | --- |
-| **1.1.2 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.2/Turismo7-1.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.2/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v1.1.2) |
-| **1.1.3-rc.1 · Pré-release** | Para testar as novidades em uma pasta separada | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-1.1.3-rc.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v1.1.3-rc.1) |
+| **2.0.0 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-2.0.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.0) |
 
-### Novidades da pré-release 1.1.3-rc.1
+[Turismo7 2.0.0 · Launcher, atualização e multiplayer experimental](docs/RELEASE-2.0.0.md)
+
+### Novidades da versão 2.0.0
 
 - **Unidade de peso independente do idioma.** Em **Configurações → Tela → Unidade de peso**, escolha kg ou lbs. Por exemplo, mantenha os menus em português e veja o peso em libras. Selecione **Automático** para seguir o idioma do jogo. Reinicie o GT7 pelo launcher para aplicar a escolha.
 - **Diagnóstico Vulkan.** Selecione o nível de log `Info` antes de iniciar o jogo. Procure `Graphics APIs` em `logs/CUSA24769/stdout.log`. O campo `render` indica a API que desenha a cena. O campo `presentation` mostra como os quadros chegam à tela, por Vulkan ou por DXGI no modo HDR10 híbrido.

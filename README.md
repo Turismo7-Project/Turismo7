@@ -11,10 +11,11 @@
 
 | Version | Best for | Files |
 | --- | --- | --- |
-| **1.1.2 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.2/Turismo7-1.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.2/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v1.1.2) |
-| **1.1.3-rc.1 · Pre-release** | Testing new features in a separate folder | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-1.1.3-rc.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v1.1.3-rc.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v1.1.3-rc.1) |
+| **2.0.0 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-2.0.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.0) |
 
-### What's new in 1.1.3-rc.1
+[Turismo7 2.0.0 · Launcher, updates and experimental multiplayer](docs/RELEASE-2.0.0.md)
+
+### What’s new in 2.0.0
 
 - **Choose weight units independently of language.** In **Settings → Display → Weight unit**, select kg or lbs. For example, keep the menus in English and see vehicle weight in kilograms. Choose **Automatic** to follow the game language. Restart GT7 through the launcher to apply the change.
 - **Vulkan diagnostics.** Set the log level to `Info` before starting the game. Search for `Graphics APIs` in `logs/CUSA24769/stdout.log`. The `render` field identifies the API that draws the scene. The `presentation` field shows how frames reach the screen, through Vulkan or DXGI in hybrid HDR10 mode.

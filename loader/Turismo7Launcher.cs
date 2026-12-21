@@ -1,4 +1,4 @@
-// Turismo7 launcher (FEAT-GTS-290: shared setup code for both supported game formats).
+﻿// Turismo7 launcher (FEAT-GTS-290: shared setup code for both supported game formats).
 // from the player's own dump, firmware modules and fonts, then starts it. Built with build.cmd (C# for .NET Framework 4.x, which Windows includes).
 // SPDX-License-Identifier: GPL-2.0-only
 
@@ -212,18 +212,17 @@ namespace Turismo7
     {
         // FEAT-RT-180: the navigation and garage surfaces use the blue from the Turismo7 wordmark.
         // FEAT-RT-182: red actions and cobalt details taken from the Turismo7 wordmark.
-        public static readonly Color BrandBlue = Color.FromArgb(62, 129, 255);
-        public static readonly Color BrandRed = Color.FromArgb(190, 23, 41);
-        public static readonly Color Back = Color.FromArgb(8, 16, 33);
-        public static readonly Color Panel = Color.FromArgb(12, 23, 44);
+        // FEAT-RT-256: graphite surfaces with neutral highlights.
+        public static readonly Color Back = Color.FromArgb(8, 8, 9);
+        public static readonly Color Panel = Color.FromArgb(15, 15, 16);
         public static readonly Color Sidebar = Back;
-        public static readonly Color Card = Color.FromArgb(18, 34, 63);
-        public static readonly Color Field = Color.FromArgb(25, 45, 78);
+        public static readonly Color Card = Color.FromArgb(31, 31, 33);
+        public static readonly Color Field = Color.FromArgb(44, 44, 46);
         public static readonly Color Button = Field;
-        public static readonly Color ButtonHover = Color.FromArgb(36, 65, 109);
-        public static readonly Color ButtonDown = Color.FromArgb(17, 31, 57);
-        public static readonly Color Hover = Color.FromArgb(29, 49, 83);
-        public static readonly Color Line = Color.FromArgb(40, 60, 92);
+        public static readonly Color ButtonHover = Color.FromArgb(60, 60, 63);
+        public static readonly Color ButtonDown = Color.FromArgb(23, 23, 24);
+        public static readonly Color Hover = Color.FromArgb(47, 47, 49);
+        public static readonly Color Line = Color.FromArgb(62, 62, 64);
         public static readonly Color Disabled = Color.FromArgb(135, 141, 150);
         public static readonly Color Ready = Color.FromArgb(106, 217, 162);
         // FEAT-GTS-290: the accent follows the target game and fades between
@@ -231,10 +230,10 @@ namespace Turismo7
         public static Color Accent = Color.FromArgb(178, 24, 36);
         public static Color AccentHover = Color.FromArgb(206, 40, 52);
         public static Color AccentText = Color.FromArgb(240, 92, 76);
-        public static readonly Color Heading = Color.FromArgb(188, 192, 202);
-        public static readonly Color Border = Color.FromArgb(63, 92, 142);
+        public static readonly Color Heading = Color.FromArgb(223, 223, 225);
+        public static readonly Color Border = Color.FromArgb(91, 91, 94);
         public static readonly Color Text = Color.FromArgb(247, 248, 250);
-        public static readonly Color DimText = Color.FromArgb(171, 178, 191);
+        public static readonly Color DimText = Color.FromArgb(183, 183, 186);
         public const int Radius = 7;
 
         // FIX-RT-095: the launcher's fonts are Windows ones. Wine and Proton have no Segoe UI, Bahnschrift,
@@ -470,6 +469,8 @@ namespace Turismo7
         {
             // Other controls take their parent's color (a card's, the window's) unless they set one.
             if (control is Form) control.BackColor = Back;
+            if(control is Label && control.Parent is Turismo7.Card && ((Turismo7.Card)control.Parent).Fill==Card &&
+               control.BackColor==Card)control.BackColor=Color.Transparent;
             if (control.Tag as string != "heading") control.ForeColor = Text;
             var button = control as Button;
             if (button != null && !(button is HomeButton) && !(button is SettingsTab)) Round(button);
@@ -509,6 +510,16 @@ namespace Turismo7
             int caption = ColorTranslator.ToWin32(Back), border = ColorTranslator.ToWin32(Border);
             Native.DwmSetWindowAttribute(form.Handle, 35, ref caption, sizeof(int));
             Native.DwmSetWindowAttribute(form.Handle, 34, ref border, sizeof(int));
+        }
+
+        // FEAT-RT-255: local glass tint, no desktop capture or compositor dependency.
+        public static void Glass(Graphics g, GraphicsPath path, Color tint, int strength)
+        {
+            var bounds=path.GetBounds();
+            if(bounds.Width<1 || bounds.Height<1)return;
+            using(var baseLayer=new SolidBrush(tint))g.FillPath(baseLayer,path);
+            using(var sheen=new LinearGradientBrush(bounds, Color.FromArgb(strength,255,255,255),
+                Color.FromArgb(12,0,0,0),LinearGradientMode.Vertical))g.FillPath(sheen,path);
         }
 
         public static GraphicsPath RoundedRect(RectangleF r, float radius)
@@ -592,16 +603,31 @@ namespace Turismo7
             }
         }
 
+        // FEAT-RT-256: clip native hover and focus repaints too. Leave a pixel for antialiasing.
+        public static void MaskCorners(Control control,float radius)
+        {
+            Action fit=delegate {
+                if(control.Width<4 || control.Height<4)return;
+                using(var path=RoundedRect(new RectangleF(-1,-1,control.Width+2,control.Height+2),radius+1))
+                    control.Region=new Region(path);
+            };
+            control.SizeChanged+=delegate {fit();};
+            fit();
+        }
+
         /// Draws a button as a rounded rectangle: white with dark text for the main action (Tag
         /// "accent"), grey otherwise; Tag "nav" is a top bar tab and "nav-on" the open one.
         static void Round(Button button)
         {
+            MaskCorners(button,14f);
             button.FlatStyle = FlatStyle.Flat;
             button.FlatAppearance.BorderSize = 0;
             button.UseVisualStyleBackColor = false;
             button.Cursor = Cursors.Hand;
             if (button.Padding == Padding.Empty) button.Padding = new Padding(18, 7, 18, 7);
             if (button.Font.Name == UiFamily && !(button.Tag is string && (string)button.Tag == "icon")) button.Font = Caps(9f);
+            button.FlatAppearance.MouseOverBackColor=Color.Transparent;
+            button.FlatAppearance.MouseDownBackColor=Color.Transparent;
             bool hover = false, down = false;
             button.MouseEnter += delegate { hover = true; button.Invalidate(); };
             button.MouseLeave += delegate { hover = false; down = false; button.Invalidate(); };
@@ -646,8 +672,14 @@ namespace Turismo7
             }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new RectangleF(0.5f, 0.5f, button.Width - 1f, button.Height - 1f);
-            if (!fill.IsEmpty) FillRounded(g, fill, r, 3);
-            using (var path = RoundedRect(r, 3))
+            float corner=Math.Min(14f,r.Height/2);
+            using(var surface=RoundedRect(r,corner)){
+                if(!accent && !play && !icon && button.Enabled)
+                    Glass(g,surface,fill.IsEmpty ? Color.FromArgb(155,45,45,47) : fill,hover?52:28);
+                else if(!fill.IsEmpty)using(var brush=new SolidBrush(fill))g.FillPath(brush,surface);
+            }
+            if(button.Focused && button.Enabled)edge=Heading;
+            using (var path = RoundedRect(r, corner))
             using (var pen = new Pen(edge))
                 g.DrawPath(pen, path);
             string label = icon ? button.Text : play ? Spaced(button.Text.ToUpperInvariant()) : button.Text.ToUpperInvariant();
@@ -762,6 +794,7 @@ namespace Turismo7
     /// white border once Windows has painted it (its items are drawn by Dark.Apply).
     class DarkComboBox : ComboBox
     {
+        public DarkComboBox(){Dark.MaskCorners(this,9f);}
         bool hover;
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
@@ -782,9 +815,10 @@ namespace Turismo7
             if (m.Msg != Paint && (m.Msg != Print || m.WParam == IntPtr.Zero)) return;
             using (var g = m.Msg == Paint ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(m.WParam))
             {
+                // FEAT-RT-256: keep the native frame and arrow inside the same rounded mask.
                 var r = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
                 using (var outside = new Region(ClientRectangle))
-                using (var path = Dark.RoundedRect(r, 6))
+                using (var path = Dark.RoundedRect(r, 9))
                 {
                     outside.Exclude(path);
                     var clip = g.Save();
@@ -792,10 +826,13 @@ namespace Turismo7
                     Dark.PaintUnder(this, g);
                     g.Restore(clip);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
+                    var inside=g.Save();
+                    g.SetClip(path,CombineMode.Intersect);
                     // The flat style's inner white line, then the arrow's area.
-                    using (var inner = new Pen(Dark.Field)) g.DrawRectangle(inner, 1, 1, Width - 3, Height - 3);
+                    using(var inner=new Pen(Dark.Field,5f))g.DrawPath(inner,path);
                     var arrow = new RectangleF(Width - 22, 2, 20, Height - 4);
                     using (var field = new SolidBrush(Dark.Field)) g.FillRectangle(field, arrow);
+                    g.Restore(inside);
                     using (var pen = new Pen(!Enabled ? Dark.Line : Focused || DroppedDown ? Dark.AccentText :
                                              hover ? Dark.Heading : Dark.Border))
                         g.DrawPath(pen, path);
@@ -846,8 +883,12 @@ namespace Turismo7
                 var r = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
                 using (var path = Dark.RoundedRect(r, Radius))
                 {
-                    using (var fill = new SolidBrush(Fill)) g.FillPath(fill, path);
-                    if (!Edge.IsEmpty) using (var pen = new Pen(Edge)) g.DrawPath(pen, path);
+                    if(Fill==Dark.Card) Dark.Glass(g,path,Color.FromArgb(223,22,22,23),23);
+                    else using (var fill = new SolidBrush(Fill)) g.FillPath(fill, path);
+                    if(Fill==Dark.Card){
+                        using(var rim=new LinearGradientBrush(r,Color.FromArgb(118,200,200,202),Color.FromArgb(58,110,110,112),65f))
+                        using(var pen=new Pen(rim)) g.DrawPath(pen,path);
+                    } else if (!Edge.IsEmpty) using (var pen = new Pen(Edge)) g.DrawPath(pen, path);
                 }
             }
             lookAt = at;
@@ -1098,6 +1139,21 @@ namespace Turismo7
     {
         bool active, hover;
 
+        // FEAT-RT-255: keyboard navigation follows the visible tab order.
+        protected override bool ProcessCmdKey(ref Message msg,Keys key)
+        {
+            if(Parent==null || (key!=Keys.Left && key!=Keys.Right && key!=Keys.Home && key!=Keys.End))
+                return base.ProcessCmdKey(ref msg,key);
+            var tabs=Parent.Controls.OfType<SettingsTab>().Where(t=>t.Visible && t.Enabled).ToList();
+            int index=tabs.IndexOf(this);
+            if(index<0)return false;
+            int next=key==Keys.Home?0:key==Keys.End?tabs.Count-1:
+                (index+(key==Keys.Left?-1:1)+tabs.Count)%tabs.Count;
+            tabs[next].Focus();
+            tabs[next].PerformClick();
+            return true;
+        }
+
         public SettingsTab(string text)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
@@ -1127,15 +1183,15 @@ namespace Turismo7
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (active || hover || (Focused && ShowFocusCues))
             {
-                using (var shape = Dark.RoundedRect(new RectangleF(1, 1, Width - 2, Height - 2), 8))
-                using (var fill = new SolidBrush(active ? Dark.Card : Dark.Hover))
+                using (var shape = Dark.RoundedRect(new RectangleF(1, 1, Width - 2, Height - 2), 19))
                 {
-                    g.FillPath(fill, shape);
+                    Dark.Glass(g,shape,active?Color.FromArgb(62,62,65):Dark.Hover,active?44:25);
+                    using(var rim=new Pen(active?Color.FromArgb(191,191,194):Dark.Border))g.DrawPath(rim,shape);
                     if (Focused && ShowFocusCues)
                         using (var focus = new Pen(Dark.Heading)) g.DrawPath(focus, shape);
                 }
             }
-            if (active) using (var bar = new SolidBrush(Dark.BrandBlue)) g.FillRectangle(bar, 12, Height - 4, Width - 24, 3);
+
             TextRenderer.DrawText(g, Text, Font, ClientRectangle,
                                   active || hover ? Dark.Text : Dark.DimText,
                                   TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
@@ -1202,46 +1258,96 @@ namespace Turismo7
             Cursor = Cursors.Hand;
         }
 
-        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
-        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = pressing = false; Invalidate(); }
-        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); pressing = true; Invalidate(); }
-        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); pressing = false; Invalidate(); }
-        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
-        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
-        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        // FEAT-RT-256: animate just the start control. No idle timer or delayed launch.
+        float motion;
+        int transition;
+        void MoveMark()
+        {
+            if(!PlayIcon)return;
+            int token=++transition;
+            float from=motion,to=Enabled && (hover || (Focused && ShowFocusCues))?1f:0f;
+            if(from==to || !Visible || !SystemInformation.IsMenuAnimationEnabled){
+                motion=to;Invalidate();return;
+            }
+            var clock=Stopwatch.StartNew();
+            Anim.Run(delegate {
+                if(token!=transition || IsDisposed || !IsHandleCreated)return false;
+                float t=Math.Min(1f,clock.ElapsedMilliseconds/(to>from?280f:170f));
+                motion=from+(to-from)*Anim.Ease(t);
+                Invalidate();
+                return t<1;
+            });
+        }
+        protected override void OnMouseEnter(EventArgs e){base.OnMouseEnter(e);hover=true;MoveMark();Invalidate();}
+        protected override void OnMouseLeave(EventArgs e){base.OnMouseLeave(e);hover=pressing=false;MoveMark();Invalidate();}
+        protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);pressing=e.Button==MouseButtons.Left;Invalidate();}
+        protected override void OnMouseUp(MouseEventArgs e){base.OnMouseUp(e);pressing=false;Invalidate();}
+        protected override void OnMouseCaptureChanged(EventArgs e){base.OnMouseCaptureChanged(e);if(!Capture){pressing=false;Invalidate();}}
+        protected override void OnGotFocus(EventArgs e){base.OnGotFocus(e);MoveMark();Invalidate();}
+        protected override void OnLostFocus(EventArgs e){base.OnLostFocus(e);pressing=false;MoveMark();Invalidate();}
+        protected override void OnEnabledChanged(EventArgs e){base.OnEnabledChanged(e);if(!Enabled)hover=pressing=false;MoveMark();Invalidate();}
+        protected override void OnVisibleChanged(EventArgs e){
+            base.OnVisibleChanged(e);
+            if(!Visible){++transition;motion=0;hover=pressing=false;}
+        }
+        // Paint the real parent behind the curved corners instead of the flat button rectangle.
+        protected override void OnPaintBackground(PaintEventArgs e) { }
+
+        void DrawStart(Graphics g)
+        {
+            float inset=pressing?3f:1f;
+            var box=new RectangleF(inset,inset,Width-2*inset,Height-2*inset);
+            if(box.Width<=0 || box.Height<=0)return;
+            float u=Enabled?motion:0;
+            using(var shape=Dark.RoundedRect(box,box.Height/2)){
+                Dark.Glass(g,shape,Anim.Mix(Color.FromArgb(232,12,12,13),Color.FromArgb(245,46,46,48),u),37);
+                var state=g.Save();
+                g.SetClip(shape,CombineMode.Intersect);
+                float end=54+u*15;
+                using(var edge=new SolidBrush(Enabled?Color.FromArgb(241,241,242):Dark.Disabled))
+                    g.FillPolygon(edge,new[]{new PointF(0,0),new PointF(end+11,0),new PointF(end-11,Height),new PointF(0,Height)});
+                for(int k=0;k<3;k++){
+                    float x=end+13+k*(7+u*3);
+                    using(var stripe=new Pen(Color.FromArgb((int)((145+90*u)*(1-k*.29f)),255,255,255),3))
+                        g.DrawLine(stripe,x+11,0,x-11,Height);
+                }
+                g.Restore(state);
+                using(var line=new Pen(Focused && ShowFocusCues?Color.White:Color.FromArgb(160,215,215,217),Focused && ShowFocusCues?2f:1f))
+                    g.DrawPath(line,shape);
+            }
+            float cx=29+u*7,cy=Height/2f;
+            using(var pen=new Pen(Dark.Back,3.2f){LineJoin=LineJoin.Round})
+                g.DrawLines(pen,new[]{new PointF(cx-5,cy-8),new PointF(cx+4,cy),new PointF(cx-5,cy+8)});
+            var label=new Rectangle(82+(int)(u*10),0,Width-100,Height);
+            TextRenderer.DrawText(g,Text.ToUpperInvariant(),Font,label,Enabled?Dark.Text:Dark.Disabled,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color fill = !Enabled ? Dark.Panel : Primary
-                ? (pressing ? Color.FromArgb(153, 18, 33) : hover ? Dark.AccentHover : Dark.BrandRed)
-                : (pressing ? Dark.ButtonDown : hover ? Dark.ButtonHover : Dark.Card);
+            var g=e.Graphics;
+            // ButtonBase can skip OnPaintBackground. Composite in this same buffer on every frame.
+            Dark.PaintUnder(this,g);
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            if(PlayIcon){DrawStart(g);return;}
+            Color fill=!Enabled?Dark.Panel:pressing?Dark.ButtonDown:hover?Dark.ButtonHover:Dark.Card;
             Color text = Enabled ? Dark.Text : Dark.Disabled;
             var bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            using (var shape = Dark.RoundedRect(bounds, 9))
+            using (var shape = Dark.RoundedRect(bounds, Math.Min(20f,bounds.Height/2)))
             using (var brush = new SolidBrush(fill))
             using (var pen = new Pen(Focused && ShowFocusCues ? Dark.Text : Primary && Enabled ? fill : Dark.Border))
             {
-                g.FillPath(brush, shape);
+                if(Enabled) Dark.Glass(g,shape,fill,Primary?26:39);
+                else g.FillPath(brush,shape);
                 g.DrawPath(pen, shape);
             }
             if (SettingsIcon)
             {
-                Dark.PaintGear(g, ClientRectangle, hover ? Dark.Text : Dark.BrandBlue, 16f);
+                Dark.PaintGear(g, ClientRectangle, hover ? Dark.Text : Dark.Heading, 16f);
                 return;
             }
             var label = ClientRectangle;
 
-            if (PlayIcon)
-            {
-                int textWidth = TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
-                int x = (Width - textWidth - 27) / 2, y = Height / 2;
-                using (var brush = new SolidBrush(text))
-                    g.FillPolygon(brush, new[] { new Point(x, y - 7), new Point(x, y + 7), new Point(x + 11, y) });
-                label.X += 27;
-                label.Width -= 27;
-            }
             TextRenderer.DrawText(g, Text, Font, label, text,
                 TextFormatFlags.HorizontalCenter |
                 TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
@@ -1275,7 +1381,7 @@ namespace Turismo7
             {
                 if (pictures.Count < 2) return;
                 pictureIndex = (pictureIndex + 1) % pictures.Count;
-                Invalidate();
+                Invalidate(true);
             };
             VisibleChanged += delegate { UpdateTicker(); };
             UpdateTicker();
@@ -1299,7 +1405,7 @@ namespace Turismo7
             pictures.AddRange(replacement);
             pictureIndex = 0;
             UpdateTicker();
-            Invalidate();
+            Invalidate(true);
         }
 
         protected override void Dispose(bool disposing)
@@ -2221,6 +2327,13 @@ namespace Turismo7
         bool pagesStale, obsoleteAsked;
         string logCarry = "";
 
+        internal void FitLauncherArea(Size area)
+        {
+            if(area.Width<=0 || area.Height<=0)return;
+            MinimumSize=new Size(Math.Min(1040,area.Width),Math.Min(640,area.Height));
+            Size=new Size(Math.Min(Width,area.Width),Math.Min(Height,area.Height));
+        }
+
         public LoaderForm() : this(null, null) { }
 
         /// The tests and --setup --game: a game (and a folder for it) instead of RyGT-Launcher.ini's.
@@ -2244,7 +2357,8 @@ namespace Turismo7
             SetAccent(info.Accent, info.AccentHover, info.AccentText);
             Font = Dark.Ui(9.5f);
             ClientSize = new Size(1280, 760);
-            MinimumSize = new Size(1040, 640);
+            // FEAT-RT-257: the logical work area can be shorter than 640 at high Windows scale.
+            FitLauncherArea(Screen.FromPoint(Cursor.Position).WorkingArea.Size);
             StartPosition = FormStartPosition.CenterScreen;
             DoubleBuffered = true;
             BackColor = Dark.Back;
@@ -2256,8 +2370,10 @@ namespace Turismo7
             settingsView = new Panel { Dock = DockStyle.Fill, BackColor = Dark.Panel, Visible = false };
 
             play = new HomeButton { Size = new Size(218, 54), Font = Dark.Semibold(12f), Primary = true, PlayIcon = true };
+            Disposed+=delegate{ClearCues();};
             play.Click += delegate
             {
+                if(!autoPlay)Cue("Start");
                 if (pagesStale) BuildPages(); // GT7's online play uses its pages' fields
                 if (target == GameKind.GT7) PlayFromSwitch(); else Play();
             };
@@ -2312,6 +2428,10 @@ namespace Turismo7
                 Size = new Size(108, 33), Font = Dark.Semibold(10f) };
             settingsBack.Click += delegate { ShowHome(); };
             settingsHeader.Controls.Add(settingsBack);
+            // FEAT-RT-197: leave Home and the existing tab order intact.
+            overviewButton = new HomeButton {Location=new Point(204,18),Size=new Size(152,33),Font=Dark.Semibold(10f)};
+            overviewButton.Click += delegate { FoundationDialog(); };
+            settingsHeader.Controls.Add(overviewButton);
             var release = new Label { AutoSize = true, Text = LauncherVersion.Semantic,
                 Font = Dark.Mono(9.5f), ForeColor = Dark.DimText, Tag = "heading" };
             settingsHeader.Controls.Add(release);
@@ -2322,6 +2442,8 @@ namespace Turismo7
             settingsTabs = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46,
                 Padding = new Padding(28, 0, 0, 0), BackColor = Dark.Back, WrapContents = false };
             settingsHeader.Controls.Add(settingsTabs);
+            settingsTabs.SizeChanged+=delegate { FitSettingsTabs(); };
+            settingsTabs.AutoScroll=true;
             pagesHost = new Panel { Dock = DockStyle.Fill, BackColor = Dark.Panel };
             settingsView.Controls.Add(pagesHost);
             settingsView.Controls.Add(settingsHeader);
@@ -2359,7 +2481,7 @@ namespace Turismo7
             var stateTimer = new System.Windows.Forms.Timer { Interval = 1000 };
             stateTimer.Tick += delegate { if (!busy && target == GameKind.GT7) RefreshState(); };
             stateTimer.Start();
-            FormClosed += delegate { stateTimer.Dispose(); };
+            FormClosed += delegate { stateTimer.Dispose(); if(guest!=null)guest.Dispose(); }; // FEAT-RT-260
         }
 
         // ---- FEAT-GTS-290: the target game
@@ -2520,10 +2642,12 @@ namespace Turismo7
             rendererCombo = null;
             showAdvanced = null;
             bool ready = RootReady(target);
+            overviewButton.Visible = ready && target == GameKind.GT7;
+            overviewButton.Text = LocalText("Overview","Visão geral");
             SwitchWalker.Game = target;
             CustomEnvironment.ExeName = info.ExeName;
             pageNames = !ready ? new[] { "Game", "About" }
-                      : target == GameKind.GT7 ? new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Account", "Trophies", "Online", "Advanced", "About" }
+                      : target == GameKind.GT7 ? new[] { "Game", "Display", "Units", "Graphics", "Shaders", "Controls", "Account", "Trophies", "Online", "Advanced", "About" }
                       : new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Advanced", "About" };
 
             foreach (var name in pageNames)
@@ -2543,7 +2667,13 @@ namespace Turismo7
                 var displayPage = NewPage("Display", "Display", "Window mode, resolution, ultrawide and HDR. Changes apply the next time the game starts.");
                 var graphicsPage = NewPage("Graphics", "Graphics", "Console mode, image reconstruction and rendering options. Changes apply the next time the game starts.");
                 var shadersPage = NewPage("Shaders", "Shaders", "Shaders are built once per car and track; these settings decide when that happens.");
+                if (target == GameKind.GT7) {
+                    FoundationRow(displayPage);
+                    FoundationRow(graphicsPage);
+                    QualityPanel(graphicsPage); // FEAT-RT-206
+                }
                 BuildDisplaySettings(displayPage);
+                if(target==GameKind.GT7) BuildUnitsPage();
                 var pro = Section(graphicsPage, "PS4 Pro mode");
                 var upscaling = Section(graphicsPage, "Upscaling");
                 var frameGen = Section(graphicsPage, "Frame generation");
@@ -2562,12 +2692,17 @@ namespace Turismo7
             if (afterRowify != null) afterRowify();
             Dark.Apply(pagesHost);
             LauncherText.Apply(pagesHost, state.Language);
+            if(target==GameKind.GT7 && ready){
+                BindCues(pagesHost);
+                if(state.Language==LauncherText.Portuguese)LocalizeGraphics(pages["Graphics"]);
+            }
             if (log != null)
             {
                 log.BackColor = Dark.Field;
                 log.ForeColor = Color.FromArgb(180, 186, 196);
                 if (logCarry.Length > 0) log.AppendText(logCarry);
             }
+            FitSettingsTabs();
             settingsTabs.ResumeLayout(true);
             pagesHost.ResumeLayout(true);
             if (!pages.ContainsKey(lastPage) || hiddenPages.Contains(lastPage)) lastPage = "Game";
@@ -2745,6 +2880,46 @@ namespace Turismo7
         }
 
         /// About: what the launcher is, the game's folders, updates, logging and the Advanced page's switch.
+        // FEAT-RT-257: optional local WAV pack, separate from game and trophy audio.
+        int soundLevel=1;
+        readonly Dictionary<string,System.Media.SoundPlayer> cues=new Dictionary<string,System.Media.SoundPlayer>();
+        long lastCue;
+        void ClearCues(){
+            foreach(var player in cues.Values)player.Dispose();
+            cues.Clear();
+        }
+        void Cue(string name){
+            if(target!=GameKind.GT7 || soundLevel==0 || !Visible || IsDisposed || !ContainsFocus)return;
+            long now=Stopwatch.GetTimestamp();
+            if((name=="Move" || name=="Slider") && now-lastCue<Stopwatch.Frequency/10)return;
+            try{
+                string key=name+soundLevel;
+                System.Media.SoundPlayer player;
+                if(!cues.TryGetValue(key,out player)){
+                    string path=Path.Combine(launcherRoot,"launcher","sounds",key+".wav");
+                    if(!File.Exists(path))return;
+                    var bytes=File.ReadAllBytes(path);
+                    if(bytes.Length<44 || bytes.Length>1000000 || Encoding.ASCII.GetString(bytes,0,4)!="RIFF" ||
+                       Encoding.ASCII.GetString(bytes,8,4)!="WAVE")return;
+                    player=new System.Media.SoundPlayer(new MemoryStream(bytes,false));
+                    cues[key]=player;
+                }
+                player.Play();
+                lastCue=now;
+            }catch(Exception){ /* Audio must never block a launcher action. */ }
+        }
+        void BindCues(Control parent){
+            foreach(Control c in parent.Controls){
+                var list=c as ComboBox;
+                if(list!=null && list.Name!="MenuSoundLevel" && list.Name!="LauncherLanguage")
+                    list.SelectionChangeCommitted+=delegate{Cue("Slider");};
+                var slider=c as Slider;
+                if(slider!=null)slider.ValueChanged+=delegate{if(slider.Focused || slider.Capture)Cue("Slider");};
+                if(c is ToggleRow)c.Click+=delegate{Cue("Slider");};
+                if(c.HasChildren)BindCues(c);
+            }
+        }
+
         void BuildAboutPage(bool ready)
         {
             bool gt7 = target == GameKind.GT7;
@@ -2760,6 +2935,27 @@ namespace Turismo7
             };
             preferences.Controls.Add(new SettingRow("Launcher language", locale));
             preferences.Controls.Add(Hint("Choose the language used by the launcher."));
+            if(gt7 && ready){
+                soundLevel=Math.Max(0,Math.Min(2,ReadIntSetting("Launcher","menu_sound_level",1)));
+                var volume=new DarkComboBox {Name="MenuSoundLevel",Width=246,FlatStyle=FlatStyle.Flat,
+                    DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=LocalText("Menu sounds","Sons do menu")};
+                volume.Items.AddRange(new object[]{LocalText("Off","Desligado"),LocalText("Soft","Suave"),"Normal"});
+                volume.SelectedIndex=soundLevel;
+                volume.SelectedIndexChanged+=delegate{
+                    if(volume.SelectedIndex<0 || soundLevel==volume.SelectedIndex)return;
+                    try{
+                        WriteSetting("Launcher","menu_sound_level",volume.SelectedIndex);
+                        soundLevel=volume.SelectedIndex;
+                        if(soundLevel==0){foreach(var sound in cues.Values){sound.Stop();break;}}
+                        else Cue("Select");
+                    }catch(Exception ex){volume.SelectedIndex=soundLevel;MessageBox.Show(this,ex.Message);}
+                };
+                preferences.Controls.Add(new SettingRow(volume.AccessibleName,volume));
+                preferences.Controls.Add(Hint(File.Exists(Path.Combine(launcherRoot,"launcher","sounds","Select1.wav"))?
+                    LocalText("Applies to menus only. Ctrl+Tab moves between pages. Ctrl+Shift+Tab goes back.",
+                              "Afeta apenas o menu. Ctrl+Tab avança entre as abas e Ctrl+Shift+Tab volta."):
+                    LocalText("Menu sound pack unavailable.","Pacote de sons do menu indisponível.")));
+            }
             var wordmark = EmbeddedPicture("turismo7-logo.png");
             if (wordmark != null)
             {
@@ -2867,6 +3063,7 @@ namespace Turismo7
             {
                 if (on) hiddenPages.Remove("Advanced"); else hiddenPages.Add("Advanced");
                 pageItems["Advanced"].Visible = on;
+                FitSettingsTabs();
                 if (!on && lastPage == "Advanced") ShowSettings("About", false); // hidden while open: back to About
             };
             showAdvanced(settings.ShowAdvanced);
@@ -2877,10 +3074,14 @@ namespace Turismo7
         public void ShowSettings(string page, bool animate = true)
         {
             if (pagesStale) BuildPages();
+            if (page == "Graphics" && target == GameKind.GT7) RefreshQuality(LoadConfig());
             if (!pages.ContainsKey(page) || hiddenPages.Contains(page)) page = "Game";
+            if(!settingsView.Visible)Cue("Select");
+            else if(lastPage!=page)Cue("Move");
             lastPage = page;
             foreach (var pair in pages) pair.Value.Visible = pair.Key == page;
             foreach (var pair in pageItems) pair.Value.Active = pair.Key == page;
+            if(settingsTabs.HorizontalScroll.Visible)settingsTabs.ScrollControlIntoView(pageItems[page]);
             // FIX-RT-048: upscaling and the renderer are chosen on the Graphics page; the Display
             // page's preview says what Play accepts with them as they are now.
             if (page == "Display" && refreshSceneChoice != null) refreshSceneChoice();
@@ -3378,6 +3579,17 @@ namespace Turismo7
         // FEAT-RT-182: language changes rebuild the visible settings from the same stored values.
         internal string Translate(string text) { return LauncherText.Translate(state.Language, text); }
 
+        // FEAT-RT-255: retain all localized destinations at the minimum window width.
+        void FitSettingsTabs()
+        {
+            if(settingsTabs.Width<500 || pageItems.Count==0)return;
+            var tabs=pageItems.Where(pair=>!hiddenPages.Contains(pair.Key)).Select(pair=>pair.Value).ToArray();
+            if(tabs.Length==0)return;
+            int room=settingsTabs.ClientSize.Width-settingsTabs.Padding.Horizontal-12;
+            int padding=Math.Max(4,Math.Min(22,(room-tabs.Sum(t=>TextRenderer.MeasureText(t.Text,t.Font).Width+t.Margin.Horizontal))/tabs.Length));
+            foreach(var tab in tabs)tab.Width=TextRenderer.MeasureText(tab.Text,tab.Font).Width+padding;
+        }
+
         string SettingsTitle(string key) { return Translate(key == "Game" ? "Installation" : key); }
 
         void LocalizeNavigation()
@@ -3412,11 +3624,22 @@ namespace Turismo7
         public void ShowHome(bool animate = true)
         {
             if (home.Visible) return;
+            Cue("Back");
             Fade(settingsView, delegate { settingsView.Visible = false; home.Visible = true; }, home, animate);
         }
 
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
         {
+            // FEAT-RT-256: cycle only visible settings, including from a field.
+            if(settingsView!=null && settingsView.Visible && !fading &&
+               (keyData==(Keys.Control|Keys.Tab) || keyData==(Keys.Control|Keys.Shift|Keys.Tab))){
+                var tabs=settingsTabs.Controls.OfType<SettingsTab>().Where(t=>t.Visible && t.Enabled).ToList();
+                int index=tabs.FindIndex(t=>t.Active);
+                if(index>=0){
+                    var next=tabs[(index+tabs.Count+((keyData&Keys.Shift)!=0?-1:1))%tabs.Count];
+                    next.Focus();next.PerformClick();return true;
+                }
+            }
             if (keyData == Keys.F2 && home != null && home.Visible)
             {
                 ShowSettings(lastPage);
@@ -3508,7 +3731,7 @@ namespace Turismo7
         /// FEAT-RT-180: settings groups are separated into panels within the active category.
         TableLayoutPanel Section(TableLayoutPanel parent, string heading)
         {
-            var panel = new Card(Dark.Card) { AutoSize = true, Dock = DockStyle.Fill, Radius = 12,
+            var panel = new Card(Dark.Card) { AutoSize = true, Dock = DockStyle.Fill, Radius = 19,
                 Padding = new Padding(17, 13, 17, 12), Margin = new Padding(0, 16, 0, 0) };
             var label = new Label
             {
@@ -3601,7 +3824,7 @@ namespace Turismo7
             controls = new ControlsPage(root, info,
                                         (section, key, fallback) => SharedControls.ReadInt(shared, key, fallback),
                                         (section, key, value) => SharedControls.Write(shared, key, value),
-                                        OpenPorts) { Dock = DockStyle.Fill };
+                                        OpenPorts, Translate, ()=>Cue("Move")) { Dock = DockStyle.Fill };
             controlsHost.Controls.Add(controls);
             pagesHost.Controls.Add(controlsHost);
             pages["Controls"] = controlsHost;
@@ -3751,6 +3974,15 @@ namespace Turismo7
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
             File.WriteAllText(ConfigPath, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(config),
                               new UTF8Encoding(false));
+            if (sectionName == "GPU" && target == GameKind.GT7) {
+                // FIX-RT-251: a manual change must not resurrect an old preset.
+                if (!IsBalanced(ConfigPath,config)) {
+                    try { RememberQuality(ConfigPath,config,-1); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+                RefreshQuality(config);
+            }
         }
 
 
@@ -4339,8 +4571,12 @@ namespace Turismo7
             AddOption(options, "Show an FPS counter", "General", "show_fps_counter", false);
             AddOption(options, "Show the splash screen while the game starts", "General", "show_splash", false);
             AddOption(options, "Show the game on Discord (Rich Presence)", "General", "discord_rpc_enabled", true);
-            if (!gts) AddLanguageSetting(options); // FEAT-RT-032
-            if (!gts) AddWeightUnitSetting(options); // FEAT-GT7-998
+            if (!gts) {
+                AddLanguageSetting(options); // FEAT-RT-032
+                options.Controls.Add(OpenRow(LocalText("Weight, torque and power","Peso, torque e potência"),
+                    ()=>ShowSettings("Units",false),LocalText("Units","Unidades"))); // FEAT-RT-255
+            }
+
             if (gts)
             {
                 AddOption(options, "Fast flips (improves frame pacing)", "GPU", "fast_flips", false);

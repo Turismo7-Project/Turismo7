@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdio>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -1040,6 +1041,9 @@ static Error SetupDialogState(OrbisImeDialogParam* param, OrbisImeParamExtended*
     g_ime_dlg_ui = ImeDialogUi(&g_ime_dlg_state, &g_ime_dlg_status, &g_ime_dlg_result);
 
     LOG_INFO(Lib_ImeDialog, "sceImeDialogInit: successful, status now=Running");
+#ifdef SHADGT_DIAGNOSTICS
+    std::fprintf(stderr, "[DIAG-SGT-477] dialog open\n");
+#endif
     return Error::OK;
 }
 
@@ -1355,6 +1359,9 @@ Error PS4_SYSV_ABI sceImeDialogTerm() {
     g_ime_dlg_resource_id = 0;
     DestroyImeDialogClient();
 
+#ifdef SHADGT_DIAGNOSTICS
+    std::fprintf(stderr, "[DIAG-SGT-477] dialog closed\n");
+#endif
     return Error::OK;
 }
 

@@ -750,6 +750,8 @@ vk::Sampler NativeRenderer::MakeSampler(const AmdGpu::Sampler& sharp,
     // sampler's bias, negative for sharper textures. Compare samplers keep theirs: a bias sharpens
     // nothing in a shadow test.
     static const float texture_lod_bias = [this] {
+        // FIX-GT7-279: GT7 applies the user offset at the binding site.
+        if (Common::IsGt7()) return 0.0f;
         const char* env = std::getenv("SHADGT_TEXTURE_LOD_BIAS");
         const float bias = env && *env ? std::strtof(env, nullptr) : 0.0f;
         if (!std::isfinite(bias) || bias == 0.0f) {

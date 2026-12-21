@@ -111,6 +111,8 @@ if ($Target -eq 'Launcher') {
     Invoke-Checked 'cmd.exe' @('/d','/c','server\build.cmd',$server)
     if (!(Test-Path "$server/Turismo7Server.exe")) { throw 'Turismo7Server output missing' }
     Copy-Item "$server/Turismo7Server.exe" $out
+    # FEAT-RT-270
+    Invoke-Checked 'python' @('ci/online_tools.py',$out)
     Write-Host "Tools: adcpatch, AMD FidelityFX $($amd.version), GT7's stub library and Turismo7Server"
 } else {
     if (!$env:LLVM_ROOT) { throw 'Set LLVM_ROOT to the LLVM 23.1.3 distribution (see docs/dev/CI.md)' }

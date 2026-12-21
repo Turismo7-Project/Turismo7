@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <algorithm>
+#include <cstdio>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -244,7 +245,7 @@ ImeUi::ImeUi(ImeState* state, const OrbisImeParam* param, const OrbisImeParamExt
         InitializeDefaultOskSelectionAnchor(kb_layout_selection, ext_option, pending_keyboard_row,
                                             pending_keyboard_col, last_keyboard_selected_row,
                                             last_keyboard_selected_col);
-        AddLayer(this);
+        // FIX-SGT-476: ime.cpp registers the permanent layer after initialization.
         ImGui::Core::AcquireGamepadInputCapture();
         gamepad_input_capture_active = true;
     }
@@ -354,7 +355,6 @@ ImeUi& ImeUi::operator=(ImeUi&& other) {
     other.kb_alpha_family = ImeKbLayoutFamily::Latin;
     other.gamepad_input_capture_active = false;
 
-    AddLayer(this);
     if (!gamepad_input_capture_active && ime_param) {
         ImGui::Core::AcquireGamepadInputCapture();
         gamepad_input_capture_active = true;
@@ -1484,8 +1484,14 @@ void ImeUi::Draw() {
 
         if (accept_pressed) {
             state->SendEnterEvent();
+#ifdef SHADGT_DIAGNOSTICS
+            std::fprintf(stderr, "[DIAG-SGT-477] ime confirm\n");
+#endif
         } else if (cancel_pressed) {
             state->SendCloseEvent();
+#ifdef SHADGT_DIAGNOSTICS
+            std::fprintf(stderr, "[DIAG-SGT-477] ime cancel\n");
+#endif
         }
 
         CommitOskPadInputFrame(panel_input, panel_pad_state);
@@ -1494,6 +1500,11 @@ void ImeUi::Draw() {
     }
     End();
 
+#ifdef SHADGT_DIAGNOSTICS
+    if (first_render) {
+        std::fprintf(stderr, "[DIAG-SGT-477] ime first_draw\n");
+    }
+#endif
     first_render = false;
 }
 
@@ -1789,7 +1800,6 @@ int ImeUi::InputTextCallback(ImGuiInputTextCallbackData* data) {
 }
 
 void ImeUi::Free() {
-    RemoveLayer(this);
     if (gamepad_input_capture_active) {
         ImGui::Core::ReleaseGamepadInputCapture();
         gamepad_input_capture_active = false;

@@ -283,6 +283,14 @@ namespace Turismo7.Server
             }
             object body = call != null && call.ContainsKey("body") ? call["body"] : null;
             Dictionary<string, object> user = UserFromToken(request.Header("Authorization"));
+            if(request.LanId!=null) {
+                string claimed = request.Path=="/auth/sign_in" ?
+                    Field(Field(Field(body,"runtime_info"),"user_info"),"np_online_id") as string :
+                    Field(user,"np_online_id") as string;
+                if ((claimed!=null || request.Path=="/auth/sign_in") &&
+                    !String.Equals(request.LanId,claimed,StringComparison.OrdinalIgnoreCase))
+                    return HttpResponse.Text(403,"text/plain","Guest ID mismatch");
+            }
 
             object result;
             switch (request.Path)
@@ -681,23 +689,33 @@ namespace Turismo7.Server
             }
         }
 
-        /// room/get_detail {"room_id"}: a vegas::room::RoomDetail, {"room", "members": [{"user":
-        /// sport user}], "app_data", "has_friend"} (room and members required). The owner is the
-        /// only member kept so far.
+        // FEAT-RT-260: only active members in the room's actual signaling session.
+        internal Func<string,string,List<string>> RoomPeers;
         object RoomDetail(object roomId)
         {
-            if (roomId == null) return null;
-            lock (rooms)
-            {
-                Dictionary<string, object> entry;
-                if (!rooms.TryGetValue(Convert.ToInt64(roomId, CultureInfo.InvariantCulture), out entry)) return null;
-                var room = (Dictionary<string, object>)entry["room"];
-                return new Dictionary<string, object> {
-                    { "room", room },
-                    { "members", new object[] { new Dictionary<string, object> { { "user", Field(room["owner"], "user") } } } },
-                    { "app_data", entry["app_data"] ?? new Dictionary<string, object>() },
-                    { "has_friend", false } };
+            if(roomId==null)return null;
+            Dictionary<string,object> room;
+            object data;
+            string session;
+            lock(rooms){
+                Dictionary<string,object> entry;
+                if(!rooms.TryGetValue(Convert.ToInt64(roomId,CultureInfo.InvariantCulture),out entry))return null;
+                room=new Dictionary<string,object>((Dictionary<string,object>)entry["room"]);
+                data=entry["app_data"] ?? new Dictionary<string,object>();
+                session=Field(entry,"np_session_id") as string;
             }
+            var owner=Field(room["owner"],"user");
+            var members=new List<object>{new Dictionary<string,object>{{"user",owner}}};
+            var name=Field(owner,"np_online_id") as string;
+            if(RoomPeers!=null && !String.IsNullOrEmpty(name)){
+                var others=RoomPeers(session,name);
+                lock(usersLock) foreach(string other in others){
+                    Dictionary<string,object> player;
+                    if(users.TryGetValue(other,out player))
+                        members.Add(new Dictionary<string,object>{{"user",SportUser(player,player["user_id"] as string)}});
+                }
+            }
+            return new Dictionary<string,object>{{"room",room},{"members",members.ToArray()},{"app_data",data},{"has_friend",false}};
         }
 
         int DeleteRooms(Dictionary<string, object> owner)

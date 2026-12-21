@@ -1,6 +1,7 @@
 // REFACTOR-SGT-308: NativeRenderer's buffer and texture bindings, long-lived sets and late binding, moved from vk_rasterizer_native.cpp.
 #include "video_core/renderer_vulkan/vk_rasterizer_native_internal.h"
 
+#include "gt7_sharpness.h"
 namespace Vulkan {
 
 namespace {
@@ -1343,6 +1344,12 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
                         u32(ssharp.mip_filter.Value()), u32(ssharp.xy_min_filter.Value()),
                         u32(ssharp.xy_mag_filter.Value()), ssharp.MinLod(), ssharp.MaxLod(),
                         u32(ssharp.lod_bias.Value()));
+        }
+        // FIX-GT7-279: preserve shader-selected mip levels and non-fragment reads.
+        if (Common::IsGt7()) {
+            ApplyGt7Sharpness(ssharp, stage.sw_stage == Shader::SwStage::Fragment,
+                              sampler.is_depth, sampler.explicit_lod, Gt7SharpnessOffset(),
+                              r.instance.MaxSamplerLodBias());
         }
         b.images.push_back({SamplerFor(ssharp, regs.ta_bc_base, sampler.is_depth,
                                        sampler.explicit_lod),

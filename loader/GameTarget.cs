@@ -40,7 +40,7 @@ namespace Turismo7
         public string LegacyProcessName;
         public string Product;      // "RyGT" for both (FIX-RT-010: one launcher, one name in its UI)
         public string WindowTitle;
-        /// The launcher's accent while this game is picked: red for GT Sport, blue for GT7.
+        /// The launcher's accent while this game is picked: red for GT Sport, graphite for GT7. FEAT-RT-256.
         public Color Accent, AccentHover, AccentText;
 
         public static readonly GameInfo GTSport = new GameInfo
@@ -60,7 +60,7 @@ namespace Turismo7
             LegacyExeName = "GT7.exe", LegacyProcessName = "GT7",
             Product = LauncherVersion.Product,
             WindowTitle = LauncherVersion.Product + " - Gran Turismo 7",
-            Accent = Color.FromArgb(194, 32, 50), AccentHover = Color.FromArgb(217, 44, 62), AccentText = Color.FromArgb(255, 118, 126)
+            Accent = Color.FromArgb(87, 87, 90), AccentHover = Color.FromArgb(107, 107, 110), AccentText = Color.FromArgb(231, 231, 233)
         };
 
         public static GameInfo Of(GameKind kind) { return kind == GameKind.GT7 ? GT7 : GTSport; }

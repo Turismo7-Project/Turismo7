@@ -11,6 +11,11 @@ namespace Turismo7
         public int Index;
         public string Name, Uuid;
         public uint ApiVersion;
+        // DIAG-RT-201: only the background compatibility report asks for extensions.
+        public uint VendorId;
+        public int DeviceType; // FEAT-RT-252: VkPhysicalDeviceType, not a memory budget.
+        public HashSet<string> Extensions;
+        public long LocalBytes; // DIAG-RT-198
         public override string ToString() { return Name; }
     }
 
@@ -56,7 +61,40 @@ namespace Turismo7
             return Marshal.GetDelegateForFunctionPointer(address, typeof(T)) as T;
         }
 
-        public static List<VulkanDevice> Enumerate()
+        [UnmanagedFunctionPointer(CallingConvention.Winapi)]
+        delegate int ListExtensions(IntPtr device, IntPtr layer, ref uint count, IntPtr data);
+
+        static HashSet<string> DeviceExtensions(IntPtr instance, IntPtr physical)
+        {
+            if (vkGetInstanceProcAddr(instance,"vkEnumerateDeviceExtensionProperties")==IntPtr.Zero) return null;
+            var enumerate=Function<ListExtensions>(instance,"vkEnumerateDeviceExtensionProperties");
+            const int stride=256+4; // VkExtensionProperties
+            for(int attempt=0;attempt<3;attempt++) {
+                uint n=0;
+                if(enumerate(physical,IntPtr.Zero,ref n,IntPtr.Zero)!=0 || n>4096) return null;
+                var result=new HashSet<string>(StringComparer.Ordinal);
+                if(n==0) return result;
+                int length=(int)n*stride;
+                IntPtr data=Marshal.AllocHGlobal(length);
+                try {
+                    int status=enumerate(physical,IntPtr.Zero,ref n,data);
+                    if(status==5) continue; // VK_INCOMPLETE
+                    if(status!=0 || n>length/stride) return null;
+                    var buffer=new byte[256];
+                    for(int j=0;j<n;j++) {
+                        Marshal.Copy(IntPtr.Add(data,j*stride),buffer,0,buffer.Length);
+                        int end=Array.IndexOf(buffer,(byte)0);
+                        if(end>0) result.Add(Encoding.ASCII.GetString(buffer,0,end));
+                    }
+                    return result;
+                } finally { Marshal.FreeHGlobal(data); }
+            }
+            return null;
+        }
+
+        public static List<VulkanDevice> Enumerate() { return Enumerate(false); }
+
+        internal static List<VulkanDevice> Enumerate(bool inspect)
         {
             IntPtr instance = IntPtr.Zero, application = IntPtr.Zero, devices = IntPtr.Zero;
             IntPtr properties = IntPtr.Zero, identity = IntPtr.Zero;
@@ -70,6 +108,7 @@ namespace Turismo7
                 if (result != 0) throw new Exception("Vulkan device query failed (" + result + ").");
                 var enumerate = Function<EnumerateDevices>(instance, "vkEnumeratePhysicalDevices");
                 var get = Function<GetProperties>(instance, "vkGetPhysicalDeviceProperties2");
+                var memory = Function<GetProperties>(instance, "vkGetPhysicalDeviceMemoryProperties");
                 uint count = 0;
                 var list = new List<VulkanDevice>();
                 // VK_INCOMPLETE can occur if an adapter appears between the two calls.
@@ -97,12 +136,25 @@ namespace Turismo7
                     Marshal.WriteIntPtr(properties, IntPtr.Size, identity);
                     Marshal.WriteInt32(identity, 1000071004); // PHYSICAL_DEVICE_ID_PROPERTIES
                     get(Marshal.ReadIntPtr(devices, i * IntPtr.Size), properties);
+                    // VkPhysicalDeviceMemoryProperties: 32 memory types, up to 16 heaps.
+                    long local = 0;
+                    IntPtr heaps = Marshal.AllocHGlobal(528);
+                    try {
+                        memory(Marshal.ReadIntPtr(devices, i * IntPtr.Size), heaps);
+                        int n = Math.Min(16, Marshal.ReadInt32(heaps, 260));
+                        for (int h = 0; h < n; h++)
+                            if ((Marshal.ReadInt32(heaps, 272 + h * 16) & 1) != 0)
+                                local += Marshal.ReadInt64(heaps, 264 + h * 16);
+                    } finally { Marshal.FreeHGlobal(heaps); }
                     byte[] name = new byte[256], uuid = new byte[16];
                     Marshal.Copy(IntPtr.Add(properties, header + 20), name, 0, name.Length);
                     Marshal.Copy(IntPtr.Add(identity, header), uuid, 0, uuid.Length);
                     int end = Array.IndexOf(name, (byte)0);
                     list.Add(new VulkanDevice {
-                        Index = i, Name = Encoding.UTF8.GetString(name, 0, end < 0 ? name.Length : end),
+                        DeviceType = Marshal.ReadInt32(properties,header+16),
+                        VendorId = unchecked((uint)Marshal.ReadInt32(properties,header+8)),
+                        Extensions = inspect ? DeviceExtensions(instance,Marshal.ReadIntPtr(devices,i*IntPtr.Size)) : null,
+                        Index = i, LocalBytes = local, Name = Encoding.UTF8.GetString(name, 0, end < 0 ? name.Length : end),
                         Uuid = BitConverter.ToString(uuid).Replace("-", "").ToLowerInvariant(),
                         ApiVersion = unchecked((uint)Marshal.ReadInt32(properties, header))
                     });

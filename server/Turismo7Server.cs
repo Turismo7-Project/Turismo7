@@ -1,3 +1,4 @@
+﻿// FEAT-RT-259: isolated Turismo7 identity and server directory.
 // RyGTServer: stands in for PSN and GT Sport's online servers. RyGT's libSceHttp sends every
 // request the game makes here as plain HTTP, keeping the original Host header, so one server
 // answers for all of the game's hosts. Run it on your own PC, or on one PC that your friends point
@@ -31,7 +32,15 @@ namespace Turismo7.Server
         public string InviteToken = "";   // --invite: what friends' invite codes carry
         public string ListName = "";      // --list: the name to show in the public server list
         public string ShadNetDirectory;   // --shadnet: the shadNet folder, for creating accounts
-        public bool RequirePass;          // --require-pass: joining needs a ryGT7 account's pass
+        public bool Hybrid; // FEAT-RT-268
+        public bool SharedRelay; // FEAT-RT-266
+        public bool Automatic; // FEAT-RT-264
+        public bool Mediated; // FEAT-RT-263
+        public IPAddress InternetAddress; // FEAT-RT-262
+        public IPAddress LanAddress; // FEAT-RT-260
+        public bool LoopbackOnly; // FEAT-RT-259: isolated integration tests
+        public bool LocalAuthority; // FEAT-RT-270
+        public bool RequirePass;          // --require-pass: joining needs a Turismo7 account's pass
         public string Gt7Executable;      // --gt7-eboot: the player's GT7 eboot.bin, for its online keys
 
         public static Options Parse(string[] args)
@@ -44,6 +53,27 @@ namespace Turismo7.Server
                 if (arg == "--port" && next != null) { options.Port = int.Parse(next, CultureInfo.InvariantCulture); i++; }
                 else if (arg == "--data" && next != null) { options.DataDirectory = Path.GetFullPath(next); i++; }
                 else if (arg == "--default-status" && next != null) { options.DefaultStatus = int.Parse(next, CultureInfo.InvariantCulture); i++; }
+                else if(arg=="--local-authority")options.LocalAuthority=true;
+                else if(arg=="--hybrid")options.Hybrid=true;
+                else if(arg=="--relay-local" || arg=="--auto-invite" || arg=="--shared-relay"){
+                    options.SharedRelay=arg=="--shared-relay";
+                    options.Automatic=arg=="--auto-invite";
+                    options.Mediated=true;options.LoopbackOnly=true;options.RequirePass=true;options.Capture=false;
+                }
+                else if (arg=="--direct" && next!=null) {
+                    options.InternetAddress=IPAddress.Parse(next);
+                    if(!Turismo7.Lan.Wire.Internet(options.InternetAddress))throw new ArgumentException("Public IPv4 required.");
+                    i++;
+                }
+                else if (arg == "--lan" && next != null) {
+                    options.LanAddress = IPAddress.Parse(next);
+                    if (Turismo7.Lan.Wire.Select(options.LanAddress,true)==null) throw new ArgumentException("Select a local LAN address.");
+                    options.LoopbackOnly = true;
+                    options.RequirePass = true;
+                    options.Capture = false;
+                    i++;
+                }
+                else if (arg == "--loopback") options.LoopbackOnly = true;
                 else if (arg == "--no-capture") options.Capture = false;
                 else if (arg == "--invite" && next != null) { options.InviteToken = next; i++; }
                 else if (arg == "--list" && next != null) { options.ListName = next; i++; }
@@ -52,6 +82,13 @@ namespace Turismo7.Server
                 else if (arg == "--gt7-eboot" && next != null) { options.Gt7Executable = Path.GetFullPath(next); i++; }
                 else if (arg == "--help" || arg == "-h" || arg == "/?") return null;
                 else throw new ArgumentException("Unknown option " + arg);
+            }
+            if(options.InternetAddress!=null && (options.LanAddress==null || Turismo7.Lan.Wire.Overlay(options.LanAddress)))
+                throw new ArgumentException("Select a local interface for direct play.");
+            if(options.Mediated){
+                if(options.LanAddress!=null || options.InternetAddress!=null)throw new ArgumentException("Choose one transport.");
+                options.LanAddress=IPAddress.Loopback;
+                options.InternetAddress=Turismo7.Lan.Wire.RelayHost;
             }
             return options;
         }
@@ -62,6 +99,8 @@ namespace Turismo7.Server
             "  --port            TCP port to listen on (all network interfaces).\n" +
             "  --data            Folder for responses\\ and captures\\ (default: server-data next to the executable).\n" +
             "  --default-status  Status for requests with no response file (default 404).\n" +
+            "  --lan <IPv4>      One guest by LAN invite on this private interface.\n" +
+            "  --loopback        Restrict the TCP server and UDP relay to this PC.\n" +
             "  --no-capture      Do not save each request and response under captures\\.\n" +
             "  --invite          Lets players with this token join: the launcher sends it from an invite\n" + // FIX-RT-189
             "                    code, and the server creates their shadNet account (needs --shadnet).\n" +
@@ -72,6 +111,7 @@ namespace Turismo7.Server
 
     class HttpRequest
     {
+        public string LanId; // FEAT-RT-260: assigned by the host, never taken from a header.
         public string Method = "", Target = "/", Version = "HTTP/1.1";
         public readonly List<KeyValuePair<string, string>> Headers = new List<KeyValuePair<string, string>>();
         public byte[] Body = new byte[0];
@@ -882,7 +922,7 @@ namespace Turismo7.Server
         }
 
         /// The online ID a pass proves, or null when it is forged or out of date.
-        public static string Verify(string pass)
+        public static string Verify(string pass,bool local=false)
         {
             try
             {
@@ -892,8 +932,16 @@ namespace Turismo7.Server
                 // BCRYPT_ECCPUBLIC_BLOB: "ECS1", the key size, X, Y.
                 var blob = new List<byte>(BitConverter.GetBytes(0x31534345));
                 blob.AddRange(BitConverter.GetBytes(32));
-                blob.AddRange(Decode(X));
-                blob.AddRange(Decode(Y));
+                // FEAT-RT-270: local authority is selected by the operator, never by the request.
+                string x=X,y=Y;
+                if(local){
+                    var path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"..","user","accounts","public.txt");
+                    var pair=File.ReadAllLines(path);
+                    if(pair.Length!=2||pair[0].Length!=43||pair[1].Length!=43)return null;
+                    x=pair[0];y=pair[1];
+                }
+                blob.AddRange(Decode(x));
+                blob.AddRange(Decode(y));
                 using (var key = System.Security.Cryptography.CngKey.Import(blob.ToArray(), System.Security.Cryptography.CngKeyBlobFormat.EccPublicBlob))
                 using (var ecdsa = new System.Security.Cryptography.ECDsaCng(key) { HashAlgorithm = System.Security.Cryptography.CngAlgorithm.Sha256 })
                     if (!ecdsa.VerifyData(body, Decode(parts[1]))) return null;
@@ -972,7 +1020,7 @@ namespace Turismo7.Server
         }
 
         /// Creates the shadNet account; null when it worked, else why not.
-        string Register(string onlineId, string password)
+        internal string Register(string onlineId, string password)
         {
             string port = ShadNetSetting("MemberApiPort") ?? "31360";
             string key = ShadNetSetting("MemberApiKey") ?? "";
@@ -1020,9 +1068,9 @@ namespace Turismo7.Server
             if (onlineId.Length < 3 || onlineId.Length > 16 || onlineId.Any(c => !(char.IsLetterOrDigit(c) && c < 128) && c != '-' && c != '_'))
                 return Reply(400, false, "An online ID is 3-16 letters, digits, - or _.");
             // The pass already proves whose name this is, whichever PC it comes from.
-            bool proven = options.RequirePass && AccountPass.Verify(Query(request, "pass")) == onlineId;
+            bool proven = options.RequirePass && AccountPass.Verify(Query(request, "pass"),options.LocalAuthority) == onlineId;
             if (options.RequirePass && !proven)
-                return Reply(403, false, "This server needs a ryGT7 account. Sign in again, or update ryGT7.");
+                return Reply(403, false, "This server needs a Turismo7 account. Sign in again, or update Turismo7.");
 
             lock (gate)
             {
@@ -1097,7 +1145,7 @@ namespace Turismo7.Server
     /// from, or for a player on this PC, this PC's public address.
     static class PublicList
     {
-        public const string Url = "https://rygt-server-list.rygt7.workers.dev";
+        public const string Url = "http://127.0.0.1:17891";
     }
 
     class Relay
@@ -1112,8 +1160,10 @@ namespace Turismo7.Server
         readonly Dictionary<IPEndPoint, string> names = new Dictionary<IPEndPoint, string>();
         long forwarded, dropped;
 
-        public Relay(int port, Func<IPAddress> publicAddress, string inviteToken, Action<string> log)
+        readonly bool loopbackOnly;
+        public Relay(int port, Func<IPAddress> publicAddress, string inviteToken, Action<string> log, bool loopbackOnly = false)
         {
+            this.loopbackOnly = loopbackOnly;
             this.port = port;
             this.publicAddress = publicAddress;
             this.inviteToken = inviteToken;
@@ -1140,7 +1190,7 @@ namespace Turismo7.Server
         public void Run()
         {
             UdpClient udp;
-            try { udp = new UdpClient(new IPEndPoint(IPAddress.Any, port)); }
+            try { udp = new UdpClient(new IPEndPoint(loopbackOnly ? IPAddress.Loopback : IPAddress.Any, port)); }
             catch (SocketException e) { log("relay: cannot open UDP port " + port + ": " + e.Message); return; }
             // SIO_UDP_CONNRESET off: an ICMP "port unreachable" from a player who left would
             // otherwise fail the next receive.
@@ -1229,6 +1279,15 @@ namespace Turismo7.Server
         readonly Dictionary<string, Dictionary<string, DateTime>> joined = new Dictionary<string, Dictionary<string, DateTime>>();
         readonly Action<string> log;
 
+        // FEAT-RT-267: clear stale virtual endpoints before reusing a slot.
+        public void Depart(string id){
+            lock(gate){
+                byOnlineId.Remove(id);accountOf.Remove(id);
+                foreach(var room in sessions.Values)room.Remove(id);
+                foreach(var room in joined.Values)room.Remove(id);
+            }
+        }
+        public bool Mediated;
         public Peers(Action<string> log)
         {
             this.log = log;
@@ -1251,6 +1310,7 @@ namespace Turismo7.Server
         /// the PC itself only sees its LAN address), else the local end of the connection.
         static IPAddress AddressAsReached(HttpRequest request)
         {
+            if (request.LanId != null) return request.Local;
             string host = request.Header("Host") ?? "";
             int colon = host.LastIndexOf(':');
             if (colon > 0 && host.IndexOf(':') == colon) host = host.Substring(0, colon);
@@ -1268,6 +1328,18 @@ namespace Turismo7.Server
 
         /// The other players in the session a player is in now (the one it asked about last), in the
         /// order they joined.
+        public List<string> InRoom(string session, string owner)
+        {
+            lock(gate) {
+                Dictionary<string,DateTime> members;
+                var now=DateTime.UtcNow;
+                if (String.IsNullOrEmpty(session) || !sessions.TryGetValue(session,out members) ||
+                    !members.ContainsKey(owner) || now-members[owner]>TimeSpan.FromSeconds(15)) return new List<string>();
+                return members.Where(m=> !String.Equals(m.Key,owner,StringComparison.OrdinalIgnoreCase) &&
+                    now-m.Value<TimeSpan.FromSeconds(15)).Select(m=>m.Key).ToList();
+            }
+        }
+
         public List<string> OthersInSession(string onlineId)
         {
             lock (gate)
@@ -1309,9 +1381,9 @@ namespace Turismo7.Server
                 if (reached != null && !IPAddress.IsLoopback(reached)) PublicAddress = reached;
             }
             Peer existing;
-            if (!byOnlineId.TryGetValue(onlineId, out existing) || existing.Port != port || !existing.Address.Equals(request.Remote))
+            if (!byOnlineId.TryGetValue(onlineId, out existing) || existing.Port != (Mediated?Turismo7.Lan.Wire.VirtualPort:port) || !existing.Address.Equals(request.Remote))
                 log(string.Format(CultureInfo.InvariantCulture, "p2p: {0} (account {1}) at {2}, port {3}", onlineId, account, request.Remote, port));
-            byOnlineId[onlineId] = new Peer { OnlineId = onlineId, AccountId = account, Port = port, Address = request.Remote };
+            byOnlineId[onlineId] = new Peer { OnlineId = onlineId, AccountId = account, Port = Mediated?Turismo7.Lan.Wire.VirtualPort:port, Address = request.Remote };
 
             Dictionary<string, DateTime> members;
             if (!sessions.TryGetValue(session, out members)) sessions[session] = members = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
@@ -1360,6 +1432,12 @@ namespace Turismo7.Server
         public HttpResponse Handle(HttpRequest request)
         {
             string action = request.Path.Substring("/rygt/p2p/".Length);
+            if (request.LanId!=null && (action=="register" || action=="session") &&
+                request.LanId!=Query(request,"online")) return HttpResponse.Text(403,"text/plain","Guest ID mismatch");
+            if(Mediated){
+                if(request.LanId==null)request.Remote=Turismo7.Lan.Wire.RelayHost;
+                if(action=="whoami")return HttpResponse.Text(200,"text/plain",request.Remote.ToString());
+            }
             lock (gate)
             {
                 if (action == "register")
@@ -1371,9 +1449,9 @@ namespace Turismo7.Server
                         !int.TryParse(Query(request, "port"), out port))
                         return HttpResponse.Text(400, "text/plain", "online, account and port are required");
                     Peer existing;
-                    bool changed = !byOnlineId.TryGetValue(onlineId, out existing) || existing.Port != port ||
+                    bool changed = !byOnlineId.TryGetValue(onlineId, out existing) || existing.Port != (Mediated?Turismo7.Lan.Wire.VirtualPort:port) ||
                                    !existing.Address.Equals(request.Remote) || existing.AccountId != account;
-                    byOnlineId[onlineId] = new Peer { OnlineId = onlineId, AccountId = account, Port = port, Address = request.Remote };
+                    byOnlineId[onlineId] = new Peer { OnlineId = onlineId, AccountId = account, Port = Mediated?Turismo7.Lan.Wire.VirtualPort:port, Address = request.Remote };
                     if (changed)
                         log(string.Format(CultureInfo.InvariantCulture, "p2p: {0} (account {1}) at {2}, port {3}", onlineId, account, request.Remote, port));
                     return GrimReply.Json(new Dictionary<string, object> { { "result", true } });
@@ -1730,6 +1808,29 @@ namespace Turismo7.Server
         readonly Peers peers;
         readonly Relay relay;
         readonly Invites invites;
+        LanHost lan;
+
+        // FEAT-RT-260: loopback administration and guest traffic have separate entry points.
+        void GuestRequest(Stream stream, IPAddress remote, IPAddress local, string guest)
+        {
+            var req=HttpRequest.Read(stream);
+            if(req==null)return;
+            req.Remote=remote; req.Local=local; req.LanId=guest;
+            req.Headers.RemoveAll(h=>h.Key.Equals("X-RyGT-Online-Id",StringComparison.OrdinalIgnoreCase));
+            req.Headers.Add(new KeyValuePair<string,string>("X-RyGT-Online-Id",guest));
+            HttpResponse response;
+            if (req.Path.StartsWith("/rygt/p2p/",StringComparison.Ordinal) || req.Path=="/rygt/time")
+                response=HandleAdmin(req);
+            else if (req.Path.StartsWith("/rygt/psn/",StringComparison.Ordinal))
+                response=HandlePsn(req) ?? HttpResponse.Text(404,"text/plain","Not found");
+            else if (req.FromGame && !req.Path.StartsWith("/rygt/",StringComparison.Ordinal) &&
+                     (req.Host.EndsWith(".granturismo-online.net",StringComparison.Ordinal) ||
+                      req.Host.EndsWith(".gran-turismo.com",StringComparison.Ordinal) ||
+                      req.Host.EndsWith(".{base_domain}",StringComparison.Ordinal)))
+                response=HandleGame(req);
+            else response=HttpResponse.Text(403,"text/plain","LAN game requests only.");
+            response.Write(stream);
+        }
         readonly Gt7 gt7;
         readonly Captures captures;
         readonly object consoleLock = new object();
@@ -1750,6 +1851,8 @@ namespace Turismo7.Server
             peers = new Peers(text => Log(ConsoleColor.Magenta, text));
             invites = new Invites(options, text => Log(ConsoleColor.Green, text));
             gt7 = new Gt7(options.DataDirectory, text => Log(ConsoleColor.Cyan, text), peers.OthersInSession);
+            peers.Mediated=options.Mediated;
+            gt7.RoomPeers = peers.InRoom;
             // FIX-GTS-271: GT7's online keys come from the player's own executable, not this program.
             string gt7Executable = options.Gt7Executable ?? Environment.GetEnvironmentVariable("RYGT_GT7_EBOOT");
             if (string.IsNullOrEmpty(gt7Executable))
@@ -1764,17 +1867,19 @@ namespace Turismo7.Server
                 catch (Exception e) { Log(ConsoleColor.Red, "GT7: could not read " + gt7Executable + ": " + e.Message); }
             }
             peers.Joined = gt7.PlayerJoined;
-            relay = new Relay(options.Port, () => peers.PublicAddress, options.InviteToken, text => Log(ConsoleColor.Magenta, text));
+            relay = new Relay(options.Port, () => peers.PublicAddress, options.InviteToken, text => Log(ConsoleColor.Magenta, text), options.LoopbackOnly);
             if (options.Capture) captures = new Captures(options.DataDirectory);
         }
 
         public void Run()
         {
-            var listener = new TcpListener(IPAddress.IPv6Any, options.Port);
-            listener.Server.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.IPv6Only, false);
+            var listener = new TcpListener(options.LoopbackOnly ? IPAddress.Loopback : IPAddress.IPv6Any, options.Port);
+            if (!options.LoopbackOnly) listener.Server.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.IPv6Only, false);
             listener.Start();
+            if (options.LanAddress!=null) lan=new LanHost(options.LanAddress, invites.Register, GuestRequest,options.InternetAddress,options.Port,options.Mediated,options.Automatic,options.SharedRelay,options.Hybrid);
+            if(options.SharedRelay)lan.Departed=peers.Depart;
             PrintBanner();
-            new Thread(relay.Run) { IsBackground = true, Name = "relay" }.Start();
+            if(options.InternetAddress==null)new Thread(relay.Run) { IsBackground = true, Name = "relay" }.Start();
             if (options.ListName.Length > 0) new Thread(AnnounceLoop) { IsBackground = true, Name = "list" }.Start();
             while (true)
             {
@@ -1820,7 +1925,11 @@ namespace Turismo7.Server
             Console.WriteLine();
             Console.WriteLine("Players on this PC use online_server=127.0.0.1:" + options.Port);
             var addresses = LocalAddresses();
-            if (addresses.Count > 0)
+            if(options.SharedRelay)Console.WriteLine("Turismo7 shared relay");
+            else if(options.Automatic)Console.WriteLine("Turismo7 automatic invitation");
+            else if(options.Mediated)Console.WriteLine("Turismo7 Relay - local test only.");
+            else if(options.LanAddress!=null) Console.WriteLine("Turismo7 LAN active. Copy the private invite in the launcher.");
+            if (!options.LoopbackOnly && addresses.Count > 0)
             {
                 Console.WriteLine("Friends use one of these, whichever their PC can reach:");
                 foreach (string address in addresses) Console.WriteLine("  online_server=" + address + ":" + options.Port);
@@ -1988,6 +2097,16 @@ namespace Turismo7.Server
 
         HttpResponse HandleAdmin(HttpRequest request)
         {
+            // FEAT-RT-267: loopback launcher only.
+            const string admin="/turismo7/lan/group/";
+            if(request.Path.StartsWith(admin,StringComparison.Ordinal) && lan!=null && request.LanId==null &&
+               IPAddress.IsLoopback(request.Remote) && request.Header("Host")=="127.0.0.1:"+options.Port &&
+               request.Method=="POST" && request.Header("X-Turismo7-Launcher")=="1")
+                return HttpResponse.Text(200,"text/plain",lan.Manage(request.Path.Substring(admin.Length)));
+            if(request.Path=="/turismo7/lan/invite" && lan!=null && request.LanId==null &&
+               IPAddress.IsLoopback(request.Remote) && request.Header("Host")=="127.0.0.1:"+options.Port &&
+               request.Header("X-Turismo7-Launcher")=="1")
+                return HttpResponse.Text(200,"text/plain",lan.Code());
             // The host's clock in microseconds since 1970 (UTC). Games set the PS4 network clock from
             // it, so every player's race timeline matches the host's whatever their PC's clock says.
             if (request.Path == "/rygt/time")
@@ -2009,7 +2128,7 @@ namespace Turismo7.Server
             if (request.Path == "/rygt/status")
             {
                 var status = new Dictionary<string, object> {
-                    { "server", "RyGTServer" }, { "port", options.Port },
+                    { "server", "Turismo7Server" }, { "port", options.Port },
                     { "uptime_seconds", (long)(DateTime.UtcNow - started).TotalSeconds },
                     { "requests", Interlocked.Read(ref requestCount) }, { "players", players } };
                 return HttpResponse.Text(200, "application/json", new JavaScriptSerializer().Serialize(status));
@@ -2069,6 +2188,12 @@ namespace Turismo7.Server
             {
                 new Server(options).Run();
                 return 0;
+            }
+            catch (IOException e)
+            {
+                // FEAT-RT-264: failure to obtain an automatic route is recoverable.
+                Console.Error.WriteLine(e.Message);
+                return 3;
             }
             catch (SocketException e)
             {
