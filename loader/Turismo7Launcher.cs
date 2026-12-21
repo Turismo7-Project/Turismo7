@@ -168,7 +168,7 @@ namespace Turismo7
         /// programs detached, so the script's last line writes a file to wait for.
         public static void Link(IEnumerable<KeyValuePair<string, string>> links)
         {
-            string name = "rygt-link-" + Guid.NewGuid().ToString("N");
+            string name = "turismo7-link-" + Guid.NewGuid().ToString("N");
             string script = Path.Combine(Path.GetTempPath(), name + ".sh");
             string done = Path.Combine(Path.GetTempPath(), name + ".done");
             var text = new StringBuilder();
