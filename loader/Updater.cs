@@ -81,7 +81,7 @@ namespace Turismo7
     static class Updater
     {
         // ---- Where the releases are.
-        const string Repository = "RyGT-Team/RyGT", Workflow = "ci-package-release.yml", Branch = "development";
+        const string Repository = "Turismo7-Project/Turismo7", Workflow = "ci-package-release.yml", Branch = "main";
         const string NightlyPrefix = "RyGT-ci-"; // FIX-RT-015: RyGTS-ci- before
         // The package artifact RyGT's runs upload: ci-<RyGT commit>-renderer-<renderer commit>. The renderer is
         // built from RyGT's renderer/ folder (FEAT-RT-058), so both are the run's commit; packages from before
@@ -291,7 +291,7 @@ namespace Turismo7
         {
             ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
             var client = new WebClient { Encoding = System.Text.Encoding.UTF8 }; // FIX-GTS-286: the notes are UTF-8 ("·", not "Â·")
-            client.Headers[HttpRequestHeader.UserAgent] = Product + "-launcher";
+            client.Headers[HttpRequestHeader.UserAgent] = "Turismo7-launcher";
             return client;
         }
 
@@ -395,7 +395,7 @@ namespace Turismo7
                     return new ReleaseInfo
                     {
                         Artifact = true, Version = version, Tag = sha, Built = created, Commit = sha, RendererCommit = rendererSha,
-                        Name = "RyGT " + Display(version),
+                        Name = "Turismo7 " + Display(version),
                         Notes = CommitNotes(run, "Built " + (when.Length >= 16 ? when.Substring(0, 16) + " UTC" : when) + " from " +
                                 Branch + " (" + sha.Substring(0, 8) + ")."),
                         ZipName = NightlyPrefix + sha.Substring(0, 8) + ".zip",
