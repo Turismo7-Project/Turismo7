@@ -9,6 +9,11 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 2.0.1 - 2026-12-21
+
+- FEAT-RT-271 · Original menu sounds now install with the launcher. Choose Off, Soft or Normal in About.
+- Sons originais do menu instalados com o launcher. Escolha Desligado, Suave ou Normal em Sobre.
+
 ## 2.0.0 - 2026-12-21
 
 - FEAT-RT-270 · Rebuilt launcher, local account setup, private invitations, hybrid racing and live network monitoring. Multiplayer is experimental.

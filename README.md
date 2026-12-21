@@ -11,7 +11,9 @@
 
 | Version | Best for | Files |
 | --- | --- | --- |
-| **2.0.0 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-2.0.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.0) |
+| **2.0.1 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
+
+[2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) — adjust the volume in **About → Menu sounds**.
 
 [Turismo7 2.0.0 · Launcher, updates and experimental multiplayer](docs/RELEASE-2.0.0.md)
 

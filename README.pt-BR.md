@@ -11,7 +11,9 @@
 
 | Versão | Indicação | Arquivos |
 | --- | --- | --- |
-| **2.0.0 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-2.0.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.0) |
+| **2.0.1 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
+
+[2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) — ajuste o volume em **Sobre → Sons do menu**.
 
 [Turismo7 2.0.0 · Launcher, atualização e multiplayer experimental](docs/RELEASE-2.0.0.md)
 
