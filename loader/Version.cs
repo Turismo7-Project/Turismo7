@@ -13,9 +13,10 @@ namespace Turismo7
     {
         public const string Product = "Turismo7";
         // FEAT-RT-270: Turismo7 2.0
-        public const string Value = "2.0.1";
-        // FEAT-RT-185: the first stable Turismo7 release uses the numeric version.
-        public const string Semantic = Value;
+        public const string Value = "2.0.2";
+        // PERF-SGT-482: keep the Windows assembly version numeric.
+        public const string Prerelease = "rc.1";
+        public const string Semantic = Value + "-" + Prerelease;
         public const string Banner = Product + " " + Semantic;
     }
 }

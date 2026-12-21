@@ -317,7 +317,10 @@ const GraphicsPipeline* PipelineCache::PipelineForCurrentKey(const DrawIndirectP
     // PERF-GT7-017: avoid creating and erasing a placeholder for each draw while
     // its optional asynchronous pipeline is still building. Required draws and
     // completed builds continue through the normal lookup and installation path.
-    if (CompileMode() == 2 && !graphics_pipelines.contains(S().graphics_key)) {
+    // PERF-SGT-482: retain the exact hit through prewarm adoption and retention.
+    const bool async482 = CompileMode() == 2;
+    auto hit482 = async482 ? graphics_pipelines.find(S().graphics_key) : graphics_pipelines.end();
+    if (async482 && hit482 == graphics_pipelines.end()) {
         const auto pending = pending_builds.find(S().graphics_key);
         if (pending != pending_builds.end() && pending->second->async &&
             pending->second->done.wait_for(std::chrono::microseconds{0}) !=
@@ -332,7 +335,9 @@ const GraphicsPipeline* PipelineCache::PipelineForCurrentKey(const DrawIndirectP
             return nullptr;
         }
     }
-    const auto [it, is_new] = graphics_pipelines.try_emplace(S().graphics_key);
+    const auto [it, is_new] = hit482 != graphics_pipelines.end()
+        ? std::make_pair(hit482, false)
+        : graphics_pipelines.try_emplace(S().graphics_key);
     if (is_new) {
         const auto pipeline_hash = std::hash<GraphicsPipelineKey>{}(S().graphics_key);
         // An async draw retries an empty map slot until its existing build completes.
@@ -740,7 +745,8 @@ const ComputePipeline* PipelineCache::GetComputePipeline(bool select_ahead) {
     }
     // PERF-GTS-493: in a race a dispatch whose pipeline is still building is skipped; out of a
     // race it waits for it below, as before.
-    auto pending = pending_computes.find(compute_key);
+    // PERF-SGT-482: empty queue cannot defer any dispatch.
+    auto pending = pending_computes.empty() ? pending_computes.end() : pending_computes.find(compute_key);
     const bool race_skips = RaceNeverWaits() && !MenusWait(); // not while a capture runs
     // PERF-GTS-501: out of a race the command thread's selection does not wait for a compute
     // pipeline either: it starts the build and goes on (selecting the next draws and starting

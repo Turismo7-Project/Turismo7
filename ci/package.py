@@ -34,7 +34,7 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     ('server/directory/quota.mjs', 'server/directory/quota.mjs'),
                     ('server/list-worker/worker.js', 'server/list-worker/worker.js'),
                     ('docs/RELEASE-2.0.0.md', 'Turismo7-2.0.md'),
-                    ('docs/RELEASE-2.0.1.md', 'Turismo7-2.0.1.md'),
+                    ('docs/RELEASE-2.0.2-rc.1.md', 'Turismo7-2.0.2-rc.1.md'),  # PERF-SGT-482
                     # FEAT-RT-271: ship both volume levels in every launcher update.
                     *((f'loader/launcher/sounds/{cue}{level}.wav', f'launcher/sounds/{cue}{level}.wav')
                       for cue in ('Move', 'Select', 'Back', 'Slider', 'Start') for level in (1, 2)),

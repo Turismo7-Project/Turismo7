@@ -9,6 +9,11 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 2.0.2 - 2026-12-21 (rc.1)
+
+- PERF-SGT-482 · The first release candidate reduces repeated Vulkan pipeline cache lookups. Performance testing is ongoing.
+- A primeira candidata reduz consultas repetidas ao cache de pipelines Vulkan. Os testes de desempenho continuam.
+
 ## 2.0.1 - 2026-12-21
 
 - FEAT-RT-271 · Original menu sounds now install with the launcher. Choose Off, Soft or Normal in About.
