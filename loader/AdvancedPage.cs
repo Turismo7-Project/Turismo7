@@ -154,7 +154,7 @@ namespace Turismo7
         {
             for (int i = 0; i + 13 < data.Length; ++i)
             {
-                if ((data[i] != (byte)'R' && data[i] != (byte)'S') || data[i + 1] != 0) continue;
+                if ((data[i] != (byte)'R' && data[i] != (byte)'S' && data[i] != (byte)'T') || data[i + 1] != 0) continue;
                 if (i >= 2 && data[i - 1] == 0 && IsNameByte(data[i - 2])) continue;
                 // UTF-16LE: R\0Y\0G\0T\0_\0 or S\0H\0A\0D\0G\0T\0_\0, ended by \0\0.
                 var text = new StringBuilder();
@@ -174,8 +174,8 @@ namespace Turismo7
             {
                 // Strings may follow other data directly (the compiler packs them), so only a name
                 // character right before rules a match out.
-                if ((data[i] != (byte)'R' && data[i] != (byte)'S') || (i > 0 && IsNameByte(data[i - 1]))) continue;
-                if (!StartsWith(data, i, "RYGT") && !StartsWith(data, i, "SHADGT_") && !StartsWith(data, i, "SHARED_")) continue;
+                if ((data[i] != (byte)'R' && data[i] != (byte)'S' && data[i] != (byte)'T') || (i > 0 && IsNameByte(data[i - 1]))) continue;
+                if (!StartsWith(data, i, "TURISMO7_") && !StartsWith(data, i, "RYGT") && !StartsWith(data, i, "SHADGT_") && !StartsWith(data, i, "SHARED_")) continue;
                 int end = i;
                 while (end < data.Length && data[end] != 0 && end - i < 4096) ++end;
                 if (end >= data.Length || data[end] != 0) continue;
@@ -199,7 +199,7 @@ namespace Turismo7
             // diagnostics build reads) adds nothing.
             foreach (var name in names)
             {
-                if (LauncherManaged.Contains(name)) continue;
+                if (LauncherManaged.Contains(name) || (name.StartsWith("TURISMO7_", StringComparison.Ordinal) && LauncherManaged.Contains("RYGT_" + name.Substring("TURISMO7_".Length)))) continue;
                 RendererSwitch entry;
                 if (!described.TryGetValue(name, out entry)) entry = new RendererSwitch { Name = name, Group = UndescribedGroup };
                 list.Add(entry);
@@ -210,7 +210,7 @@ namespace Turismo7
 
         /// The prefixes of the switches (FEAT-GTS-275): SHADGT_ for the renderer's, RYGT_ for the runtime's,
         /// SHARED_ for those both read.
-        public static readonly string[] NamePrefixes = { "SHADGT_", "RYGT_", "SHARED_" };
+        public static readonly string[] NamePrefixes = { "SHADGT_", "RYGT_", "SHARED_", "TURISMO7_" };
 
         /// FEAT-GTS-275: saved entries the installed build no longer reads, but reads under another of the
         /// prefixes (RYGT_PARALLEL_WORKERS, now SHADGT_PARALLEL_WORKERS), as old name -> new name. An
@@ -896,7 +896,7 @@ namespace Turismo7
                 foreach (var header in sections) header.Key.Visible = sortColumn < 0 && visibleGroups.Contains(header.Value);
                 grid.ResumeLayout();
                 count.Text = walkError != null ? "Could not read " + SwitchWalker.RendererFile + ": " + walkError
-                           : catalog.Count == 0 ? "No SHADGT_, RYGT_ or SHARED_ switches found in " + SwitchWalker.RendererFile
+                           : catalog.Count == 0 ? "No SHADGT_, RYGT_, TURISMO7_ or SHARED_ switches found in " + SwitchWalker.RendererFile
                            : shown + " of " + catalog.Count + " switches, " + values.Count + " changed" + rendererDate;
                 lastShown = shown;
             };
