@@ -38,7 +38,7 @@ The [pull request template](.github/PULL_REQUEST_TEMPLATE.md) is the checklist f
 - Keep the branch up to date with `main` and resolve conflicts yourself; rebasing and force-pushing is fine.
 - If a pull request needs another one first, say so in the description (`Depends on #N`).
 - Run the tests before opening the pull request and describe what was tested (OS, title or homebrew).
-- Investigation notes, reports, screenshots and logs go in the pull request, not in the repository. Images for documentation go in the [gist](https://gist.github.com/boykopovar/0e53f2e1426f29ecd41e3b51540b8a90) comments.
+- Investigation notes, reports, screenshots and logs go in the pull request, not in the repository. Attach documentation images to the relevant pull request.
 - Say whether the change was written with AI assistance. The author of the pull request is responsible for every line of it.
 
 ## Documentation

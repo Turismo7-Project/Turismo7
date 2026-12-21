@@ -16,7 +16,8 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyCopyright("Copyright © 2026 RyGT-Team")]
+// Historical copyright: Copyright © 2026 RyGT-Team (see AUTHORS.md).
+[assembly: System.Reflection.AssemblyCopyright("© 2026 msfastt — Original Turismo7 contributions")]
 [assembly: System.Reflection.AssemblyDescription("Gran Turismo Sport and Gran Turismo 7 launcher for Windows")]
 
 namespace Turismo7
@@ -2979,6 +2980,7 @@ namespace Turismo7
             catch (KeyNotFoundException) { }
 
             aboutPage.Controls.Add(Hint(string.Format(Translate("{0} converts your own copy of {1} to run on Windows."), LauncherVersion.Product, info.Name)));
+            aboutPage.Controls.Add(Hint(LocalText("Developed and maintained by msfastt.", "Desenvolvido e mantido por msfastt.")));
             var licenses = Section(aboutPage, "Licenses and third-party components");
             licenses.Controls.Add(Hint("The main source uses GPL-2.0-only. See AUTHORS.md and THIRD_PARTY_NOTICES.md for attribution."));
             licenses.Controls.Add(Hint("Gran Turismo is a trademark of Sony Interactive Entertainment. This project is independent of Sony and Polyphony Digital."));

@@ -2,6 +2,8 @@
 
 # Turismo7
 
+**Desenvolvido e mantido por msfastt.**
+
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
 
 [Downloads](#downloads-para-windows-x64) · [Primeira partida](#primeira-partida) · [Funcionalidades](#funcionalidades) · [AMD e NVIDIA](#compatibilidade-com-amd-e-nvidia) · [Desempenho](#desempenho) · [English](README.md)
@@ -125,6 +127,6 @@ Informe a versão do Turismo7, a GPU, o driver, as resoluções de saída e inte
 
 ## Informações do projeto
 
-[Notas de versão](https://github.com/Turismo7-Project/Turismo7/releases) · [Guia de compilação](docs/BUILDING.md) · [Créditos](AUTHORS.md) · [Licença](LICENSE) · [Avisos de terceiros](THIRD_PARTY_NOTICES.md)
+[Notas de versão](https://github.com/Turismo7-Project/Turismo7/releases) · [Guia de compilação](docs/BUILDING.md) · [Licença](LICENSE) · [Avisos de terceiros](THIRD_PARTY_NOTICES.md)
 
 Turismo7 é um projeto independente. Os nomes de produtos no guia de compatibilidade ajudam a identificar os arquivos necessários para a instalação.

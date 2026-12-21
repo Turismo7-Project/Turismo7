@@ -2,6 +2,8 @@
 
 # Turismo7
 
+**Developed and maintained by msfastt.**
+
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
 [Downloads](#windows-x64-downloads) · [Quick start](#quick-start) · [Features](#features) · [AMD and NVIDIA](#amd-and-nvidia-compatibility) · [Performance](#performance) · [Português (Brasil)](README.pt-BR.md)
@@ -125,6 +127,6 @@ Open a report with the Turismo7 version, GPU model, driver version, output and i
 
 ## Project information
 
-[Release notes](https://github.com/Turismo7-Project/Turismo7/releases) · [Build guide](docs/BUILDING.md) · [Credits](AUTHORS.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Release notes](https://github.com/Turismo7-Project/Turismo7/releases) · [Build guide](docs/BUILDING.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Turismo7 is an independent project. Product names in the compatibility guide identify the files required for setup.

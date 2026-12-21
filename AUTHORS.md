@@ -1,5 +1,9 @@
 # Authors
 
+## Current project development and maintenance
+
+Turismo7 is developed and maintained by **msfastt**. The following sections document inherited work and historical attribution, not current project maintainership.
+
 ## Ryty
 
 Ryty is a fork of [AnyPS5](https://github.com/boykopovar/AnyPS5) by
