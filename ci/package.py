@@ -51,6 +51,7 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     # FIX-RT-072: files the player changes go in as defaults, copied into place by the launcher
                     # only where missing (PackagedDefaults), so an update that unpacks over the folder keeps theirs.
                     ('ci/packaging/CUSA03220.json', DEFAULTS + 'user/custom_configs/CUSA03220.json'),
+                    ('tools/Migrate-Turismo7.ps1', 'tools/Migrate-Turismo7.ps1'),  # FEAT-RT-301
                     ('tools/amd/Add-To-AMD-Software.ps1', 'tools/amd/Add-To-AMD-Software.ps1'),
                     ('LICENSE', 'LICENSE'),
                     # FEAT-GTS-287: the DLSS plugin's own licence (MIT; dlss\ holds only the DLL).
