@@ -34,6 +34,8 @@ jobs:
           echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           python3 -m unittest discover -s ci/tests -p 'test_*.py'
           pwsh -NoProfile -File ci/test-update-policy.ps1
+          # FIX-RT-305: verify backups before starting Windows builds.
+          pwsh -NoProfile -File ci/test-player-backup.ps1
 
   tests:
     needs: source

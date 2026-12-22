@@ -20,6 +20,26 @@ def verify_run(run, run_id, commit, tag):
         raise ValueError('Unexpected source repository')
 
 
+# FIX-RT-305: require full coverage before creating any GitHub draft.
+def verify_contents(z, prefix):
+    index = prefix + 'SHA256SUMS.txt'
+    expected = {index}
+    for line in z.read(index).decode('utf-8-sig').splitlines():
+        digest, sep, path = line.partition('  ')
+        name = prefix + path
+        if (not sep or not re.fullmatch('[0-9a-f]{64}', digest)
+                or name in expected or '\\' in path or ':' in path
+                or any(part in ('', '.', '..') or part.endswith((' ', '.'))
+                       for part in path.split('/'))):
+            raise ValueError('Invalid checksum entry')
+        expected.add(name)
+        with z.open(name) as stream:
+            if hashlib.file_digest(stream, 'sha256').hexdigest() != digest:
+                raise ValueError('Content mismatch: ' + path)
+    if expected != set(z.namelist()):
+        raise ValueError('Unlisted ZIP entry')
+
+
 def verify_package(folder, commit, tag, run_id):
     version = tag.removeprefix('v')
     package = folder / f'Turismo7-{version}-Windows-x64.zip'
@@ -43,6 +63,7 @@ def verify_package(folder, commit, tag, run_id):
         names = z.namelist()
         if len(names) != len(set(n.casefold() for n in names)):
             raise ValueError('Duplicate ZIP paths')
+        verify_contents(z, prefix)
         if z.read(prefix + filename) != manifest:
             raise ValueError('Embedded manifest differs')
         for path, key in [('Turismo7.exe', 'launcher_sha256'),

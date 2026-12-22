@@ -17,3 +17,13 @@ A branch turismo7-independent deriva de v2.0.1 (d38130f8777c22bd7073cd52d031d938
 ## Antes de promover
 
 Testar jogo e Vulkan com dados isolados, desempenho, LAN e multiplayer, restauração integral de perfis, atualização interrompida e rollback. Verificar conexões com bloqueio seletivo de serviços antigos. Concluir revisão dos scripts legados, licenças, assinatura, dependências e segurança. Revalidar a revisão final e os checks do PR 3. Não houve publicação, exclusão de versões ou alteração da instalação estável.
+
+## FIX-RT-305 — Ensaio de atualização e execução
+
+O proprietário relatou funcionamento normal. O hash do executável testado coincidiu com o launcher 9eab02a8. As duas sessões registraram retorno EBADF em leituras. O runtime prevê esse retorno para descritores abertos só para escrita, mas o modo de cada arquivo não foi verificado. O cache de pipeline inicialmente ausente foi criado. A sessão mais recente registrou fallback de Mailbox para FIFO, funções de captura incompletas, XML de troféus ausente e falha no cálculo de deslocamento do shader 0x40d317f7. Não houve indicação explícita de falha fatal nos logs examinados. Verificar troféus com arquivos próprios e reproduzir o shader antes da promoção. Não inferir FPS, HDR ou multiplayer a partir desses logs.
+
+Em cópia isolada, o atualizador do launcher 9eab02a8 processou um ZIP local no formato de distribuição. Uma exceção simulada ao instalar BUILD_INFO.txt acionou recuperação. O reparo seguinte restaurou o arquivo do pacote. O rollback recuperou o conteúdo anterior sem apagar a alteração posterior do save sintético. Não foi simulado corte de energia.
+
+A suíte Python passou em 73 testes e o teste de símbolos inicialmente ignorado passou separadamente com o GCC fixado. O validador de rascunho verificou o inventário do pacote CI e rejeitou conteúdo extra ou divergente. O executável local não tem assinatura Authenticode. Faltam execução sob bloqueio seletivo, revisão de licenças e dependências, validação online e build da revisão de publicação. Os pacotes locais não devem ser anexados à release.
+
+Reexecução com GCC no PATH do processo de teste, 74 de 74 testes aprovados em uma única execução. O actionlint não apontou erros nos fluxos de compilação e rascunho.
