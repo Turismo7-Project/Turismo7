@@ -11,7 +11,7 @@ permissions:
   contents: read
 jobs:
   publish:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.ref == 'refs/tags/v1.0.0'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -34,21 +34,23 @@ jobs:
         run: |
           set -euo pipefail
           test "$(jq -r .pipeline release/Turismo7-BuildManifest.json)" = "https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID"
-          gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -qx true
+          # FIX-RT-298: prepare drafts only in the official repository.
+          test "$GITHUB_REPOSITORY" = "Turismo7-Project/Turismo7"
+          test "$(jq -r .generation release/Turismo7-BuildManifest.json)" = "turismo7-relaunch"
           version="${GITHUB_REF_NAME#v}"
           package="Turismo7-$version-Windows-x64.zip"
           (cd release && sha256sum -c Turismo7-SHA256.txt)
           test "$(jq -r .commit release/Turismo7-BuildManifest.json)" = "$GITHUB_SHA"
           test "$(jq -r .version release/Turismo7-BuildManifest.json)" = "$version"
-          options=()
-          title="Turismo7 $version — Initial Release"
+          options=(--draft)
+          title="Turismo7 v$version"
           if [[ "$version" == *-* ]]; then
             options+=(--prerelease)
             title="Turismo7 $version — Release Candidate"
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file docs/VALIDATION_REPORT.md \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file docs/RELEASE-1.0.0.md \
             "${options[@]}" "release/$package" release/Turismo7-SHA256.txt release/Turismo7-BuildManifest.json \
-            docs/VALIDATION_REPORT.md CHANGELOG.md
+            docs/RELEASE-1.0.0.md CHANGELOG.md
           gh release view "$GITHUB_REF_NAME" --json tagName,assets,url
           gh release download "$GITHUB_REF_NAME" --pattern "$package" --dir verified-release
           (cd verified-release && sha256sum -c ../release/Turismo7-SHA256.txt)

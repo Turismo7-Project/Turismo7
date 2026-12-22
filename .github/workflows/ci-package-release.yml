@@ -85,7 +85,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:CMAKE_BUILD_PARALLEL_LEVEL = '3'
-          if ($env:CODESIGN_PFX_BASE64 -and $env:CODESIGN_PFX_PASSWORD) { $env:RYGT_CODESIGN = '1' }
+          if ($env:CODESIGN_PFX_BASE64 -and $env:CODESIGN_PFX_PASSWORD) { $env:TURISMO7_CODESIGN = '1' }
           . ./ci/setup-hosted-windows.ps1
           foreach ($target in 'Launcher', 'Renderer') {
               & ./ci/build-windows.ps1 -Target $target -Flavor $env:BUILD_FLAVOR
