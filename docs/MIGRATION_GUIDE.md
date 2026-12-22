@@ -18,3 +18,7 @@ pwsh -NoProfile -File .\tools\Migrate-Turismo7.ps1 -Original 'C:\Jogos\Turismo7-
 ```
 
 Os caminhos são exemplos. O script preserva nomes de INIs, perfis, dados das contas, saves e configurações de entrada e de jogo. Copia primeiro para backup, verifica SHA-256 e depois copia para o destino. Arquivos idênticos são reaproveitados. Divergências interrompem a operação. Se uma gravação falhar, preserve as pastas, confira os arquivos parciais e use uma nova pasta de destino e backup se necessário. Mantenha o backup privado pois pode conter dados de conta. Revise caminhos absolutos e dados externos separadamente. Não execute o programa se o script falhar.
+
+## Recuperação de gravação interrompida
+
+FIX-RT-303 grava cada arquivo em um temporário exclusivo na mesma pasta, solicita gravação em disco e confere SHA-256 antes de mover para o nome definitivo sem sobrescrever. A operação é por arquivo. Uma interrupção pode deixar arquivos já concluídos e temporários. Preserve a origem e o backup, identifique a causa da interrupção e repita o comando com os mesmos caminhos se não houver alterações nos dados. Uma divergência requer inspeção antes de prosseguir. O atualizador ZIP também confere os backups de dados do jogador antes de trocar os arquivos de programa.

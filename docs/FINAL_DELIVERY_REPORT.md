@@ -38,3 +38,7 @@ O push e o disparo manual funcionaram após reconexão. As execuções [50987146
 | review.zip de 6be8ba775 | 08c9e6fc9c0574f8442e4674c4c384318d30895c2dac1ed0bf043ddaf6415cfe |
 
 O ZIP de revisão contém 52.941 entradas verificadas. Os 51 gitlinks foram conferidos com o manifesto histórico. Nenhum desses dois artefatos é um pacote de instalação aprovado. O executável não foi assinado. Permanecem os bloqueadores P0 e P1 descritos na auditoria. Não há autorização de publicação.
+
+## Atualização de integridade — FIX-RT-303
+
+A revisão 2f361cabe protege a cópia de perfis e saves contra arquivos parciais e verifica o backup antes de aplicar o ZIP. A revisão 8c55e279b inclui o teste isolado dos métodos C#. A bateria mais recente consta em [QA_REPORT.md](QA_REPORT.md). O launcher local de diagnóstico em rt303/Turismo7.exe tem SHA-256 a576c18bbc11f72a554059b9cf223b848538b51715cf79f165f28e6e86ca8eb8. Os hashes da rodada anterior são históricos. Os dois runs manuais anteriores não cobrem esta alteração. A validação da revisão atual em Windows continua obrigatória.
