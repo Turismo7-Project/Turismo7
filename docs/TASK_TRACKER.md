@@ -16,3 +16,5 @@
 - [x] Testar conflitos, repetição e backup inválido na transferência de dados.
 - [ ] Confirmar alocação de runner e resultado das execuções. Acesso ao dispatch recuperado.
 - [ ] Transferir o backup para armazenamento durável autorizado antes de qualquer limpeza.
+
+DIAG-RT-304 — 22/12/2026. Windows x64 local 9eab02a8, 4 componentes Release compilados, 245 hashes verificados, 16 testes de migração com dados sintéticos aprovados. Ver docs/WINDOWS_VALIDATION_100.md. Não publicado. Falta validar jogo, rede e rollback integral.

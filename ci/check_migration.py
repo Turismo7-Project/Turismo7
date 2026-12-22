@@ -47,6 +47,25 @@ def check(archive, candidate=None):
             if (result.returncode == 0) != expected:
                 raise RuntimeError(result.stdout + result.stderr)
 
+        # DIAG-RT-304: reject mismatched installations before touching player data.
+        def reject_change(path, payload):
+            original = path.read_bytes()
+            try:
+                path.write_bytes(payload)
+                run(False)
+                if backup.exists() or (new / save).exists() or (new / ini).exists():
+                    raise RuntimeError('Invalid installation changed player files')
+            finally:
+                path.write_bytes(original)
+
+        for folder in (old, new):
+            exe = folder / 'Turismo7.exe'
+            reject_change(exe, exe.read_bytes() + b'changed')
+        metadata = json.loads((new / manifest).read_text(encoding='utf-8-sig'))
+        for key, value in [('generation', 'legacy'), ('version', '2.0.1'),
+                           ('flavor', 'Diagnostics'), ('platform', 'Linux')]:
+            reject_change(new / manifest, json.dumps({**metadata, key: value}).encode())
+
         # FIX-RT-303: refuse overlap in either direction before writing.
         run(False, old / 'nested')
         run(False, old)
@@ -91,7 +110,7 @@ def check(archive, candidate=None):
         run(False)
         if (new / save).exists():
             raise RuntimeError('Corrupt backup accepted')
-        print('10 migration scenarios passed')
+        print('16 migration scenarios passed')
 
 
 if __name__ == '__main__':
