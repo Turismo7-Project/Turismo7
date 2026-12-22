@@ -16,3 +16,7 @@ A primeira revisão falhou na ordem do changelog. A seção foi reposicionada e 
 Em um worktree novo, bash ci/offline-tests.sh instalou filtro seccomp nos processos de teste e nos descendentes. A sondagem confirmou negação de sockets IPv4 e IPv6 TCP e UDP. Passaram 67 testes Python, 8 casos C# e 9 CTest, sem falhas. A segunda execução após adicionar a migração gerou converter-tests.xml. Nenhum desses resultados é do runner Windows.
 
 O teste python3 ci/check_migration.py com o ZIP oficial 2.0.1 cobriu pastas sobrepostas, conflito no destino, primeira cópia, repetição e backup corrompido. Os cinco cenários passaram tanto com destino sintético como com o launcher compilado localmente e manifesto de teste. Os arquivos de perfil e save eram dados de teste. Nenhum executável Windows foi iniciado. Para repetir contra um pacote novo, passe a pasta extraída como segundo argumento. O teste usa um diretório temporário.
+
+## FIX-RT-302
+
+O comando python3 -B -m unittest discover -s ci/tests -v, sob o filtro de rede IP, passou em 73 testes sem falhas ou omissões. Seis testes novos validam a preparação do rascunho com arquivos de teste, incluindo substituição do launcher e divergência entre manifestos. A criação de um rascunho real não foi executada. Log local em /workspace/Turismo7-backup/draft-check.log.
