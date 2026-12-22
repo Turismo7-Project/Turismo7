@@ -378,7 +378,8 @@ def assemble(commit, flavor, channel, suffix):
             '(AMD FidelityFX runtime) or taken from the source repository: see BUILD_INFO.txt.\n'
             'See Turismo7-BuildManifest.json and SHA256SUMS.txt for provenance and integrity.\n', encoding='utf-8')
     (stage / 'BUILD_INFO.txt').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
-    build_manifest = dict(product='Turismo7', version=version, platform='Windows x64',
+    # FEAT-RT-297: version numbers restart in this generation.
+    build_manifest = dict(product='Turismo7', generation='turismo7-relaunch', version=version, platform='Windows x64',
         upstream_commit='aa79a9a07a24e667ce5c024a38e0f6af8445551d',
         renderer_commit=expected, built_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
         workflow=os.environ.get('GITHUB_WORKFLOW'), run_id=os.environ.get('GITHUB_RUN_ID'), **provenance)

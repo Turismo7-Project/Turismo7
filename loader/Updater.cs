@@ -81,7 +81,7 @@ namespace Turismo7
     static class Updater
     {
         // ---- Where the releases are.
-        const string Repository = "RyGT-Team/RyGT", Workflow = "ci-package-release.yml", Branch = "development";
+        const string Repository = "Turismo7-Project/Turismo7", Workflow = "ci-package-release.yml", Branch = "main";
         const string NightlyPrefix = "RyGT-ci-"; // FIX-RT-015: RyGTS-ci- before
         // The package artifact RyGT's runs upload: ci-<RyGT commit>-renderer-<renderer commit>. The renderer is
         // built from RyGT's renderer/ folder (FEAT-RT-058), so both are the run's commit; packages from before
@@ -93,7 +93,7 @@ namespace Turismo7
         const string Product = "RyGT"; // FIX-RT-015: packages are RyGT-<version> (RyGTS-<version> before)
         // FEAT-GTS-291: the launcher started after an update (RyGTS.exe and ryGT7's RyGT7.exe before it).
         public const string LauncherExe = "Turismo7.exe";
-        public static readonly bool RemoteAvailable = false; // FIX-RT-171: the private repository needs authenticated updates.
+        public static readonly bool RemoteAvailable = false; // FEAT-RT-297: only verified local ZIP updates are supported.
         public const string UnavailableMessage = "Automatic updates are temporarily unavailable. Download a Turismo7 release from the project repository.";
         // Either game, in whichever folder is updated: its process, its settings and its converted game.
         static readonly string[] GameProcesses = { "Gran Turismo Sport", "Gran Turismo 7", "GTSport", "GT7" }; // FEAT-RT-082: both names

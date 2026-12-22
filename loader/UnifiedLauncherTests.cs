@@ -1678,6 +1678,11 @@ namespace Turismo7
         // FEAT-RT-186: a failed ZIP update restores program files, and rollback leaves newer player data alone.
         static void ZipUpdateChecks(string root)
         {
+            // FEAT-RT-297
+            Check(ZipUpdater.CanInstall("1.0.9", "1.0.10"), "Numeric update");
+            Check(!ZipUpdater.CanInstall("1.0.1", "1.0.0"), "Reject downgrade");
+            Check(!ZipUpdater.CanInstall("1.0.0", "1.1.0-rc.1"), "Reject prerelease");
+            Check(!ZipUpdater.CanInstall(null, "1.0.0"), "Reject unknown installation");
             string install = Folder(root, "zip-install");
             string fixtures = Folder(root, "zip-fixtures");
             string commit = new string('d', 40);
@@ -1692,7 +1697,7 @@ namespace Turismo7
             File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(install, files[0]));
             Put(Path.Combine(stage, files[1]), info);
             Put(Path.Combine(stage, files[2]), "{\"commit\":\"" + commit + "\",\"version\":\"" + version +
-                "\",\"product\":\"Turismo7\",\"platform\":\"Windows x64\",\"flavor\":\"Release\"}");
+                "\",\"product\":\"Turismo7\",\"generation\":\"turismo7-relaunch\",\"platform\":\"Windows x64\",\"flavor\":\"Release\"}");
             foreach (string file in files.Skip(3)) Put(Path.Combine(stage, file), "new");
             Func<string, string> hash = path =>
             {

@@ -208,7 +208,10 @@ namespace Turismo7
                     using (var reader = new StreamReader(files[Manifest].Open()))
                     {
                         var info = Json.Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
-                        object version, commit, product, platform, flavor;
+                        object version, commit, product, platform, flavor, generation;
+                        // FEAT-RT-297: older packages can have higher version numbers.
+                        if (!info.TryGetValue("generation", out generation) || !Equals(generation, "turismo7-relaunch"))
+                            throw new InvalidDataException("Package belongs to another Turismo7 generation.");
                         if (!info.TryGetValue("version", out version) || !Equals(version, ReleaseFolder.Match(folder).Groups[1].Value) ||
                             !info.TryGetValue("commit", out commit) || !Regex.IsMatch(commit as string ?? "", "^[0-9a-f]{40}$") ||
                             !info.TryGetValue("product", out product) || !Equals(product, "Turismo7") ||
@@ -302,6 +305,15 @@ namespace Turismo7
             FinishUndoRecord(root, transaction, record);
         }
 
+        // FEAT-RT-297: allow repairs. Explicit rollback uses the transaction journal.
+        internal static bool CanInstall(string current, string target)
+        {
+            const string stable = @"\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z";
+            Version from, to;
+            return Regex.IsMatch(current ?? "", stable) && Regex.IsMatch(target ?? "", stable)
+                && Version.TryParse(current, out from) && Version.TryParse(target, out to) && to >= from;
+        }
+
         internal static void Install(string root, string zip, string checksum, Action<string> progress)
         {
             using (Lock(root))
@@ -317,6 +329,8 @@ namespace Turismo7
                     var record = VerifyAndUnpack(zip, checksum, staging);
                     record.From = FileVersionInfo.GetVersionInfo(SafePath(root, Updater.LauncherExe)).ProductVersion;
                     Updater.CheckGameClosed(root);
+                    if (!CanInstall(record.From, record.To))
+                        throw new InvalidDataException("Expected a stable package of the same or a newer version.");
                     progress("Backing up saves and profiles...");
                     BackupUserData(root, transaction);
                     // The update can replace the launcher with a version that has no ZIP updater.

@@ -12,8 +12,8 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        // FEAT-RT-270: Turismo7 2.0
-        public const string Value = "2.0.1";
+        // FEAT-RT-297: new product generation.
+        public const string Value = "1.0.0";
         // FEAT-RT-185: the first stable Turismo7 release uses the numeric version.
         public const string Semantic = Value;
         public const string Banner = Product + " " + Semantic;
