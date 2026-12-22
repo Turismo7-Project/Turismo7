@@ -48,9 +48,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build
-          cmake --preset linux-release-cli
-          cmake --build --preset linux-release-cli --parallel 2
-          ctest --test-dir build/linux-release-cli --output-on-failure --no-tests=error --output-junit converter-tests.xml
+          # FEAT-RT-300: verify the clean CLI build and tests with IP sockets denied.
+          bash ci/offline-tests.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

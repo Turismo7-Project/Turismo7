@@ -19,4 +19,4 @@ PY
 "$tmp/offline" pwsh -NoProfile -File ci/test-update-policy.ps1
 "$tmp/offline" cmake --preset linux-release-cli
 "$tmp/offline" cmake --build --preset linux-release-cli --parallel 2
-"$tmp/offline" ctest --test-dir build/linux-release-cli --output-on-failure --no-tests=error
+"$tmp/offline" ctest --test-dir build/linux-release-cli --output-on-failure --no-tests=error --output-junit "$PWD/converter-tests.xml"
