@@ -1679,10 +1679,10 @@ namespace Turismo7
         static void ZipUpdateChecks(string root)
         {
             // FEAT-RT-297
-            Check(ZipUpdater.CanInstall("1.0.9", "1.0.10"), "Numeric update");
-            Check(!ZipUpdater.CanInstall("1.0.1", "1.0.0"), "Reject downgrade");
-            Check(!ZipUpdater.CanInstall("1.0.0", "1.1.0-rc.1"), "Reject prerelease");
-            Check(!ZipUpdater.CanInstall(null, "1.0.0"), "Reject unknown installation");
+            Check(LauncherVersion.CanInstall("1.0.9", "1.0.10"), "Numeric update");
+            Check(!LauncherVersion.CanInstall("1.0.1", "1.0.0"), "Reject downgrade");
+            Check(!LauncherVersion.CanInstall("1.0.0", "1.1.0-rc.1"), "Reject prerelease");
+            Check(!LauncherVersion.CanInstall(null, "1.0.0"), "Reject unknown installation");
             string install = Folder(root, "zip-install");
             string fixtures = Folder(root, "zip-fixtures");
             string commit = new string('d', 40);

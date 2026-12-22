@@ -16,6 +16,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 -B -m unittest discover -s ci/tests -v
+      - run: pwsh -NoProfile -File ci/test-update-policy.ps1
   # FIX-RT-068: which side a pull request changes, from its file list. The renderer (renderer/) and
   # the runtime/launcher (everything else) build apart, so a change to one side skips the other's
   # compile. A change to both, to .gitmodules (it lists both sides' submodules) or to this file runs
