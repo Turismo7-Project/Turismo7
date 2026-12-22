@@ -1,0 +1,13 @@
+# FEAT-RT-299: validate development pushes without passing signing secrets.
+name: Turismo7 development
+on:
+  push:
+    branches: [turismo7-independent]
+permissions:
+  contents: read
+concurrency:
+  group: development-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    uses: ./.github/workflows/ci-package-release.yml

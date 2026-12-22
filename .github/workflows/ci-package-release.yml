@@ -33,6 +33,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           python3 -m unittest discover -s ci/tests -p 'test_*.py'
+          pwsh -NoProfile -File ci/test-update-policy.ps1
 
   tests:
     needs: source
