@@ -1,3 +1,6 @@
+<!-- FEAT-RT-297 -->
+Consulte [estado do relançamento](docs/DEVELOPMENT_STATUS.md) antes de alterar a branch turismo7-independent. Preserve os dados da base e mantenha a publicação sob aprovação.
+
 # Desenvolvimento do Turismo7
 
 Comece por [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). A origem é `upstream-baseline-228`. Publicações usam o repositório público `Turismo7-Project/Turismo7`, com tag derivada de `loader/Version.cs` e artefatos da revisão indicada por ela. O fluxo de atualização do RyGT abaixo é documentação histórica. Preserve nomes técnicos, configuração, licenças e autoria.
@@ -148,3 +151,5 @@ matching section in `loader/CHANGELOG.md`.
   it raises the patch number in `Version.cs`, names the Unreleased section `## x.y.z - date` and opens
   a new empty one. `ci/tests/test_launcher_version.py` fails when the newest release section and
   `Version.cs` disagree.
+
+DIAG-RT-304 — 22/12/2026. Windows x64 local 9eab02a8, 4 componentes Release compilados, 245 hashes verificados, 16 testes de migração com dados sintéticos aprovados. Ver docs/WINDOWS_VALIDATION_100.md. Não publicado. Falta validar jogo, rede e rollback integral.

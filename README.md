@@ -1,3 +1,5 @@
+**Development branch** · Turismo7 v1.0.0 is under validation. The stable download below remains v2.0.1. [Validation status (Português)](docs/FINAL_DELIVERY_REPORT.md)
+
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
 # Turismo7

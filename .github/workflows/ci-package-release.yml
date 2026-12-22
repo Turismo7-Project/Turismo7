@@ -33,6 +33,9 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           echo "commit=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           python3 -m unittest discover -s ci/tests -p 'test_*.py'
+          pwsh -NoProfile -File ci/test-update-policy.ps1
+          # FIX-RT-305: verify backups before starting Windows builds.
+          pwsh -NoProfile -File ci/test-player-backup.ps1
 
   tests:
     needs: source
@@ -47,9 +50,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build
-          cmake --preset linux-release-cli
-          cmake --build --preset linux-release-cli --parallel 2
-          ctest --test-dir build/linux-release-cli --output-on-failure --no-tests=error --output-junit converter-tests.xml
+          # FEAT-RT-300: verify the clean CLI build and tests with IP sockets denied.
+          bash ci/offline-tests.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
@@ -85,7 +87,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $env:CMAKE_BUILD_PARALLEL_LEVEL = '3'
-          if ($env:CODESIGN_PFX_BASE64 -and $env:CODESIGN_PFX_PASSWORD) { $env:RYGT_CODESIGN = '1' }
+          if ($env:CODESIGN_PFX_BASE64 -and $env:CODESIGN_PFX_PASSWORD) { $env:TURISMO7_CODESIGN = '1' }
           . ./ci/setup-hosted-windows.ps1
           foreach ($target in 'Launcher', 'Renderer') {
               & ./ci/build-windows.ps1 -Target $target -Flavor $env:BUILD_FLAVOR
