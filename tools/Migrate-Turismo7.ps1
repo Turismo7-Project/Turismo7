@@ -26,8 +26,30 @@ function Get-PlayerFiles([string]$Path) {
 function Copy-Verified([string]$Source, [string]$Destination, [string]$Hash) {
     Assert-PlainPath $Destination
     if (!(Test-Path -LiteralPath $Destination)) {
-        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Destination))
-        [IO.File]::Copy($Source, $Destination, $false)
+        # FIX-RT-303: only expose a complete, verified file at the final path.
+        $parent = [IO.Path]::GetDirectoryName($Destination)
+        [void][IO.Directory]::CreateDirectory($parent)
+        Assert-PlainPath $parent
+        $temp = Join-Path $parent ('.turismo7-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        $owned = $false
+        try {
+            $inputFile = [IO.File]::OpenRead($Source)
+            try {
+                $outputFile = [IO.File]::Open($temp, 'CreateNew', 'Write', 'None')
+                $owned = $true
+                try {
+                    $inputFile.CopyTo($outputFile)
+                    $outputFile.Flush($true)
+                } finally { $outputFile.Dispose() }
+            } finally { $inputFile.Dispose() }
+            if ((Get-FileHash -LiteralPath $temp -Algorithm SHA256).Hash -ne $Hash) {
+                throw "Source changed during migration: $Source"
+            }
+            [IO.File]::Move($temp, $Destination)
+            $owned = $false
+        } finally {
+            if ($owned) { [IO.File]::Delete($temp) }
+        }
     }
     if ((Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -ne $Hash) {
         throw "Checksum mismatch: $Destination"

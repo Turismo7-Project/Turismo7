@@ -140,7 +140,18 @@ namespace Turismo7
             if (File.Exists(source))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                File.Copy(source, destination);
+                // FIX-RT-303: fail before Apply if the backup is incomplete or corrupt.
+                using (var input = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write))
+                    {
+                        input.CopyTo(output);
+                        output.Flush(true);
+                    }
+                    input.Position = 0;
+                    if (Hash(input) != HashFile(destination))
+                        throw new IOException("Player backup verification failed: " + name);
+                }
             }
             else if (Directory.Exists(source))
             {

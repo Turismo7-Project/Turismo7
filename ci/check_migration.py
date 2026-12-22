@@ -47,12 +47,30 @@ def check(archive, candidate=None):
             if (result.returncode == 0) != expected:
                 raise RuntimeError(result.stdout + result.stderr)
 
+        # FIX-RT-303: refuse overlap in either direction before writing.
         run(False, old / 'nested')
+        run(False, old)
+        run(False, backup)
+        rogue = old / save.parent / 'unexpected.EXE'
+        rogue.write_bytes(b'program')
+        run(False)
+        rogue.unlink()
+        if backup.exists() or (new / save).exists():
+            raise RuntimeError('Rejected input created files')
         (new / ini).write_bytes(b'keep')
         run(False)
         if (new / ini).read_bytes() != b'keep' or backup.exists() or (new / save).exists():
             raise RuntimeError('Conflict modified files')
         (new / ini).unlink()
+        # A file occupying the destination directory makes the write fail.
+        obstruction = new / 'user'
+        obstruction.write_bytes(b'keep')
+        run(False)
+        if obstruction.read_bytes() != b'keep' or (new / ini).exists():
+            raise RuntimeError('Failed write touched destination files')
+        if (backup / save).read_bytes() != (old / save).read_bytes():
+            raise RuntimeError('Backup was not complete before the write')
+        obstruction.unlink()
         run(True)
         run(True)
         for dest in (backup, new):
@@ -61,12 +79,19 @@ def check(archive, candidate=None):
                     raise RuntimeError('Lost data')
             if (dest / 'extra.dll').exists():
                 raise RuntimeError('Unexpected library')
+        # A partially populated destination may be safely completed.
+        (new / save).unlink()
+        run(True)
+        if (new / save).read_bytes() != (old / save).read_bytes():
+            raise RuntimeError('Missing file was not recovered')
+        if list(Path(tmp).rglob('.turismo7-*.tmp')):
+            raise RuntimeError('Migration left temporary files')
         (new / save).unlink()
         (backup / save).write_bytes(b'corrupt')
         run(False)
         if (new / save).exists():
             raise RuntimeError('Corrupt backup accepted')
-        print('5 migration scenarios passed')
+        print('10 migration scenarios passed')
 
 
 if __name__ == '__main__':
