@@ -1,6 +1,6 @@
 # Inventário sem autorização de exclusão
 
-Na consulta inicial cada release possuía seis artefatos. Somente os arquivos de v2.0.1 foram baixados e verificados. As demais releases têm apenas metadados preservados. Nenhuma remoção solicitada ou executada.
+Na consulta inicial cada release possuía seis artefatos. Todos os 48 arquivos foram preservados e verificados localmente contra os SHA-256 da API. Confira RELEASE_ASSETS.sha256 na raiz do backup com sha256sum -c. Cada um dos 16 ZIPs passou na verificação de integridade. Os pacotes Windows somam 1.828 verificações internas. A restauração pública e a retenção durável fora do workspace permanecem pendentes. Nenhuma remoção solicitada ou executada.
 
 | Tag | Commit | Release |
 |---|---|---|

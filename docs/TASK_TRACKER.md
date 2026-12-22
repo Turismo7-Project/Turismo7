@@ -8,3 +8,11 @@
 - [ ] P0 — Validar dependências e execução sob bloqueio seletivo, incluindo ferramentas legadas.
 - [ ] P1 — Concluir licenças, análise de segredos, dependências transitivas, assinatura e comparação de desempenho.
 - [ ] Gerar fontes correspondentes, ZIP, hashes e relatório do commit aprovado. Preservar e testar recuperação das demais releases antes de qualquer pedido de exclusão.
+
+## Nova rodada
+
+- [x] Conferir os 48 arquivos distribuídos e 1.828 hashes internos dos oito pacotes Windows.
+- [x] Repetir o build parcial Linux com IP bloqueado e compilar o launcher em C# 5.
+- [x] Testar conflitos, repetição e backup inválido na transferência de dados.
+- [ ] Confirmar alocação de runner e resultado das execuções. Acesso ao dispatch recuperado.
+- [ ] Transferir o backup para armazenamento durável autorizado antes de qualquer limpeza.

@@ -12,3 +12,7 @@ Antes dos relatórios, git grep -il rygt encontrou 375 arquivos e a busca por Ry
 | build-support/release-readme.txt e .gitlab-ci.yml | Instruções antigas de suporte e distribuição |
 
 A classificação individual de símbolos, configurações, submódulos e binários está pendente.
+
+## Varredura de arquivos preservados
+
+A busca por rygt e rygt-team/ em bytes ASCII e UTF-16LE, sem diferenciar caixa, encontrou respectivamente 381 e 37 entradas no review.zip de 6be8ba775, incluindo dependências, documentação e binários. No ZIP Windows 2.0.1 foram 44 e 3. As três ocorrências de rygt-team/ estão em AUTHORS.md, THIRD_PARTY_NOTICES.md e Turismo7.exe. No launcher novo, strings -el mostra as rotas GitHub de Turismo7-Project/Turismo7, copyright legado e convite em 127.0.0.1. O cliente remoto continua desativado. Não confundir os resultados da busca com prova de ausência de tráfego.
