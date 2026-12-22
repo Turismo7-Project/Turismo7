@@ -1,3 +1,6 @@
+<!-- FEAT-RT-297 -->
+Consulte [estado do relançamento](docs/DEVELOPMENT_STATUS.md) antes de alterar a branch turismo7-independent. Preserve os dados da base e mantenha a publicação sob aprovação.
+
 # Desenvolvimento do Turismo7
 
 Comece por [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md). A origem é `upstream-baseline-228`. Publicações usam o repositório público `Turismo7-Project/Turismo7`, com tag derivada de `loader/Version.cs` e artefatos da revisão indicada por ela. O fluxo de atualização do RyGT abaixo é documentação histórica. Preserve nomes técnicos, configuração, licenças e autoria.

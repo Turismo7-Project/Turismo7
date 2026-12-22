@@ -1,5 +1,10 @@
 # Changelog
 
+## Turismo7 1.0.0 em desenvolvimento
+
+- FEAT-RT-297 — Validação de geração e versão no ZIP local.
+- FIX-RT-298 — Assinatura condicionada a certificado e distribuição em rascunho.
+
 ## Turismo7 1.0.0-rc.1
 
 - FEAT-RT-170: nome Turismo7, logomarca oficial, ícone, metadados Windows e página Sobre.
