@@ -59,6 +59,18 @@ namespace Turismo7
         static long Field(byte[] elf, int index, int field) { return BitConverter.ToInt64(elf, 64 + index * 56 + field); }
         static void OfflineChecks(string root)
         {
+            // Reject malformed or missing host MOZA modules without touching game files.
+            Check(MozaModule.Count(null) == 0, "Null MOZA image accepted");
+            Check(MozaModule.Count(new byte[256]) == 0, "Invalid MOZA image accepted");
+            var malformed = new byte[256];
+            malformed[0] = (byte)'M';
+            malformed[1] = (byte)'Z';
+            BitConverter.GetBytes(int.MaxValue).CopyTo(malformed, 60);
+            Check(MozaModule.Count(malformed) == 0, "Out-of-range PE header accepted");
+            string mozaRoot = Path.Combine(root, "missing-moza");
+            Reject(() => MozaModule.Check(mozaRoot), "Missing MOZA module accepted");
+            Check(!Directory.Exists(mozaRoot), "MOZA validation modified the source directory");
+
             string xml = Path.Combine(root, "offline.xml");
             Put(root, "offline.xml", PatchXml(GameLayout.TitleId, OfflinePatch.GroupName,
                 "<Line Type=\"bytes\" Address=\"0x400180\" Value=\"c3c3c3c3\"/><Line Type=\"bytes\" Address=\"0x00410300\" Value=\"0102\"/>"));
