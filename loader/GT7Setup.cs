@@ -179,6 +179,14 @@ namespace Turismo7
         /// FIX-RT-034: the only GT7 update RyGT runs; the runtime and renderer patch its code by address.
         public const string RequiredUpdate = "01.71";
 
+        // Recognition is separate from launch authorization. 1.73 remains gated
+        // until the executable and runtime have passed their compatibility checks.
+        internal static bool IsUpdate173(string update)
+        {
+            return String.Equals(update, "01.73", StringComparison.Ordinal) ||
+                   String.Equals(update, "1.73", StringComparison.Ordinal);
+        }
+
         /// The update level from the game's param.sfo VERSION ("01.71"), or null when it has none.
         public readonly string Update;
 
