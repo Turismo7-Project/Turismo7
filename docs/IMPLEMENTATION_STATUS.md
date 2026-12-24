@@ -1,7 +1,9 @@
 # Continuidade do Turismo7
 
-## Integração upstream 24/12/2026 (branch `upstream-sync-2026-12-24`)
+## Turismo7 2.1.0 — Integração upstream 24/12/2026 (branch `upstream-sync-2026-12-24`)
 
+FEAT-RT-306 · Preparação da versão `2.1.0` (`loader/Version.cs`, tag `v2.1.0`), com notas em
+[RELEASE-2.1.0.md](RELEASE-2.1.0.md) e procedência em [VALIDATION_REPORT.md](VALIDATION_REPORT.md).
 Integração local de todo o RyGT até 24/12/2026, sem publicação nem push. Base de comparação:
 `c999da42fd85df9a67bc023c27913c65e142bd62` (16/12/2026, registrada em
 [UPSTREAM_INTEGRATION.md](UPSTREAM_INTEGRATION.md)); alvo: `2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961`

@@ -18,16 +18,17 @@ game's video output library.
 
 | Version | Best for | Files |
 | --- | --- | --- |
-| **2.0.1 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
+| **2.1.0 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-2.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.0) |
 
-[2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) — adjust the volume in **About → Menu sounds**.
-
+[2.1.0 · GT7 1.73, rig and upstream integration](docs/RELEASE-2.1.0.md) ·
+[2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) ·
 [Turismo7 2.0.0 · Launcher, updates and experimental multiplayer](docs/RELEASE-2.0.0.md)
 
-### What’s new in 2.0.0
+### What’s new in 2.1.0
 
-- **Choose weight units independently of language.** In **Settings → Display → Weight unit**, select kg or lbs. For example, keep the menus in English and see vehicle weight in kilograms. Choose **Automatic** to follow the game language. Restart GT7 through the launcher to apply the change.
-- **Vulkan diagnostics.** Set the log level to `Info` before starting the game. Search for `Graphics APIs` in `logs/CUSA24769/stdout.log`. The `render` field identifies the API that draws the scene. The `presentation` field shows how frames reach the screen, through Vulkan or DXGI in hybrid HDR10 mode.
+- **GT7 1.73 and the European release (CUSA24767).** One launcher sets up, imports and migrates saves for GT7 updates 1.71 and 1.73, with backups and rollback.
+- **Experimental race frame rates above 60 fps** (90, 120, 144, 240 in offline races via `SHADGT_RACE_RATE`), adjustable shadow range and resolution, no spectators, sharper GT7 rendering, and full-width 21:9 race interface and HUD.
+- **Rig page** for SimHub, Simucube Tuner ActivePedal, Qubic Manager and Sensit Cockpit, plus VR support in development and upstream performance and stability fixes.
 
 ## Quick start
 
