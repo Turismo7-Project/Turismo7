@@ -1113,6 +1113,8 @@ set(SHADER_RECOMPILER src/shader_recompiler/profile.h
                       src/shader_recompiler/ir/passes/dead_code_elimination_pass.cpp
                       src/shader_recompiler/ir/passes/expression_elimination.h
                       src/shader_recompiler/ir/passes/flatten_extended_userdata_pass.cpp
+                      src/shader_recompiler/ir/passes/srt_walk.cpp
+                      src/shader_recompiler/ir/passes/srt_walk.h
                       src/shader_recompiler/ir/passes/hull_shader_transform.cpp
                       src/shader_recompiler/ir/passes/inject_clip_distance_attributes.cpp
                       src/shader_recompiler/ir/passes/inverse_ballot_elimination_pass.cpp
@@ -1187,6 +1189,9 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                src/video_core/amdgpu/regs_depth.h
                src/video_core/amdgpu/regs.cpp
                src/video_core/amdgpu/regs_delta.h
+               src/video_core/amdgpu/frame_turns.h
+               src/video_core/amdgpu/keep_close.h
+               src/video_core/amdgpu/state_blocks.h
                src/video_core/amdgpu/regs.h
                src/video_core/amdgpu/regs_primitive.h
                src/video_core/amdgpu/regs_shader.h
@@ -1218,6 +1223,8 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                src/video_core/renderer_vulkan/vk_compute_pipeline.h
                src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
                src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+               src/video_core/renderer_vulkan/gpu_markers.cpp
+               src/video_core/renderer_vulkan/gpu_markers.h
                src/video_core/renderer_vulkan/vk_instance.cpp
                src/video_core/renderer_vulkan/vk_instance.h
                src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
@@ -1231,12 +1238,15 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                src/video_core/renderer_vulkan/vk_pipeline_cache_keys.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_stored.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_prewarm.cpp
+               src/video_core/renderer_vulkan/vk_pipeline_cache_race_preload.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_modules.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_translation.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_programs.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_retention.cpp
                src/video_core/renderer_vulkan/vk_pipeline_cache_internal.h
                src/video_core/renderer_vulkan/vk_pipeline_cache.h
+               src/video_core/renderer_vulkan/shader_capture.cpp
+               src/video_core/renderer_vulkan/shader_capture.h
                src/video_core/renderer_vulkan/vk_shader_program.h
                src/video_core/renderer_vulkan/vk_pipeline_common.cpp
                src/video_core/renderer_vulkan/vk_pipeline_common.h
@@ -1250,6 +1260,9 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                src/video_core/renderer_vulkan/vk_presenter.h
                src/video_core/renderer_vulkan/vk_rasterizer.cpp
                src/video_core/renderer_vulkan/vk_rasterizer_ahead.cpp
+               src/video_core/renderer_vulkan/vk_rasterizer_seen.cpp
+               src/video_core/renderer_vulkan/seen_plan.h
+               src/video_core/renderer_vulkan/stage_contents.h
                src/video_core/renderer_vulkan/vk_rasterizer_pipelines.cpp
                src/video_core/renderer_vulkan/vk_rasterizer_diagnostics.cpp
                src/video_core/renderer_vulkan/vk_rasterizer_draw.cpp
@@ -1268,8 +1281,15 @@ set(VIDEO_CORE src/video_core/amdgpu/cb_db_extent.h
                src/video_core/renderer_vulkan/vk_scheduler.cpp
                src/video_core/renderer_vulkan/vk_scheduler.h
                src/video_core/renderer_vulkan/vk_command_stream.h
+               src/video_core/renderer_vulkan/vk_async_compute.cpp
+               src/video_core/renderer_vulkan/vk_async_compute.h
                src/video_core/renderer_vulkan/vk_semaphore.cpp
                src/video_core/renderer_vulkan/vk_semaphore.h
+               src/video_core/renderer_vulkan/card_time.h
+               src/video_core/renderer_vulkan/second_queue.h
+               src/video_core/renderer_vulkan/frame_copy.h
+               src/video_core/renderer_vulkan/frame_pages.h
+               src/video_core/renderer_vulkan/buffer_families.h
                src/video_core/renderer_vulkan/vk_shader_hle.cpp
                src/video_core/renderer_vulkan/vk_shader_hle.h
                src/video_core/renderer_vulkan/vk_shader_util.cpp

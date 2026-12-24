@@ -12,6 +12,7 @@
 * [Usage](user/USAGE.md) - CLI reference, options and the JSON report.
 * [Input mapping](user/INPUT_MAPPING.md) - controller, keyboard and mouse
   configuration for ported games.
+* [GT7 with a sim rig](user/RIG.md) - belt tensioner, haptic seat, wind, ActivePedal
 * [Compatibility](user/COMPATIBILITY.md) - tested games.
 * [Ponte de rede experimental](user/RYTNET.md) — módulo legado do conversor.
 * [Porting pipeline](dev/PORTING_PIPELINE.md) - what the relinker does to an

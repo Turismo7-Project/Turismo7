@@ -1,6 +1,29 @@
 # Continuidade do Turismo7
 
-FEAT-RT-270 · [Turismo7 2.0.0](RELEASE-2.0.0.md) — Launcher redesign / Launcher renovado. Online experimental.
+## Integração upstream 24/12/2026 (branch `upstream-sync-2026-12-24`)
+
+Integração local de todo o RyGT até 24/12/2026, sem publicação nem push. Base de comparação:
+`c999da42fd85df9a67bc023c27913c65e142bd62` (16/12/2026, registrada em
+[UPSTREAM_INTEGRATION.md](UPSTREAM_INTEGRATION.md)); alvo: `2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961`
+(`main`, 24/12/2026, inclui `development` `92e3fb93d`), 292 commits e 352 arquivos alterados.
+A fusão usa um merge `--no-ff` com um graft temporário apenas para o cálculo de 3 vias; o graft é
+removido depois do commit, de modo que o histórico não inventa ancestralidade comum.
+
+Preservam-se a identidade Turismo7, `Turismo7.exe`, os recursos em `assets/turismo7/`, as rotas `/rygt/`,
+os cabeçalhos `X-RyGT-*`, `RyGTServer` em `/rygt/status`, os nomes de configuração, as variáveis
+`RYGT_*`, `SHADGT_*` e `SHARED_*`, os identificadores técnicos legados e a autoria/tickets do upstream.
+Os arquivos novos do launcher (`GT7Auto173.cs`, `Gt7SaveManager.cs`, `Gt7SaveLocation.cs`,
+`Gt7SaveUi.cs`, `RigPrograms.cs`) passaram para `namespace Turismo7` para se unirem às classes parciais
+locais, mantendo os nomes de arquivo, switches e símbolos de compatibilidade. Conflitos de marketing e
+documentação foram resolvidos em favor do Turismo7, incorporando o suporte a GT7 1.71/1.73, edição
+europeia CUSA24767, VR, >60 fps em corridas e novos recursos gráficos/de rig.
+
+Verificações locais nesta branch: `loader\test-launcher.cmd` (668 checagens unificadas, 4 de perfis,
+480 de setup do GT7, logs e escala de renderização), `loader\build.cmd` (`Turismo7.exe`),
+82 testes Python de CI (1 ignorado) e ausência de marcadores de conflito. A compilação completa do
+runtime/renderer e a validação em jogo com GT7 1.73 e hardwares adicionais permanecem pendentes.
+
+FEAT-RT-270 · [Turismo7 2.0.0](RELEASE-2.0.0.md) - Launcher redesign / Launcher renovado. Online experimental.
 
 <!-- FEAT-RT-195 -->
 O repositório oficial é [Turismo7-Project/Turismo7](https://github.com/Turismo7-Project/Turismo7). Para atualizar uma cópia existente, execute `git remote set-url origin https://github.com/Turismo7-Project/Turismo7.git`. Preserve o remoto de leitura `upstream`.

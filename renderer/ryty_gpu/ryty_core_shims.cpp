@@ -532,8 +532,13 @@ struct GuestRange {
     VAddr end;
 };
 
+constexpr GuestRange Arena{0x200000000, 0xFC00000000};
+
+std::pair<u64, u64> GuestArena() { // FEAT-SGT-117
+    return {Arena.start, Arena.end};
+}
+
 static std::optional<GuestRange> GuestRangeOf(VAddr address) {
-    constexpr GuestRange Arena{0x200000000, 0xFC00000000};
     if (address >= Arena.start && address < Arena.end) {
         return Arena;
     }
@@ -950,6 +955,23 @@ bool GuardedEqual(const void* guest, const void* stable, size_t size, bool& equa
     equal = false;
     ++g_guarded_reads;
     const bool ok = GuardedEqualRaw(guest, stable, size, &equal);
+    --g_guarded_reads;
+    return ok;
+}
+
+static bool GuardedCallRaw(void (*work)(void*), void* context) {
+    void (*volatile call)(void*) = work; // as above: a call the compiler cannot see through
+    __try {
+        call(context);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+    return true;
+}
+
+bool GuardedCall(void (*work)(void* context), void* context) {
+    ++g_guarded_reads;
+    const bool ok = GuardedCallRaw(work, context);
     --g_guarded_reads;
     return ok;
 }

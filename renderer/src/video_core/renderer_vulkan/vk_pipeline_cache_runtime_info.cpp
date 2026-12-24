@@ -1,4 +1,5 @@
 // REFACTOR-SGT-308: PipelineCache's runtime info and output maps, moved from vk_pipeline_cache.cpp.
+#include "common/read_once.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache_internal.h"
 
 namespace Vulkan {
@@ -118,6 +119,27 @@ static Shader::PsColorBuffer TranslationColorBuffer(const Shader::PsColorBuffer&
             AmdGpu::CompSwizzle(u32(AmdGpu::CompSwizzle::Red) + cb.swizzle.Map(i));
     }
     return out;
+}
+
+// FIX-SGT-319: notes a pixel shader's exports to the depth target: EXP (0b111110 in bits 31:26)
+// with target MRTZ (8, bits 9:4), its enabled components (en, bits 3:0) and compression (bit 10).
+// Every code word is read as if it began an instruction, so a constant that looks like one only
+// adds an export to compare.
+static void NoteDepthExport(const AmdGpu::ShaderProgram& program) {
+    const auto params = AmdGpu::GetParams(program);
+    if (Shader::DepthExportNotes::Known(params.hash)) {
+        return;
+    }
+    u32 exports = 0;
+    for (const u32 word : params.code) {
+        if ((word >> 26) == 0b111110 && ((word >> 4) & 0x3f) == 8) {
+            exports |= 1u << (word & 0xf);
+            if ((word >> 10) & 1) {
+                exports |= Shader::DepthExportNotes::Compressed;
+            }
+        }
+    }
+    Shader::DepthExportNotes::Note(params.hash, exports);
 }
 
 bool PipelineCache::ReadsVertexValues(const AmdGpu::ShaderProgram& program) {
@@ -266,7 +288,8 @@ const Shader::RuntimeInfo& PipelineCache::BuildRuntimeInfo(HwStage stage, SwStag
         info.hw.fs.addr_flags = regs.ps_input_addr;
         info.hw.fs.num_inputs = regs.num_interp;
         // FIX-419-GTS (follows FIX-GT7-061): the launcher's opt-in, off when unset.
-        static const bool direct_barycentric_requested = SingleSampleBarycentricRequested();
+        static constinit Common::ReadOnce<bool> direct_barycentric_requested_once;
+        const bool direct_barycentric_requested = direct_barycentric_requested_once([&] { return SingleSampleBarycentricRequested(); });
         // shadgt7 FIX-217: only for the fragment shaders 217d4011 is about (a V_INTERP_MOV reading
         // a vertex's own value, P10 or P20); every other shader keeps the hardware interpolation
         // and its translation and cache entries. On for all fragment shaders, it made AMD
@@ -298,6 +321,7 @@ const Shader::RuntimeInfo& PipelineCache::BuildRuntimeInfo(HwStage stage, SwStag
                                (stencil_ref_export_enable << 1) |
                                (regs.depth_shader_control.mask_export_enable << 2) |
                                (regs.depth_shader_control.coverage_to_mask_enable << 3);
+        NoteDepthExport(regs.ps_program); // FIX-SGT-319
         // NEO-GT7-005: in the PS4 Pro mode, a draw rasterizing more samples (its depth's) than
         // one of its colour targets has fragments runs its pixel shader once per pixel, where
         // Vulkan requires it: VK_NV_framebuffer_mixed_samples (per-sample shading with fewer

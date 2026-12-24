@@ -19,9 +19,12 @@ body:
     id: game
     attributes:
       label: Game and update
-      description: Turismo7 supports GT7 (CUSA24769) with update 1.71.
+      description: Turismo7 supports GT7 with update 1.71 or 1.73 (US CUSA24769 or Europe CUSA24767).
       options:
-        - GT7 (CUSA24769) update 1.71
+        - GT7 US (CUSA24769) update 1.71
+        - GT7 US (CUSA24769) update 1.73
+        - GT7 Europe (CUSA24767) update 1.71
+        - GT7 Europe (CUSA24767) update 1.73
         - Another update (not supported)
         - Not about a game (the launcher, setup, ...)
     validations:

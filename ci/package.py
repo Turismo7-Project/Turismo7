@@ -370,7 +370,7 @@ def assemble(commit, flavor, channel, suffix):
     else:
         (stage / 'README.txt').write_text(
             f'Turismo7 {version}\n\nRun Turismo7.exe to set up your own decrypted copy of\n'
-            'Gran Turismo 7 (CUSA24769, update 1.71).\n'
+            'Gran Turismo 7 (US CUSA24769 or Europe CUSA24767), update 1.71 or 1.73.\n'
             'Debug/Diagnostics is distributed separately as debug-ci.\n'
             'Game executable/data, firmware, saves, logs, caches and NVIDIA SDK DLLs are excluded.\n'
             'Supply required firmware modules and optional NVIDIA upscaler files yourself.\n'

@@ -238,6 +238,33 @@ static std::optional<Shader::StageSpecialization> TryMatchingSpecialization(
     }
 }
 
+bool PipelineCache::AlsoFits(const GraphicsPipelineKey& found, const GraphicsPipelineKey& other) {
+    constexpr size_t Rest = offsetof(GraphicsPipelineKey, vertex_buffer_formats);
+    static_assert(offsetof(GraphicsPipelineKey, stage_hashes) == 0);
+    if (std::memcmp(reinterpret_cast<const char*>(&found) + Rest, reinterpret_cast<const char*>(&other) + Rest,
+                    sizeof(GraphicsPipelineKey) - Rest) != 0) {
+        return false; // more than a shader's variant
+    }
+    for (u32 sw = 0; sw < MaxShaderStages; ++sw) {
+        if (found.stage_hashes[sw] == other.stage_hashes[sw]) continue;
+        const Shader::Info* const matched = S().infos[sw];
+        if (!matched) return false;
+        const auto it = program_cache.find(matched->pgm_hash);
+        if (it == program_cache.end()) return false;
+        const auto& modules = it->second->modules;
+        size_t perm = 0;
+        while (perm < modules.size() && HashCombine(u64{matched->pgm_hash}, u64{perm}) != other.stage_hashes[sw]) ++perm;
+        if (perm == modules.size() || !modules[perm].info) return false;
+        auto& info = MatchInfo(*modules[perm].info); // (this thread's copy)
+        info.pgm_base = matched->pgm_base;
+        info.user_data = matched->user_data;
+        info.RefreshFlatBuf();
+        const auto spec = TryMatchingSpecialization(info, S().runtime_infos[sw], profile, Shader::Backend::StageStart(sw));
+        if (!spec || !(modules[perm].spec == *spec)) return false;
+    }
+    return true;
+}
+
 static bool MatchesLastSpecialization(const Shader::StageSpecialization& stored,
                                       const Shader::Info& info, const Shader::RuntimeInfo& runtime,
                                       const Shader::Profile& profile, Shader::Backend::Bindings binding) {
@@ -335,6 +362,23 @@ PipelineCache::Result PipelineCache::GetProgramImpl(HwStage hw_stage, SwStage sw
         if (pending != pending_listings.end()) {
             const bool skip = SkipTranslationWait(sw_stage, params);
             const bool may_skip = regs_override != nullptr || defer_misses || skip;
+            // PERF-GT7-810: the list of a program's stored translations is a file read; a race's draw
+            // waits for it within the stored pipelines' limits instead of being left out at once.
+            // In the lookup's first pass (defer_misses) already: a stage left out there ends the
+            // draw's lookup (translation_skipped), no second pass comes.
+            if (skip && !regs_override &&
+                pending->second.wait_for(std::chrono::seconds{0}) != std::future_status::ready) {
+                bool listed = false;
+                if (StoredBackstopOn()) {
+                    const auto start = std::chrono::steady_clock::now();
+                    listed = pending->second.wait_for(ReleasedRebuildWait()) == std::future_status::ready;
+                    NoteRebuildWaited(std::chrono::steady_clock::now() - start);
+                }
+                if (RytyGtsInRace()) {
+                    (listed ? race_preload.lists_waited : race_preload.lists_left_out)
+                        .fetch_add(1, std::memory_order_relaxed);
+                }
+            }
             if (may_skip && pending->second.wait_for(std::chrono::seconds{0}) != std::future_status::ready) {
                 if (t_promote_skipped && !regs_override) { // FIX-SGT-048
                     store_readers->Prioritize(params.hash);
@@ -490,6 +534,7 @@ PipelineCache::Result PipelineCache::GetProgramImpl(HwStage hw_stage, SwStage sw
             if (!it_pgm.value()->modules.empty()) {
                 // Pipelines already built keep the old modules alive.
                 retired_programs.push_back(std::move(it_pgm.value()));
+                selection_epoch.fetch_add(1, std::memory_order_release); // FEAT-SGT-080
                 it_pgm.value() = std::make_unique<Program>();
             }
         }
@@ -821,6 +866,11 @@ PipelineCache::Result PipelineCache::GetProgramImpl(HwStage hw_stage, SwStage sw
         if (!WalkerTranslationAllowed(params.hash, hw_stage)) {
             return std::make_tuple(nullptr, vk::ShaderModule{}, u64{0});
         }
+        // FEAT-SGT-127: while a preparation tour runs, nothing new is translated, so nothing is
+        // stored and no menu pipeline is built for what it loads; the draw is skipped.
+        if (ShaderCapture::HoldsTranslations()) {
+            return std::make_tuple(nullptr, vk::ShaderModule{}, u64{0});
+        }
         const bool unlocked = t_required_lookup_lock && UnlockedShadersEnabled() && !read_ahead &&
                               !force_legacy && !fallback_nested && PreservesDepthOutput();
         if (read_ahead || defer_misses || skip_wait || unlocked) {
@@ -1004,6 +1054,7 @@ std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule mo
             if (std::holds_alternative<GraphicsPipelineKey>(key)) {
                 auto& graphics_key = std::get<GraphicsPipelineKey>(key);
                 graphics_pipelines.erase(graphics_key);
+                selection_epoch.fetch_add(1, std::memory_order_release); // FEAT-SGT-080
                 prewarm_unclaimed.erase(graphics_key); // FIX-GTS-468
             } else if (std::holds_alternative<ComputePipelineKey>(key)) {
                 auto& compute_key = std::get<ComputePipelineKey>(key);

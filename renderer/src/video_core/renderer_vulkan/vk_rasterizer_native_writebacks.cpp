@@ -1,5 +1,9 @@
 // REFACTOR-SGT-308: NativeRenderer's image writebacks, upload chunks and descriptor pools, moved from vk_rasterizer_native.cpp.
+#include "common/read_once.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_native_internal.h"
+#include "video_core/renderer_vulkan/card_writes.h"
+#include "ryty_gpu/ryty_vr_in_place.h"
+#include "ryty_gpu/ryty_vr_ab.h"
 
 namespace Vulkan {
 
@@ -35,7 +39,7 @@ static bool GtsCpuWritebackNow(const Native::ImageEntry* entry) {
 // ~100 such pictures a frame: on its pre-race screens ~210 write-backs a frame, nearly all tiled (a
 // copy, a tiling dispatch and their barriers each) took 17% of the GPU's time in a GPU Trace.
 // SHADGT_NATIVE_WRITEBACK_EACH=1: after each draw, as before.
-void NativeRenderer::QueueWriteback(const Native::ImageEntry* entry) {
+bool NativeRenderer::QueueWriteback(const Native::ImageEntry* entry) {
     static const bool each = [] {
         const char* env = std::getenv("SHADGT_NATIVE_WRITEBACK_EACH");
         return env && env[0] == '1';
@@ -50,17 +54,25 @@ void NativeRenderer::QueueWriteback(const Native::ImageEntry* entry) {
         const char* env = std::getenv("SHADGT_GT7_WRITEBACK_ALL");
         return Common::IsGt7() && !(env && env[0] == '1');
     }();
-    if (gt7_cpu_formats_only && entry->info.guest_size <= 256_KB &&
+    // PERF-GT7-752: FIX-SGT-309 let tiled pictures of up to 512 KB go back, for an RGBA8 thumbnail of 360x203. GT7's
+    // small light pictures (bloom, blurs, the reflection cube's levels) of 256 to 512 KB came with it, after every draw.
+    static const bool light_goes_back = [] {
+        const char* env = std::getenv("SHADGT_GT7_WRITEBACK_HDR");
+        return env && env[0] == '1';
+    }();
+    const u64 kept_to = !light_goes_back && entry->info.pixel_format == vk::Format::eB10G11R11UfloatPack32 && RytyVr::Ab::Side('w')
+                            ? 512_KB : 256_KB;
+    if (gt7_cpu_formats_only && entry->info.guest_size <= kept_to &&
         entry->info.guest_address < 0xe000000000ULL &&
         entry->info.pixel_format != vk::Format::eR16G16B16A16Sfloat &&
         entry->info.pixel_format != vk::Format::eR32Sfloat) {
-        return;
+        return false;
     }
     if (each || entry->info.guest_size > 64_KB || GtsCpuWritebackNow(entry)) {
         if (std::ranges::find(writebacks, entry) == writebacks.end()) {
             writebacks.push_back(const_cast<Native::ImageEntry*>(entry));
         }
-        return;
+        return true;
     }
     // Pictures of the same size at the same memory each write all of it: only the last one drawn
     // counts, and goes last.
@@ -69,6 +81,7 @@ void NativeRenderer::QueueWriteback(const Native::ImageEntry* entry) {
                other->info.guest_size == entry->info.guest_size;
     });
     frame_writebacks.push_back(const_cast<Native::ImageEntry*>(entry));
+    return true;
 }
 
 // PERF-GT7-044: work that writes memory a waiting picture covers comes after that picture, as the
@@ -100,6 +113,7 @@ void NativeRenderer::WritebacksBefore(DrawBindings& b) {
     Native::OrderedTiming::Scope ordered_timing{Native::OrderedTiming::WritebacksBefore}; // DIAG-SGT-023
     if (b.failed) return;
     if (b.gpu_writes.empty()) return;
+    for (const auto& [address, size] : b.gpu_writes) CardWrites::Note(address, size, frame); // FIX-GT7-458
     bool needs_region_writeback = false;
     if (NativeRegionWritebackEnabled()) for (const auto [address, size] : b.gpu_writes) {
         if (!size) continue;
@@ -155,7 +169,7 @@ void NativeRenderer::WritebacksBefore(DrawBindings& b) {
     }
     for (const auto& [address, size] : b.gpu_writes) {
         if (Region* region = RegionOver(address, size)) {
-            RefreshRegion(*region, address, size);
+            RefreshRegionAfterSide(*region, address, size);
         }
     }
 }
@@ -166,10 +180,11 @@ void NativeRenderer::WritebacksBefore(DrawBindings& b) {
 // them to PNG, so the saved thumbnail held what that memory held before: black. GT7 draws few such
 // pictures: ten in a session with one customization. SHADGT_NATIVE_WRITEBACK_CPU=0: as before.
 void NativeRenderer::WritebackForCpu(const Native::ImageEntry* entry) {
-    static const bool on = [] {
+    static constinit Common::ReadOnce<bool> on_once;
+    const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_WRITEBACK_CPU");
         return !(env && env[0] == '0');
-    }();
+    });
     if (!on || entry->info.guest_address < InplaceFrom() ||
         std::ranges::find(writebacks, entry) != writebacks.end()) {
         return;
@@ -204,7 +219,7 @@ bool NativeRenderer::SendWritebacksDue() {
 
 void NativeRenderer::FlushWritebacks() {
     Native::OrderedTiming::Scope ordered_timing{Native::OrderedTiming::FlushWritebacks}; // DIAG-SGT-023
-    if (writebacks.empty() || !Ctx().stream.list) {
+    if (writebacks.empty() || !Ctx().stream.list || in_async) {
         return;
     }
     AmdGpu::RecorderParts::Scope recorder_part{AmdGpu::RecorderParts::Part::WriteBacks};
@@ -220,6 +235,12 @@ void NativeRenderer::FlushWritebacks() {
     } timed{.total = stats.writeback_ns}; // DIAG-188
 #endif
     Stream& s = Ctx().stream;
+    GpuNote(s, [&](std::string& note) { // DIAG-GT7-749
+        for (const auto* e : writebacks) {
+            note += fmt::format(" wb {:x} {}x{}x{} {} {}KB", e->info.guest_address, e->info.size.width, e->info.size.height,
+                                e->info.resources.layers, vk::to_string(e->info.pixel_format), e->info.guest_size >> 10);
+        }
+    });
     auto* direct = r.buffer_cache.GetDirectMemory();
     const u64 alignment = r.instance.StorageMinAlignment();
     struct DownloadCopy { vk::Buffer destination; u64 source_offset, destination_offset, size; };
@@ -240,6 +261,7 @@ void NativeRenderer::FlushWritebacks() {
         for (auto* entry : writebacks) {
             const VAddr address = entry->info.guest_address;
             const u64 size = entry->info.guest_size;
+            if (RytyVr::InPlaceWatch::g_on) RytyVr::InPlaceWatch::Written(address, size); // DIAG-GT7-762
             std::optional<std::vector<VideoCore::DirectMemory::LeasedPart>> parts;
             std::vector<Native::LinearDownloadCopy> linear;
             const bool chunked = size > 256_MB;
@@ -508,6 +530,13 @@ void NativeRenderer::FlushWritebacks() {
                                                 .dstOffset = copy.destination_offset, .size = copy.size});
             }
         }
+        // PERF-GT7-720: no refresh copies them in again, so the compute queue has to wait for these copies.
+        // Whole pages: its own refresh of a page the CPU wrote copies the picture's part there from guest memory.
+        for (size_t i = 0; HeldDownloadsOn() && i < deferred.size(); ++i) {
+            if (deferred[i].copies.empty()) continue;
+            NoteRegionCopy(Common::AlignDown(deferred_ranges[i].first, 4096),
+                           Common::AlignUp(deferred_ranges[i].second, 4096));
+        }
         deferred.clear();
         deferred_ranges.clear();
     };
@@ -666,12 +695,26 @@ void NativeRenderer::FlushWritebacks() {
             }
             // NAT-146: regions over the picture's memory copy it in before their next use.
             if (RegionOver(address, size)) {
+                // PERF-GT7-720: the copies above bring the regions up to date; the picture is only kept in mind
+                // for a CPU write in its pages. Not where shaders write guest memory in place under a region.
+                const bool hold = HeldDownloadsOn() && !ListedInPlace(address, size) &&
+                                  std::ranges::none_of(NativeInplaceRanges(), [&](const auto& range) {
+                                      return address < range.second && address + size > range.first;
+                                  });
+                if (hold && HeldDownloads() == HeldMode::Compare) {
+                    held_pictures[held_picture_count++ % held_pictures.size()] = {
+                        address, size, frame, entry->info.size.width, entry->info.size.height};
+                }
                 std::scoped_lock lock{region_dirty_mutex};
                 for (auto it = FirstRegion(address); // PERF-SGT-031
                      it != regions.end() && it->second.begin < address + size; ++it) {
                     Region& region = it->second;
                     const VAddr from = std::max(address, region.begin);
                     const VAddr to = std::min(address + size, region.end);
+                    if (hold) {
+                        Native::AddPageDownloadRange(region.held_downloads, from, to);
+                        continue;
+                    }
                     for (VAddr page = Common::AlignDown(from, 4096); from < to && page < to; page += 4096) {
                         region.MarkDownloadPage(page, dedup_download_pages);
                         diag_region_marks[4].fetch_add(1, std::memory_order_relaxed); // DIAG-GTS-411
@@ -733,6 +776,9 @@ void NativeRenderer::PrepareImages(std::span<const Native::ImageEntry* const> sa
     AmdGpu::RecorderParts::Scope part{AmdGpu::RecorderParts::Part::Uploads}; // DIAG-GT7-005
     Native::SlowCallTrace<6> trace{t_timed, "prepare-images",
         {"pending-init-lock", "pending-upload-lock", "end-rendering", "initialize", "global-barrier", "uploads"}};
+    if (in_async) {
+        return; // FEAT-GT7-300: it uses no pictures; the graphics list prepares them
+    }
     const bool init = device->PendingImageInit();
     trace.Next(1);
     registry->SetUploadFrame(frame); // PERF-GTS-384
@@ -776,6 +822,9 @@ void NativeRenderer::PrepareImages(std::span<const Native::ImageEntry* const> sa
 void NativeRenderer::ChunkFlushCheck() {
     // Long lists are run and submitted as they grow, so the GPU starts on them (as the old
     // path's SubmitChunkIfNeeded does).
+    if (in_async) {
+        return; // FEAT-GT7-300: submitted when its guest submission ends
+    }
     if (Ctx().stream.commands >= SpliceAfter) {
         Splice();
         r.scheduler.Flush();
@@ -811,7 +860,11 @@ void NativeRenderer::ChunkFlushCheck() {
         return;
     }
     const u64 tick = r.scheduler.CurrentTick();
-    if (tick > 1 && r.scheduler.IsFree(tick - 1)) {
+    static const u64 ahead = [] { // one list on the card and one behind it
+        const char* env = std::getenv("SHADGT_FEED_GPU_AHEAD");
+        return env && env[0] == '1' ? u64{2} : u64{1};
+    }();
+    if (tick > ahead && r.scheduler.IsOwnDone(tick - ahead)) { // (PERF-SGT-496: whatever the second queue does)
         Splice();
         r.scheduler.Flush();
     }
@@ -836,10 +889,11 @@ void NativeRenderer::TrimIdleChunks() {
 // are never used again, 2 = upload chunks neither, 3 = chunks reused 16 GPU ticks later than
 // they could be. They pile up: to see whether reuse races the GPU. 0 or unset: off.
 static char NativeNoReuse() {
-    static const char mode = [] {
+    static constinit Common::ReadOnce<char> mode_once;
+    const char mode = mode_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_NO_REUSE");
         return env && env[0] >= '1' && env[0] <= '3' ? env[0] : '0';
-    }();
+    });
     return mode;
 }
 
@@ -1025,7 +1079,7 @@ vk::DescriptorBufferInfo NativeRenderer::UploadFlatData(u32 stage, const u8* sou
     Native::SlowCallTrace<5> trace{t_timed, "upload-flat-data",
         {"compare", "allocate", "copy-upload", "copy-reference", "finish"}};
     trace.Next(0, reinterpret_cast<u64>(source), size);
-    const bool reuse_enabled = FlatUploadReuseEnabled();
+    const bool reuse_enabled = FlatUploadReuseEnabled() && !in_async;
     auto& memo = UploadMemoFor(this);
     const std::span<const u8> bytes{source, size};
     FlatUploadMemo::Lookup lookup;
