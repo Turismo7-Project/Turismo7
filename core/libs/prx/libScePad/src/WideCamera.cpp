@@ -108,7 +108,7 @@ float DisplayAspect() {
 // FEAT-GT7-258: the same stub then multiplies y by the player's field of view factor
 // (RaceViewScale.hpp), read every frame from a float PadSetRaceViewFov writes, so the renderer's
 // camera overlay (F4) changes the race view while the game runs. A factor of 1 leaves y as it is.
-constexpr std::uint64_t RaceViewSite = 0x1edf2b8;
+constexpr std::uint64_t RaceViewSites[] = {0x1edf2b8, 0x1cfb592}; // GT7 1.71, 1.73
 constexpr std::uint8_t RaceViewCode[16] = {
     0xc5, 0xfa, 0x11, 0x85, 0x30, 0xf0, 0xff, 0xff,  // vmovss [rbp-0xfd0], xmm0  (x)
     0xc5, 0xfa, 0x11, 0x95, 0x34, 0xf0, 0xff, 0xff,  // vmovss [rbp-0xfcc], xmm2  (y)
@@ -134,10 +134,25 @@ bool FovSwitchOn() {
 }
 
 bool InstallRaceViewScale(std::uint8_t* base, bool taller, bool fov) {
-    std::uint8_t* code = base + 0x10000 + RaceViewSite;
-    MEMORY_BASIC_INFORMATION info;
-    if (VirtualQuery(code, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT ||
-        std::memcmp(code, RaceViewCode, sizeof(RaceViewCode)) != 0) {
+    std::uint8_t* code = nullptr;
+    for (auto offset : RaceViewSites) {
+        auto* candidate = base + 0x10000 + offset;
+        MEMORY_BASIC_INFORMATION region{};
+        if (!VirtualQuery(candidate, &region, sizeof(region)) || region.State != MEM_COMMIT ||
+            (region.Protect & (PAGE_GUARD | PAGE_NOACCESS))) continue;
+        const auto protection = region.Protect & 0xff;
+        if (protection != PAGE_READONLY && protection != PAGE_READWRITE &&
+            protection != PAGE_WRITECOPY && protection != PAGE_EXECUTE_READ &&
+            protection != PAGE_EXECUTE_READWRITE && protection != PAGE_EXECUTE_WRITECOPY) continue;
+        const auto displacement = reinterpret_cast<std::uintptr_t>(candidate) -
+                                  reinterpret_cast<std::uintptr_t>(region.BaseAddress);
+        if (displacement >= region.RegionSize ||
+            region.RegionSize - displacement < sizeof(RaceViewCode)) continue;
+        if (std::memcmp(candidate, RaceViewCode, sizeof(RaceViewCode)) != 0) continue;
+        if (code != nullptr) return false; // ambiguous signature: do not patch
+        code = candidate;
+    }
+    if (code == nullptr) {
         std::fprintf(stderr, "[patch] FEAT-GT7-202/258 GT7 race view: code not found, left alone\n");
         std::fflush(stderr);
         return false;
