@@ -13,9 +13,9 @@
 Releases before 1.0.7 predate this file; their history lives in the commit
 log and the existing documentation.
 
-## Unreleased
+## Turismo7 2.1.0 - 2026-12-24
 
-- Integração completa do upstream RyGT `c999da42..2bf2ac8e` (16/12/2026 a 24/12/2026) na branch `upstream-sync-2026-12-24`, preservando a identidade Turismo7, configurações, rotas, cabeçalhos, switches e autoria. As entradas upstream abaixo mantêm seus IDs de ticket originais.
+- FEAT-RT-306: Integração completa do upstream RyGT `c999da42..2bf2ac8e` (16/12/2026 a 24/12/2026), preservando a identidade Turismo7, configurações, rotas, cabeçalhos, switches e autoria. Notas em [RELEASE-2.1.0.md](docs/RELEASE-2.1.0.md). As entradas upstream abaixo mantêm seus IDs de ticket originais.
 
 * PERF-GT7-329: GT7 uses the card's compute queues by default on NVIDIA (1.71 and 1.73, on a monitor, with bindless). Its depth grid (`SHADGT_ASYNC_COMPUTE`, PERF-SGT-496) and the work it waits for several times a frame, its culling and the rain's simulation (`SHADGT_VR_PARTICLE_QUEUE`, PERF-GT7-321) run beside the drawing instead of between the draws. On an RTX 4070 Laptop at 1080p the Tokyo cockpit replay in the rain, paused in its heaviest tunnel, reaches 60 fps with both (16.75 ms a frame on 1.71, 16.69 on 1.73). `0` turns either off. On other cards they stay off until somebody has tried them there: `1` turns them on.
 * FEAT-GT7-326: RyGT's online sign-in also works on GT7 1.73. The hooks for the game's network log, sign-in and server record, and the skipped retry waits of PERF-GT7-261, only knew 1.71's addresses, so on 1.73 nothing was installed (`GT7 game log: logger not found`). The addresses are now a table per update, chosen by the code at two of them; other builds are left alone.

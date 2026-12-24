@@ -9,6 +9,8 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 2.1.0 - 2026-12-24
+
 Imported upstream RyGT changes from `c999da42` through `2bf2ac8e` (2026-12-16 to 2026-12-24),
 recorded under their original ticket IDs in the "Upstream RyGT integration" section below.
 

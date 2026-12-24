@@ -1,18 +1,22 @@
-# Integração upstream 24/12/2026 (branch `upstream-sync-2026-12-24`)
+# Turismo7 2.1.0
 
-Validação local do merge de `c999da42fd85df9a67bc023c27913c65e142bd62` até
-`2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961` (292 commits, 352 arquivos), sem push nem publicação.
+FEAT-RT-306 · Versão `2.1.0` (`loader/Version.cs`), tag `v2.1.0`, pacote
+`Turismo7-2.1.0-Windows-x64.zip`. Integração completa do upstream RyGT de
+`c999da42fd85df9a67bc023c27913c65e142bd62` até
+`2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961` (292 commits, 352 arquivos), preservando a identidade
+Turismo7. Notas de versão: [RELEASE-2.1.0.md](RELEASE-2.1.0.md).
 
 | Verificação | Resultado |
 | --- | --- |
-| Conflitos e marcadores | 16 conflitos resolvidos manualmente; `git diff --cached --check` limpo e nenhum marcador `<<<<<<<`/`>>>>>>>` na árvore. |
-| Launcher | `loader\test-launcher.cmd` aprovado: 668 checagens unificadas, 4 de perfis embutidos, 480 de setup do GT7, mais logs e escala de renderização. `loader\build.cmd` gerou `Turismo7.exe`. |
+| Conflitos e marcadores | 16 conflitos resolvidos manualmente; `git diff --check` limpo e nenhum marcador `<<<<<<<`/`>>>>>>>` na árvore. |
+| Launcher | `loader\test-launcher.cmd` aprovado: 668 checagens unificadas, 4 de perfis embutidos, 480 de setup do GT7, saves/migração, logs e escala de renderização. `loader\build.cmd` gerou `Turismo7.exe`. |
 | CI Python | `py -m unittest discover -s ci/tests -p 'test_*.py'`: 82 aprovados, 1 ignorado. |
 | Identidade e procedência | `Turismo7.exe`, `assets/turismo7/`, `/rygt/`, `X-RyGT-*`, `RyGTServer`, `RYGT_*`/`SHADGT_*`/`SHARED_*` e tickets/autoria do upstream preservados; textos de produto dos novos arquivos do launcher adaptados para Turismo7. |
 
-Pendente: compilação nativa completa de runtime/renderer (toolchain C++/CMake não disponível nesta
-máquina), execução em jogo de GT7 1.71/1.73 (inclusive CUSA24767), VR, >60 fps, rig e validação em
-GPU adicional. O relatório da candidata 1.0.0-rc.1 segue abaixo para referência histórica.
+Pendente no CI do GitHub (`Turismo7 Windows x64`): compilação nativa de runtime/renderer/tools e
+verificação do ZIP assinado por SHA-256. Pendente em jogo: GT7 1.71/1.73 (inclusive CUSA24767),
+VR, >60 fps em corridas offline, rig e validação em GPU adicional. O relatório da candidata
+1.0.0-rc.1 segue abaixo para referência histórica.
 
 # Turismo7 1.0.0-rc.1
 

@@ -35,6 +35,8 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     ('server/list-worker/worker.js', 'server/list-worker/worker.js'),
                     ('docs/RELEASE-2.0.0.md', 'Turismo7-2.0.md'),
                     ('docs/RELEASE-2.0.1.md', 'Turismo7-2.0.1.md'),
+                    # FEAT-RT-306: notes for the upstream integration release.
+                    ('docs/RELEASE-2.1.0.md', 'Turismo7-2.1.0.md'),
                     # FEAT-RT-271: ship both volume levels in every launcher update.
                     *((f'loader/launcher/sounds/{cue}{level}.wav', f'launcher/sounds/{cue}{level}.wav')
                       for cue in ('Move', 'Select', 'Back', 'Slider', 'Start') for level in (1, 2)),
@@ -379,7 +381,8 @@ def assemble(commit, flavor, channel, suffix):
             'See Turismo7-BuildManifest.json and SHA256SUMS.txt for provenance and integrity.\n', encoding='utf-8')
     (stage / 'BUILD_INFO.txt').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
     build_manifest = dict(product='Turismo7', version=version, platform='Windows x64',
-        upstream_commit='aa79a9a07a24e667ce5c024a38e0f6af8445551d',
+        # FEAT-RT-306: upstream revision integrated in this release.
+        upstream_commit='2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961',
         renderer_commit=expected, built_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
         workflow=os.environ.get('GITHUB_WORKFLOW'), run_id=os.environ.get('GITHUB_RUN_ID'), **provenance)
     manifest_text = json.dumps(build_manifest, indent=2) + '\n'
