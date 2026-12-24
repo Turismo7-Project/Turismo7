@@ -56,6 +56,7 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     ('plugins/dlss/LICENSE', 'Turismo7DLSS-LICENSE.txt'),
                     # FEAT-RT-006: GT7's offline patch and the server's notes.
                     ('patches/CUSA24769.xml', 'patches/CUSA24769.xml'),
+                    ('patches/CUSA24769-01.73.xml', 'patches/CUSA24769-01.73.xml'),
                     ('patches/README.md', 'patches/README.md'),
                     ('patches/Proper-Offline-Patch-README.txt', 'patches/Proper-Offline-Patch-README.txt'),
                     ('server/README.md', 'server/README.md'),
@@ -328,7 +329,8 @@ def assemble(commit, flavor, channel, suffix):
                           'libs/libc.prx', 'libs/libkernel.prx', 'libs/libSceBluetoothHid.prx',
                           'amd_fidelityfx_vk.dll', 'amd_fidelityfx_vk-LICENSE.txt', 'launcher/background.png',
                           DEFAULTS + 'user/custom_configs/CUSA03220.json', DEFAULTS + 'server/shadnet/shadnet.cfg',
-                          'patches/CUSA24769.xml', 'recomplauncher.json',
+                          'patches/CUSA24769.xml', 'patches/CUSA24769-01.73.xml',
+                          'recomplauncher.json',
                           'server/shadnet/shadnet.exe') + tuple(relative for _, relative in GT7_TOOLS_FILES + GT7_RUNTIME_FILES):
         if not (stage / name_required).is_file():
             raise RuntimeError(f'Incomplete runtime package: {name_required}')

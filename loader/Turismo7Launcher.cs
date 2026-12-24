@@ -2766,7 +2766,7 @@ namespace Turismo7
             else
             {
                 boxes[1] = AddRow(files, "Base game (CUSA24769)", s.Game);
-                boxes[2] = AddRow(files, "Update 1.71 (if separate)", s.Update); // FIX-RT-034
+                boxes[2] = AddRow(files, "Update 1.71 or 1.73 (if separate)", s.Update); // FIX-RT-034
                 boxes[3] = AddRow(files, "System modules", s.Modules);
                 boxes[4] = AddRow(files, "Fonts", s.Fonts);
             }
@@ -5484,7 +5484,7 @@ namespace Turismo7
         }
 
 
-        void Unwrap(string source, string destination, OfflinePatch offline = null)
+        void Unwrap(string source, string destination, OfflinePatch offline = null, bool module173 = false)
         {
             var bytes = File.ReadAllBytes(source);
             byte[] elf;
@@ -5496,6 +5496,7 @@ namespace Turismo7
                 if (problem != null)
                     throw new NotDecryptedException(source, Path.GetFileName(source) + " is not a usable ELF: " + problem + ".");
                 elf = Self.RelroToLoad(elf);
+                if (module173) Gt7Update173.NormalizeModule(elf);
             }
             catch (NotDecryptedException e) { throw new NotDecryptedException(source, e.Message); }
             catch (DumpFileException e) { throw new DumpFileException(source, e.Message); }
