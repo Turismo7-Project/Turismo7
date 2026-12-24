@@ -10,6 +10,111 @@ using System.Xml;
 
 namespace Turismo7
 {
+    // FEAT-GT7-275: check the Windows module without loading it. The guest also opens it via /app0.
+    internal static class MozaModule
+    {
+        internal const string Name = "libMozaSDK-PS4.prx";
+        static readonly string[] Required = {
+            "+XRGP7Uu5Vk", "+bin7nCzMNU", "0lGk4IlCuqY", "1OQQb0igwTQ", "1m48DDt5fHo",
+            "6eHA0kZqHbg", "7AtU0RIyC4M", "AId08nFoC8U", "CrRzNITH7lE", "D11ccm5hcng",
+            "D1MXMJw+QbA", "GYC2vqyLwvw", "LV3fdYIqRw4", "MGE6xdAIBkU", "NX0040hWU1o",
+            "OsQ-8K8PcV4", "QXd5QsGfhbM", "RFE8w0JXToI", "RSnsd3mKffE", "S-UzQwKrHI8",
+            "SANTFgJzOaU", "WS1yxSOr3Qc", "XVSHybf8TFQ", "XaXh6xNWCmc", "bTe2P0yZi6g",
+            "d1U8ykcY3tg", "f0mPPtDYvrg", "itxqBoPGcS8", "jV2YGoK80tQ", "kCisyrvhCEw",
+            "kEkXWTBOzbI", "kNaHX8ZApOc", "kRwlBuMfAXg", "kyKOqzPkQDA", "mXNthcfsxQo",
+            "mvMzjgp1bto", "orJl-aX4XkU", "pckXyjlibxY", "r07kleKF+mg", "r1DWWRb2V4U",
+            "rFhYtMY5g4E", "t+PsixMYrJ8", "u8jgSER6nFE", "yOrZ44R2fOA",
+        };
+
+        // Resolve only file-backed portions of a PE32+ export directory, not its import strings.
+        internal static int Count(byte[] image)
+        {
+            if (image == null || image.Length < 256 || image[0] != 'M' || image[1] != 'Z') return 0;
+            int nt = BitConverter.ToInt32(image,60);
+            if (nt < 64 || nt > image.Length - 144 || BitConverter.ToUInt32(image,nt) != 0x4550 ||
+                BitConverter.ToUInt16(image,nt+4) != 0x8664 || BitConverter.ToUInt16(image,nt+24) != 0x20b ||
+                (BitConverter.ToUInt16(image,nt+22) & 0x2000) == 0) return 0;
+            int n = BitConverter.ToUInt16(image,nt+6), opt = BitConverter.ToUInt16(image,nt+20);
+            if (opt < 120 || opt > image.Length - nt - 24 || BitConverter.ToUInt32(image,nt+132) < 1) return 0;
+            int tab = nt + 24 + opt;
+            if (n < 1 || n > 96 || n > (image.Length - tab)/40) return 0;
+            Func<uint,int,int> off = (rva, length) =>
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    int h = tab + 40*i;
+                    long delta = (long)rva - BitConverter.ToUInt32(image,h+12);
+                    if (delta < 0 || delta + length > BitConverter.ToUInt32(image,h+16)) continue;
+                    long at = BitConverter.ToUInt32(image,h+20) + delta;
+                    if (at > 0 && at + length <= image.Length) return (int)at;
+                }
+                return -1;
+            };
+            int dir = off(BitConverter.ToUInt32(image,nt+136),40);
+            if (dir < 0 || BitConverter.ToUInt32(image,nt+140) < 40) return 0;
+            int count = BitConverter.ToInt32(image,dir+24), funcs = BitConverter.ToInt32(image,dir+20);
+            if (count < 1 || count > 65536 || funcs < 1 || funcs > 65536) return 0;
+            int strings = off(BitConverter.ToUInt32(image,dir+32),count*4);
+            int indexes = off(BitConverter.ToUInt32(image,dir+36),count*2);
+            int ptrs = off(BitConverter.ToUInt32(image,dir+28),funcs*4);
+            if (strings < 0 || indexes < 0 || ptrs < 0) return 0;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < count; ++i)
+            {
+                int at = off(BitConverter.ToUInt32(image,strings+4*i),12);
+                if (at < 0 || image[at+11] != 0) continue;
+                int ordinal = BitConverter.ToUInt16(image,indexes+2*i);
+                if (ordinal >= funcs || off(BitConverter.ToUInt32(image,ptrs+4*ordinal),1)<0) continue;
+                names.Add(Encoding.ASCII.GetString(image,at,11));
+            }
+            return Required.Count(names.Contains);
+        }
+
+        internal static bool Complete(string path)
+        {
+            return File.Exists(path) && new FileInfo(path).Length <= 64L*1024*1024 &&
+                   Count(File.ReadAllBytes(path)) == Required.Length;
+        }
+
+        internal static void Check(string root)
+        {
+            string path = Path.Combine(root,"libs",Name);
+            if (!Complete(path))
+                throw new InvalidDataException("GT7 1.73 cannot load all 44 MOZA functions. Install the matching Turismo7 runtime with the Windows MOZA placeholder.");
+        }
+
+        // Startup imports resolve against libs. The later /app0 request goes through
+        // AppOverlay instead, so supply the same host library in the top layer.
+        // Do not write through an old hardlink, junction or symlink to a PS4 file.
+        internal static void Stage(string root, string top)
+        {
+            Check(root);
+            var source = Path.Combine(root,"libs",Name);
+            var dest = Path.Combine(top,Name);
+            if (!Directory.Exists(Path.Combine(top,"sce_module")) ||
+                (File.GetAttributes(top) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(Directory.GetParent(Path.GetFullPath(top)).FullName) & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Check the local Turismo7 app0 folder and run Set up GT7.");
+            var bytes = File.ReadAllBytes(source);
+            if (Count(bytes)!=Required.Length) throw new InvalidDataException("The Windows MOZA library changed during setup.");
+            string hash = GameLayout.Sha256(bytes);
+            if (File.Exists(dest))
+            {
+                if ((File.GetAttributes(dest) & FileAttributes.ReparsePoint) == 0 &&
+                    new FileInfo(dest).Length == bytes.Length && GameLayout.Sha256(File.ReadAllBytes(dest)) == hash) return;
+                throw new InvalidDataException("The MOZA library in Turismo7 app0 differs. Run Set up GT7 to rebuild the game layer. Keep the PS4 folder unchanged.");
+            }
+            string temp = dest + ".new-" + Guid.NewGuid().ToString("N");
+            try
+            {
+                using (var s = new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) s.Write(bytes,0,bytes.Length);
+                if (GameLayout.Sha256(File.ReadAllBytes(temp))!=hash) throw new IOException("MOZA layer copy failed.");
+                File.Move(temp,dest);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+    }
+
     internal sealed class GameLayout
     {
         public const string TitleId = "CUSA24769";
