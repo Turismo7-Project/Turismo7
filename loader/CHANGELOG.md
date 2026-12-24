@@ -9,6 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FEAT-GT7-275 · Experimental GT7 1.73 setup, ported from RyGT 801653f. Needs a local patches/CUSA24769-01.73.xml.
+- Setup experimental do GT7 1.73, portado do RyGT 801653f. Requer patches/CUSA24769-01.73.xml.
+
 ## 2.0.1 - 2026-12-21
 
 - FEAT-RT-271 · Original menu sounds now install with the launcher. Choose Off, Soft or Normal in About.

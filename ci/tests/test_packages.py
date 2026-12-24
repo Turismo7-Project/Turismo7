@@ -197,6 +197,7 @@ class PackageTests(unittest.TestCase):
                                              ('server/Turismo7Server.exe', 'artifacts/tools/Turismo7Server.exe'),
                                              ('server/libzstd.dll', 'artifacts/runtime/libzstd.dll'),
                                              ('patches/CUSA24769.xml', str(ROOT / 'patches/CUSA24769.xml')),
+                                             ('patches/CUSA24769-01.73.xml', str(ROOT / 'patches/CUSA24769-01.73.xml')),
                                              ('server/shadnet/shadnet.exe', str(ROOT / 'server/shadnet/shadnet.exe')),
                                              (pkg.DEFAULTS + 'server/shadnet/shadnet.cfg', str(ROOT / 'server/shadnet/shadnet.cfg')),
                                              ('LINUX.txt', str(ROOT / 'docs/user/LINUX.md')),

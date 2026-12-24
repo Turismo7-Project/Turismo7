@@ -45,6 +45,7 @@ namespace Turismo7
             { "Set up log", "Log de preparação" },
             { "Base game (CUSA24769)", "Jogo base (CUSA24769)" },
             { "Update 1.71 (if separate)", "Atualização 1.71 (se estiver separada)" },
+            { "Update 1.71 or 1.73 (if separate)", "Atualização 1.71 ou 1.73 (se estiver separada)" },
             { "Fonts (optional)", "Fontes (opcional)" },
             { "{0} converts your own copy of {1} to run on Windows.", "O {0} prepara a sua cópia de {1} para rodar no Windows." },
             { "{0} has no folder yet: pick it on the Game page.", "A pasta de {0} ainda precisa ser selecionada na aba Instalação." },
