@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include "common/read_once.h"
 #include "ryty_gpu/native/ordered_timing.h"
+#include "ryty_gpu/ryty_vr_in_place.h"
 #include <stop_token>
 #include "ryty_gpu/native/buffer_sizes.h"
 #include "ryty_gpu/native/descriptor_dead_handles.h"
@@ -28,6 +30,7 @@
 
 #include "common/thread.h"
 #include "common/game_title.h" // FIX-SGT-261
+#include "common/learned_inplace.h" // FIX-SGT-329
 #include "common/logging/log.h"
 #include "common/thread.h"
 #include "core/memory.h"
@@ -38,6 +41,7 @@
 #include "video_core/buffer_cache/import_cleanup_worker.h"
 #include "video_core/buffer_cache/imported_view_lease.h"
 #include "video_core/buffer_cache/imported_part_plan.h"
+#include "video_core/renderer_vulkan/buffer_families.h"
 #include "ryty_gpu/native/slow_call_trace.h"
 #include "ryty_gpu/native/direct_coherence_registry.h"
 #include "ryty_gpu/native/parallel_direct_capability.h"
@@ -45,6 +49,7 @@
 #include "video_core/buffer_cache/proto_import.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
+#include "ryty_gpu/native/image_registry.h" // FEAT-SGT-084: the memo counts
 
 namespace VideoCore {
 
@@ -267,6 +272,7 @@ std::optional<DmabufImport> ImportDmabuf(const Vulkan::Instance& instance, VAddr
                                    VK_BUFFER_CREATE_SPARSE_BINDING_BIT};
     buffer_info.size = size;
     buffer_info.usage = DmabufBufferUsage;
+    Vulkan::ShareBuffer(buffer_info); // PERF-SGT-496
     VkBuffer buffer{};
     if (const VkResult r = d.vkCreateBuffer(device, &buffer_info, nullptr, &buffer);
         r != VK_SUCCESS) {
@@ -523,10 +529,11 @@ std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindBuffer(VAddr addr
     // time in the map walk alone), almost always for one of a few dozen views. The thread's
     // own memo of the views it found is checked before the lock: it is this thread's alone,
     // and a view only goes when imported_view_epoch moves on.
-    static const bool recent_on = [] {
+    static constinit Common::ReadOnce<bool> recent_on_once;
+    const bool recent_on = recent_on_once([] {
         const char* env = std::getenv("SHADGT_DIRECT_FIND_RECENT");
         return !(env && env[0] == '0');
-    }();
+    });
     static thread_local Native::EpochRangeMemo<const Buffer*> memo;
     if (recent_on) {
         const auto epoch = imported_view_epoch.load(std::memory_order_acquire);
@@ -625,6 +632,18 @@ namespace {
 const std::vector<std::pair<VAddr, VAddr>>& ListedInPlaceRanges();
 } // namespace
 
+std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindSpan(VAddr address, u64 size) const {
+    if (size == 0 || address > UINT64_MAX - size) return std::nullopt;
+    std::scoped_lock lk{mutex};
+    for (const auto& [key, span] : span_views) {
+        if (key > address) break;
+        if (span.begin <= address && address + size <= span.end && span.wrapper) {
+            return std::make_pair(static_cast<const Buffer*>(span.wrapper.get()), address - span.begin);
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindOrImportSpan(VAddr address,
                                                                            u64 size) {
     Native::OrderedTiming::Scope ordered_timing{Native::OrderedTiming::Import}; // DIAG-SGT-023
@@ -684,6 +703,8 @@ std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindOrImportSpan(VAdd
     // a failed one left the reads it held to import it again (14-24 ms each, every frame).
     const auto retire_at = [&](VAddr at) {
         if (const auto old = span_views.find(at); old != span_views.end()) {
+            // FEAT-SGT-092: remembered binds (and PERF-SGT-457's) must not outlive it.
+            imported_view_epoch.fetch_add(1, std::memory_order_acq_rel);
             held_native_releases.push_back(std::move(old->second.lease));
             span_views.erase(old);
             if (!hold_native_releases) {
@@ -825,6 +846,7 @@ std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindOrImportSpan(VAdd
                         VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
                         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
                         VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT;
+    Vulkan::ShareBuffer(buffer_info); // PERF-SGT-496
     VkBuffer buffer{};
     if (premade) {
         buffer = premade;
@@ -913,7 +935,8 @@ const std::vector<std::pair<VAddr, VAddr>>& ListedInPlaceRanges() {
         }
         return out;
     }();
-    return ranges;
+    static Common::LearnedInplaceCache learned; // FIX-SGT-329: and the learned ones
+    return Common::WithLearnedInplace(ranges, learned);
 }
 
 // PERF-GT7-022 (Will Scarlett): import a bounded piece when first used rather
@@ -1137,6 +1160,7 @@ bool DirectMemory::ImportView(VAddr address, VAddr want_end) {
                         VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT |
                         VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT; // NAT-100: dispatch arguments
+    Vulkan::ShareBuffer(buffer_info); // PERF-SGT-496
     VkBuffer buffer{};
     trace.Next(4);
     if (premade) {
@@ -1199,6 +1223,7 @@ bool DirectMemory::ImportView(VAddr address, VAddr want_end) {
     trace.Next(7);
     if (TrackParallelDirect()) direct_coherence.Add(this,base,end,
         bool(mem_props.memoryTypes[memory_type_index].propertyFlags & vk::MemoryPropertyFlagBits::eHostCoherent));
+    Native::MemoCountNow(Native::MemoMoveImport); // FEAT-SGT-084
     imported_view_epoch.fetch_add(1, std::memory_order_acq_rel);
     imported_bytes += end - base;
     imported_coverage.Publish(base, end); // publish only the completed view and page table
@@ -1418,6 +1443,7 @@ bool DirectMemory::EnsureImported(VAddr address, u64 size) {
         {"pending-lock", "completion-query", "destroy-wrapper", "free-memory", "unmap-alias",
          "recent-cache", "view-mutex", "mapping-generation", "lookup-import"}};
     trace.Next(0, address, size);
+    Vulkan::RytyVr::InPlaceWatch::Note(address, size, 1); // DIAG-GT7-762
     // Imported-view destruction is queued at OnUnmap to the scheduler's
     // GPU-gated background runner. Never drain old imports on a draw's bind path.
     // PERF-GT7-129 (port): this already keeps view releases off the recorder, always, so

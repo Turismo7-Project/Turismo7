@@ -9,6 +9,13 @@
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
+Turismo7 runs a player-provided copy of Gran Turismo 7 (US CUSA24769 or Europe CUSA24767,
+update 1.71 or 1.73) on Windows x64. The game is not emulated: the converter turns the game's
+executable into `Gran Turismo 7.exe`, the game code runs directly on your CPU, and Turismo7's
+libraries stand in for the PS4 system. Graphics go through
+[shadGT](https://github.com/rygt-team/shadGT/tree/ryty-gpu)'s Vulkan renderer, built as the
+game's video output library.
+
 | Version | Best for | Files |
 | --- | --- | --- |
 | **2.0.1 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
@@ -37,11 +44,24 @@ The download contains project tools and runtime components. Players provide thei
 | --- | --- |
 | **Display** | Choose windowed, borderless, or exclusive fullscreen. Set output and internal rendering resolutions separately and enable HDR where supported. |
 | **Ultrawide** | Use 21:9 at 2560 × 1080 across startup, menus, garage, loading screens, races, and HUD. Native mode renders a wide scene on compatible profiles. Stretched mode expands the image to fill the display. |
-| **Graphics** | Set a frame cap and tune the graphics profile. Image reconstruction and frame generation depend on the driver, hardware, and installed components. |
+| **Graphics** | Set a frame cap and tune the graphics profile. Image reconstruction and frame generation depend on the driver, hardware, and installed components. Higher-than-60 fps in GT7 offline races (`SHADGT_RACE_RATE`), shadow range and resolution, and spectator removal are available as experimental options. |
 | **Shader cache** | Reuse compatible shaders and Vulkan pipelines between sessions. Optional precompilation moves some of that work into startup. |
-| **Controls and camera** | Configure keyboard, controller, or wheel inputs. Device-specific feedback and the in-race camera menu depend on the selected mode and device. |
+| **Controls and camera** | Configure keyboard, controller, or wheel inputs. Device-specific feedback and the in-race camera menu depend on the selected mode and device. Sim rig and wheel smoothing options are available. |
 | **Online sessions** | Host an invite-based session or use the **Account** tab to join from an invitation. Joining depends on the host's connectivity and service availability. |
 | **Local extras** | View trophies from the supplied files and open folders for logs, shaders, and exported photos. |
+
+### Compatibility status
+
+| Area | Status |
+| --- | --- |
+| Boot, menus, car and track selection | Working |
+| Races | Working, about 60-120 fps depending on how many cars are on screen (above 60: GT7's offline races, experimental) |
+| Race summary and results | Working |
+| Audio | Working |
+| Controllers | Working through SDL |
+| Steering Wheels | Working |
+| Online features | In Development |
+| VR features | In Development |
 
 ## AMD and NVIDIA compatibility
 
@@ -59,11 +79,22 @@ See the vendor references for [AMD FidelityFX](https://gpuopen.com/fidelityfx-su
 
 ### What has been verified
 
+GT7 (US CUSA24769 or Europe CUSA24767, update 1.71 or 1.73) is set up and started by the same
+launcher, with its Offline mode patch (`patches\CUSA24769.xml`) and its online pages (Account,
+Online: RyGTServer and shadNet, see [server](server)).
+
 - **AMD hardware:** Vulkan enumerated a Radeon RX 5500 XT with device API version 1.4.315. The historical AMD reference capture below provides measured frame pacing and graphics memory use.
 - **Launcher and setup:** the automated regression run passed 467 launcher checks and 103 setup checks. The render-scale suite also checked startup patches, dimensions, cleanup and rejection of conflicting changes.
 - **NVIDIA hardware:** no GeForce device was available for this validation. There are no RTX performance numbers or NVIDIA race results to report yet.
 
 ### Validate a graphics profile
+
+Get the latest build from [Releases](https://github.com/Turismo7-Project/Turismo7/releases). The
+release contains the runtime libraries, the renderer, the converter, the launcher and GT7's files
+(its stub library `libs\libSceTextToSpeech.prx`, its Offline mode patch `patches\CUSA24769.xml`,
+and the online server in `server`). It contains **no game files**: you need your own decrypted
+dump of GT7 (US CUSA24769 or Europe CUSA24767) with update 1.71 or 1.73, and the system modules
+and fonts from your own PS4 firmware.
 
 | Step | What to check |
 | --- | --- |
@@ -97,17 +128,36 @@ These figures come from one roughly 70-second, frame-capped time-trial capture. 
 
 ## Update without losing progress
 
+```
+your dump: GT7 (CUSA24769 or CUSA24767, 1.71 or 1.73)
+           eboot.bin + sce_module
+        |
+        |  Turismo7.exe: unwrap the SELF, convert with Turismo7Converter.exe --windows --ps4 --app0 app0/<serial>
+        v
+Gran Turismo 7.exe
+app0\<serial>\sce_module\*.guest.prx
+        |
+        v
+libs\  runtime (kernel, libc, save data, audio, input, network, ...)
+       + shadGT renderer (libSceVideoOut.prx: Gnm driver, PM4 processing, Vulkan;
+         plus shadGT's audio, NP and other libraries)
+       + GT7's stub library (libSceTextToSpeech.prx)
+```
+
 Close the game and open **Settings → About → Updates → Update from ZIP**. Select the Windows ZIP and SHA-256 file from the same release. The launcher checks the package and backs up saves and profiles before installation. **Roll back to previous version** restores the previous program files while keeping current progress and settings. If the launcher cannot open, run `update/Turismo7-Recovery.exe` from the installation folder. [Update and recovery guide](docs/GUIA.md#4-atualizar-e-preservar-o-progresso)
 
 ## How the package fits together
 
 | Component | Role |
 | --- | --- |
-| **Launcher** | Prepares the installation, stores per-game options, selects the Vulkan adapter, and starts the runtime. |
+| **Launcher** | Prepares the installation, stores options, selects the Vulkan adapter, and starts the runtime. |
 | **Converter and runtime** | Prepare the required player-provided files and load the scene, controls, and saved progress. |
 | **Vulkan renderer** | Presents frames, manages shader and pipeline caches, and exposes graphics options supported by the device. |
 | **Update and recovery tools** | Verify the downloaded package, back up saves and profiles, and support recovery after an interrupted update. |
 | **Online tools** | Handle invite-based sessions. A GPU feature can be evaluated independently of joining a session. |
+
+Everything the game writes is named after its serial (CUSA24769 for both US and European GT7),
+so files stay separated by title and never touch each other.
 
 ## Troubleshooting
 
@@ -128,3 +178,22 @@ Open a report with the Turismo7 version, GPU model, driver version, output and i
 [Release notes](https://github.com/Turismo7-Project/Turismo7/releases) · [Build guide](docs/BUILDING.md) · [Credits](AUTHORS.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Turismo7 is an independent project. Product names in the compatibility guide identify the files required for setup.
+
+### Building from source
+
+Most people should use a [release](https://github.com/Turismo7-Project/Turismo7/releases). To build
+from source, clone with `--recursive` (the `3rdparty` submodules supply SDL2, FFmpeg, FreeType, stb,
+glslang and the others; without them CMake builds only the converter and skips the runtime libraries),
+then follow the [build guide](docs/BUILDING.md). The launcher itself is built with
+`loader\build.cmd [output folder]` using the C# compiler that ships with Windows, and checked with
+`loader\test-launcher.cmd`. The renderer (`libSceVideoOut.prx`) comes from
+[shadGT, branch `ryty-gpu`](https://github.com/rygt-team/shadGT/tree/ryty-gpu), and the DLSS plugin
+(`dlss\ryGT_dlss.dll`) is a separate MIT-licensed component carrying NVIDIA's NGX loader under
+NVIDIA's licence; see [third-party notices](THIRD_PARTY_NOTICES.md) and [license](LICENSE).
+
+Turismo7 integrates upstream work from [RyGT](https://github.com/RyGT-Team/RyGT) and preserves the
+upstream authors, ticket IDs, technical identifiers, configuration keys and switch names; see
+[AUTHORS.md](AUTHORS.md) and [docs/UPSTREAM_INTEGRATION.md](docs/UPSTREAM_INTEGRATION.md).
+
+Gran Turismo is a trademark of Sony Interactive Entertainment. This project is independent of Sony
+and Polyphony Digital.

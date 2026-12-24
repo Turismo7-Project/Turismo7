@@ -272,7 +272,7 @@ namespace Turismo7
                 dlss.Text = dlssInstalled ? "Upscale with NVIDIA DLSS (RTX cards; instead of FSR)"
                                           : "Upscale with NVIDIA DLSS (add the DLSS files first)";
                 dlss.Enabled = dlssInstalled;
-                dlssg.Text = dlssgInstalled ? "DLSS frame generation: about 2x the frames (RTX 40+)"
+                dlssg.Text = dlssgInstalled ? "DLSS frame generation: about 2x the frames (RTX 40+; RTX 20/30 with MFG-Unlocker in the dlss folder)"
                                             : "DLSS frame generation (add the DLSS files first)";
                 dlssg.Enabled = dlssgInstalled;
             };
@@ -1221,6 +1221,7 @@ namespace Turismo7
                     { WorkingDirectory = root, UseShellExecute = false };
                     RenderResolution.ConfigureStart(start, root, sceneSize);
                     start.EnvironmentVariables["RYGT_LOG_DIRECTORY"] = logDirectory;
+                    Wheel.NameSimucube(start); // FIX-RT-169
                     // GAME-004: the renderer and the runtime take the game from the launcher.
                     start.EnvironmentVariables["SHADGT_GAME"] = "gts";
                     start.EnvironmentVariables["RYGT_HDD_STREAMING"] = hddStreaming ? "1" : "0";

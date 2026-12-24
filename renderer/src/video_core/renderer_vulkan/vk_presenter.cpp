@@ -67,6 +67,7 @@
 #include "ryty_gpu/ryty_upscale.h"
 #include "ryty_gpu/ryty_diag.h"
 #include "ryty_gpu/ryty_fsr3.h"
+#include "ryty_gpu/ryty_vr.h"
 #include "ryty_gpu/ryty_upscaler_status.h"
 
 namespace Vulkan {
@@ -130,6 +131,7 @@ bool CanBlitToSwapchain(const vk::PhysicalDevice physical_device, vk::Format for
 
 #ifdef RYTY_GPU
 float RytyDisplayAspect(); // ryty_game_patch.cpp (GTS-009)
+bool RytyGt7RacePaused();
 bool RytyRaceRunning();     // GAME-006: from the race's countdown to its finish, not while paused
 bool RytyRaceStartSignal(); // GAME-006: a hook reads that state
 #endif
@@ -185,7 +187,16 @@ std::vector<HudPiece> DefaultHudPieces() {
     const auto piece = [](const char* name, float x, float y, float w, float h) {
         return HudPiece{name, {x / 1920.0f, y / 1080.0f, w / 1920.0f, h / 1080.0f}};
     };
-    return {
+    auto lap_time = piece("Lap time", 600, 170, 720, 135);
+#ifdef RYTY_GPU
+    // FIX-GT7-281: A-9 keeps the trophies and best time visible after its title fades.
+    // Keep the complete row and title together, ending before the track map and countdown.
+    const bool gt7_tall = Common::IsGt7() && Gt7MenuLayout::Is16By10(RytyDisplayAspect());
+    if (gt7_tall) {
+        lap_time = piece("Lap time", 440, 160, 980, 210);
+    }
+#endif
+    std::vector<HudPiece> pieces{
         // FEAT-SGT-201: Lap takes in the whole POSITION / LAP block and Track map the whole map
         // (1440..1880 wide), so a piece moved on a taller screen isn't split.
         piece("Lap", 10, 20, 410, 115),
@@ -193,7 +204,7 @@ std::vector<HudPiece> DefaultHudPieces() {
         // BEST RECORD, 610..1300 at 180..212) and the BEST and gap flags on both sides of it. Moved
         // to the top edge without that row, the lap time landed on it at 16:10 (the band's 60
         // lines are the distance between the two) and hid "5th", "8th" and half of BEST RECORD.
-        piece("Lap time", 600, 170, 720, 135),
+        lap_time,
         piece("Track map", 1420, 5, 500, 300),
         piece("Position", 1670, 310, 250, 200),
         piece("Race time", 5, 990, 250, 90),
@@ -202,6 +213,16 @@ std::vector<HudPiece> DefaultHudPieces() {
         piece("Dashboard", 235, 700, 1185, 380),
         piece("Course map", 1560, 790, 360, 290),
     };
+#ifdef RYTY_GPU
+    // FIX-GT7-288: the challenge title lifts the player row with the upper strip.
+    // Anchor the complete standings column when the title disappears or GT7 pauses.
+    // FIX-GT7-290: a numeric gap extends to x=361, past the placeholder at x=340.
+    if (gt7_tall) {
+        // FIX-GT7-308: the separator below third place reaches the left screen edge.
+        pieces.push_back(piece("Standings", 0, 150, 370, 540));
+    }
+#endif
+    return pieces;
 }
 
 std::filesystem::path HudLayoutPath() {
@@ -356,15 +377,15 @@ static void DrawHudEditor(ImVec2 origin, ImVec2 size) {
         draw->AddTriangleFilled(ImVec2{p1.x, p1.y - handle}, p1, ImVec2{p1.x - handle, p1.y},
                                 colour);
         ImGui::PushID(static_cast<int>(i));
+        // FIX-GT7-285: the corner must get the click before the overlapping move hitbox.
+        ImGui::SetCursorScreenPos(ImVec2{p1.x - handle, p1.y - handle});
+        ImGui::InvisibleButton("size", ImVec2{handle, handle});
+        const bool sizing = ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
         // Moving.
         ImGui::SetCursorScreenPos(p0);
         ImGui::InvisibleButton("move", ImVec2{std::max(p1.x - p0.x, 4.0f),
                                               std::max(p1.y - p0.y, 4.0f)});
         const bool moving = ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-        // Resizing (the corner), keeping the piece's shape when it is placed.
-        ImGui::SetCursorScreenPos(ImVec2{p1.x - handle, p1.y - handle});
-        ImGui::InvisibleButton("size", ImVec2{handle, handle});
-        const bool sizing = ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
         if (moving || sizing) {
             const float dx = io.MouseDelta.x / size.x;
             const float dy = io.MouseDelta.y / size.y;
@@ -425,6 +446,11 @@ static void DrawHudEditor(ImVec2 origin, ImVec2 size) {
         }
     }
     ImGui::End();
+    // FIX-GT7-283: the game can hide the system cursor while the HUD editor needs it.
+    // The camera and controller overlays have already set their own cursor request this frame.
+    if (Common::IsGt7() && layout.editing) {
+        ImGui::GetIO().MouseDrawCursor = true;
+    }
 }
 
 static vk::Rect2D FitImage(s32 frame_width, s32 frame_height, s32 swapchain_width,
@@ -901,6 +927,23 @@ bool Presenter::IsVideoOutSurface(const AmdGpu::ColorBuffer& color_buffer) const
     return std::ranges::find(vo_buffers_addr, color_buffer.Address()) != vo_buffers_addr.cend();
 }
 
+namespace {
+bool UseHdrFrame8Bit() {
+    static const bool enabled = [] {
+        const char* env = std::getenv("SHADGT_HDR_FRAME_8BIT");
+        return env && env[0] == '1';
+    }();
+    return enabled;
+}
+} // namespace
+
+bool SwapchainOffersHdr10(); // vk_swapchain.cpp
+
+bool Presenter::CanComposeGt7Maps() const {
+    return game_hdr.load(std::memory_order_acquire) && SwapchainOffersHdr10() &&
+           !UseHdrFrame8Bit() && pp_pass.HasGt7MapPipeline();
+}
+
 void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
     const vk::Device device = instance.GetDevice();
     if (frame->imgui_texture) {
@@ -915,11 +958,7 @@ void Presenter::RecreateFrame(Frame* frame, u32 width, u32 height) {
 
     // FIX-GT7-145: 10 bits for a frame shown on an HDR10 output. SHADGT_HDR_FRAME_8BIT=1: the
     // surface's format as before.
-    static const bool hdr_frame_8bit = [] {
-        const char* env = std::getenv("SHADGT_HDR_FRAME_8BIT");
-        return env != nullptr && env[0] == '1';
-    }();
-    const bool hdr_frame = swapchain.GetHDR() && !hdr_frame_8bit;
+    const bool hdr_frame = swapchain.GetHDR() && !UseHdrFrame8Bit();
     const vk::Format format = hdr_frame ? HostPasses::PostProcessingPass::HdrFrameFormat
                                         : swapchain.GetSurfaceFormat().format;
     const vk::ImageCreateInfo image_info = {
@@ -1010,7 +1049,8 @@ Frame* Presenter::PrepareLastFrame() {
     while (true) {
         vk::Result result;
         {
-            const DeviceWaitWatch watched{"wait for the last frame", true}; // FIX-SGT-292
+            const DeviceWaitWatch watched{"wait for the last frame",
+                                          WatchedWork::Submitted}; // FIX-SGT-292
             result = instance.GetDevice().waitForFences(frame->present_done, false,
                                                         std::numeric_limits<u64>::max());
         }
@@ -1263,6 +1303,7 @@ Frame* Presenter::PrepareFrame(const Libraries::VideoOut::BufferAttributeGroup& 
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
 #ifdef RYTY_GPU
+    pp_settings.hdr = game_hdr.load(std::memory_order_acquire);
     pp_pass.Render(pass_cmdbuf, image_view, image_size, *frame, pp_settings, ui_layer_view,
                    dlss_scaled, side_x0, side_x1);
 #else
@@ -1449,6 +1490,38 @@ struct PresenterTimes {
 PresenterTimes g_presenter_times;
 } // namespace
 
+vk::CommandBuffer Presenter::BeginMonitorList() {
+    const vk::Device device = instance.GetDevice();
+    if (!monitor_pool) {
+        monitor_pool = Check<"monitor list pool">(device.createCommandPoolUnique({
+            .flags = vk::CommandPoolCreateFlagBits::eResetCommandBuffer,
+            .queueFamilyIndex = instance.GetGraphicsQueueFamilyIndex(),
+        }));
+    }
+    MonitorList* list = nullptr;
+    for (auto& one : monitor_lists) {
+        if (draw_scheduler.IsFree(one.tick)) {
+            list = &one;
+            break;
+        }
+    }
+    if (!list) {
+        const auto made = Check<"monitor list">(device.allocateCommandBuffers({
+            .commandPool = *monitor_pool,
+            .level = vk::CommandBufferLevel::eSecondary,
+            .commandBufferCount = 1,
+        }));
+        list = &monitor_lists.emplace_back(MonitorList{made[0], 0});
+    }
+    list->tick = draw_scheduler.CurrentTick();
+    const vk::CommandBufferInheritanceInfo inheritance{};
+    Check(list->commands.begin({
+        .flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit,
+        .pInheritanceInfo = &inheritance,
+    }));
+    return list->commands;
+}
+
 Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
                                      const Libraries::VideoOut::BufferAttributeGroup& attribute,
                                      VAddr cpu_address) {
@@ -1472,6 +1545,8 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     if (!display) {
         return PrepareBlankFrame(false, frame);
     }
+    RytyVr::RecordFrame(native, draw_scheduler, display->image, display->width, display->height,
+                        display->picture_format, view_format); // FEAT-GT7-300
     const vk::ImageSubresourceRange single{
         .aspectMask = vk::ImageAspectFlagBits::eColor,
         .baseMipLevel = 0,
@@ -1629,7 +1704,16 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     vk::Extent2D image_size{display->width, display->height};
     expected_ratio = static_cast<float>(image_size.width) / static_cast<float>(image_size.height);
     vk::ImageView image_view = display->view;
-    const vk::CommandBuffer pass_cmdbuf = draw_scheduler.DirectCommandBuffer();
+    // PERF-GT7-388: in VR these passes only make the monitor's picture. They go into a list of their own, which
+    // the command thread runs in its place: waiting for that thread here took 4 % of the recorder's time. The
+    // monitor's picture is not scaled up by DLSS or FSR 3 then.
+    // PERF-GT7-321: without a headset too, where the passes below neither scale the picture up with DLSS or FSR 3 nor make
+    // frames: those want the frame's own list.
+    const bool larger = frame->width > image_size.width || frame->height > image_size.height || RytyUpscale::NativeAA();
+    const bool plain = Common::IsGt7() && !RytyVr::Requested() && !EmulatorSettings.IsDlssEnabled() &&
+                       !(EmulatorSettings.IsFsr3Enabled() && larger) && !RytyFrameGen::Requested() && !IsHybridDlssGActive();
+    const bool own_list = (RytyVr::InStereo() || plain) && !UiHires::Enabled();
+    const vk::CommandBuffer pass_cmdbuf = own_list ? BeginMonitorList() : draw_scheduler.DirectCommandBuffer();
     bool scaled = false;
     bool dlss_scaled = false;
     vk::ImageView ui_layer_view{};
@@ -1719,7 +1803,7 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     DlssTiming dlss_timing{instance, draw_scheduler};
     // GT Sport: `scaled` is its in-frame reconstruction (GtsDlssPass), already at the output size.
     if (const auto dlss_view =
-            scaled ? image_view
+            scaled || own_list ? image_view
                    : dlss_pass.Render(pass_cmdbuf, display->image, image_view, view_format,
                                       image_size, upscale_target,
                                       display->temporal ? &*display->temporal : nullptr, &dlss_timing);
@@ -1730,7 +1814,7 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
         upscaler = "DLSS";
     }
     // FEAT-SGT-198: a frame FSR rebuilt in the frame is not upscaled again here.
-    if (!scaled && fsr_settings.enable && !guest_dlss) {
+    if (!scaled && !own_list && fsr_settings.enable && !guest_dlss) {
         const float sharpness =
             fsr_settings.use_rcas ? 1.0f - fsr_settings.rcas_attenuation / 2.0f : -1.0f;
         if (const auto fsr3_view =
@@ -1766,6 +1850,10 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     pp_settings.srgb_input =
         attribute.attrib.pixel_format == Libraries::VideoOut::PixelFormat::A2R10G10B10Srgb;
 
+    // FIX-GT7-303: only a registered PQ target can supply separate map planes.
+    // A queued Flip can change the published mode after these draws. Keep the
+    // recorded input for both passes so sdr_input cannot suppress the maps.
+    pp_settings.hdr = display->hud_map_coefficients[0] || game_hdr.load(std::memory_order_acquire);
     if (swapchain.IsHybridHDR() && (RytyFrameGen::Requested() || IsHybridDlssGActive()) &&
         frame->framegen_scene.inputs.valid &&
         !frame->framegen_scene.hudless_scene_valid &&
@@ -1795,8 +1883,11 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     }
     // GT7-UW: the HUD pieces, as placed with the F7 editor.
     std::vector<HostPasses::PostProcessingPass::HudWidget> hud_widgets;
-    if (display->hud_black && display->hud_white && display->hud_race && // not in menus
-        HudPiecesApart()) {                                               // FIX-SGT-236
+    // FIX-GT7-281: an offline pause keeps the underlying race widgets at their anchors.
+    const bool paused_hud = display->hud_race && Common::IsGt7() &&
+                            Gt7MenuLayout::Is16By10(RytyDisplayAspect()) && RytyGt7RacePaused();
+    if (display->hud_black && display->hud_white && display->hud_race &&
+        (HudPiecesApart() || paused_hud)) {
         auto& layout = HudLayout();
         std::scoped_lock lock{layout.mutex};
         if (!layout.loaded) {
@@ -1818,7 +1909,8 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     pp_pass.Render(pass_cmdbuf, image_view, image_size, *frame, hud_settings, ui_layer_view,
                    dlss_scaled, display->output_view ? display->side_x0 : 0.0f,
                    display->output_view ? display->side_x1 : 1.0f, display->hud_black,
-                   display->hud_white, hud_widgets, content_rect, HudOverlayProbe());
+                   display->hud_white, hud_widgets, content_rect, HudOverlayProbe(),
+                   display->hud_map_coefficients, display->hud_map_rects, paused_hud);
     if (time_passes) {
         g_presenter_times.Mark(pass_cmdbuf, 2);
         g_presenter_times.End();
@@ -1838,6 +1930,10 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
         .imageMemoryBarrierCount = 1,
         .pImageMemoryBarriers = &back,
     });
+    if (own_list) {
+        Check(pass_cmdbuf.end());
+        draw_scheduler.CommandBuffer().executeCommands(pass_cmdbuf);
+    }
     DebugState.game_resolution = {image_size.width, image_size.height};
     DebugState.output_resolution = {frame->width, frame->height};
     if (pending_screenshot) { // DIAG-164 (release), FIX-228 (debug)
@@ -1852,6 +1948,7 @@ Frame* Presenter::PrepareNativeFrame(NativeRenderer& native,
     frame->ready_scheduler = &draw_scheduler;
     SubmitInfo info{};
     frame->ready_tick = draw_scheduler.Flush(info);
+    RytyVr::FrameSubmitted(draw_scheduler, frame->ready_tick); // FEAT-GT7-300
     native.NoteTemporalRead(*display, frame->ready_tick);
     return frame;
 }
@@ -2020,6 +2117,10 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
     };
 
 #ifdef RYTY_GPU
+    if (!RytyVr::MonitorPictureDue()) {
+        free_frame();
+        return;
+    }
     if (swapchain.FrameGenStartDue()) {
         // FIX-102: frame generation's swapchain takes over the graphics queue, so nothing may be
         // submitted to it or running on it while it is made.
@@ -2228,7 +2329,7 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
             ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0.0f});
             ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
             ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 1.0f));
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f)); // PERF-GT7-704: see NewFrame
             ImGui::SetNextWindowDockID(dockId, ImGuiCond_Once);
             if (ImGui::Begin("Display##game_display", nullptr, ImGuiWindowFlags_NoNav)) {
                 auto game_texture = frame->imgui_texture;
@@ -2254,6 +2355,13 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
                 ImVec2 contentArea = ImGui::GetContentRegionAvail();
                 SetExpectedGameSize((s32)contentArea.x, (s32)contentArea.y);
 
+#ifdef RYTY_GPU
+                // GFX-GT7-433: both eyes side by side, which the game squeezes into its 16:9: in their own shape.
+                if (const float shape = RytyVr::MonitorAspect();
+                    shape > 0.0f && game_texture == frame->imgui_texture) {
+                    game_width = static_cast<decltype(game_width)>(float(game_height) * shape + 0.5f);
+                }
+#endif
                 const bool stretch = (StretchToWindow() && game_texture == frame->imgui_texture) ||
                                      FullWidthGt7Presentation(contentArea.x, contentArea.y);
                 const auto imgRect =
@@ -2291,7 +2399,11 @@ void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
             ImGui::PopStyleVar(3);
             ImGui::PopStyleColor();
         }
-        ImGui::Core::Render(cmdbuf, swapchain_image_view, swapchain.GetExtent());
+        {
+            const CmdBuf marked{cmdbuf};
+            const CommandMark mark{marked, "window frame", std::source_location::current(), {}};
+            ImGui::Core::Render(cmdbuf, swapchain_image_view, swapchain.GetExtent());
+        }
 
         // Not of a minimized window (a 0x0 swapchain: a 0-byte readback buffer stopped the game).
         const bool recorder_frame =
@@ -2694,7 +2806,8 @@ Frame* Presenter::GetRenderFrame() {
     vk::Result result{};
 
     const auto wait = [&]() {
-        const DeviceWaitWatch watched{"wait for a free frame", true}; // FIX-SGT-292
+        const DeviceWaitWatch watched{"wait for a free frame",
+                                      WatchedWork::Submitted}; // FIX-SGT-292
         result = device.waitForFences(frame->present_done, false, std::numeric_limits<u64>::max());
         return result;
     };
