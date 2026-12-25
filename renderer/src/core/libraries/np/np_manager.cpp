@@ -79,7 +79,7 @@ static bool OfflineCountryCodeChosen() {
     const char* chosen = std::getenv("SHADGT_OFFLINE_COUNTRY");
     return chosen != nullptr && std::strlen(chosen) == 2 &&
            std::isalpha(static_cast<unsigned char>(chosen[0])) &&
-           std::isalpha(static_cast<unsigned char>(chosen[1])));
+           std::isalpha(static_cast<unsigned char>(chosen[1]));
 }
 
 static bool OfflineCountryEnabled() {
