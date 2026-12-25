@@ -2746,6 +2746,7 @@ namespace Turismo7
                 pageItems[page] = item;
             }
 
+            LauncherText.Current = state.Language;
             BuildGamePage();
             if (ready && target == GameKind.GT7) BuildSavePage();
             Action afterRowify = null;
@@ -2887,7 +2888,7 @@ namespace Turismo7
                 files.Controls.Add(found);
                 files.Controls.Add(Hint("Supported: US (CUSA24769) and Europe (CUSA24767), with update 1.73 or 1.71. " +
                                         "1.73 is recommended if you have it. The launcher recognizes your version from the folders: base game and update " +
-                                        "must be the same edition. Leave the update empty when your dump already includes it. Use a separate RyGT folder for each version, and run Set up after a change."));
+                                        "must be the same edition. Leave the update empty when your dump already includes it. Use a separate Turismo7 folder for each version, and run Set up after a change."));
             }
             if (game == GameKind.GT7) AddSophyFolder(files, ready);
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
@@ -4490,12 +4491,15 @@ namespace Turismo7
             string country = OnlinePlay.PlayerCountry(root);
             if (country == PlayerProfile.DefaultCountry || !PlayerProfile.KnownCountry(country)) return;
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
-            if (!RenderResolution.GameHasBytes(root, true, PlayerProfile.Gt7CountryRva, PlayerProfile.Gt7CountryOriginal)) {
+            string patch = RenderResolution.GameHasBytes(root, true, PlayerProfile.Gt7CountryRva, PlayerProfile.Gt7CountryOriginal)
+                ? PlayerProfile.Gt7CountryPatch(country)
+                : RenderResolution.Gt7CountryScan(root, country);
+            if (patch == null) {
                 AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe does not match; the flag stays a globe offline.");
                 return;
             }
+            AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": flag patch " + patch.Split(':')[0] + " sent to the game.");
             var env = start.EnvironmentVariables;
-            string patch = PlayerProfile.Gt7CountryPatch(country);
             env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
         }
 
@@ -5980,7 +5984,7 @@ namespace Turismo7
                 if (args.Any(a => a == "--setup" || a == "--recomp-setup" || a == "--allow-firewall" ||
                     a == "--prepare" || a.StartsWith("--snapshot", StringComparison.Ordinal)))
                     Console.Error.WriteLine(message);
-                else MessageBox.Show(message, "RyGT Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(message, "Turismo7", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }

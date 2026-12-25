@@ -169,7 +169,7 @@ namespace Turismo7
                     WriteSetting("GPU", "dlssg_enabled", fg.SelectedIndex == 2);
                     if (fg.SelectedIndex == 2) WriteSetting("GPU", "dlssg_frames", mult.SelectedIndex + 1);
                 }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             Action refresh = delegate
             {
@@ -239,7 +239,7 @@ namespace Turismo7
                                       "A little softer, less shimmer. It comes on top of Texture sharpness.";
                 fgNote.Text = fg.SelectedIndex == 0 ? "Off: the game's own frame rate."
                             : fg.SelectedIndex == 1 ? (fsr3Installed ? "About 2x the frames on any GPU." : "Needs amd_fidelityfx_vk.dll next to Gran Turismo 7.exe.")
-                            : dlssgOk ? "Generated frames between game frames. RTX 40 or newer; RTX 20/30 with MFG-Unlocker 1.7.3 placed in the dlss folder."
+                            : dlssgOk ? LauncherText.T("Generated frames between game frames. RTX 40 or newer; RTX 20/30 with MFG-Unlocker 1.7.3 placed in the dlss folder.")
                                       : "RTX 40 or newer. Download the NVIDIA files above first.";
                 // The launcher turns the label + list rows into SettingRows (Rowify), so the row on
                 // screen is the list's parent, not multRow.
@@ -302,7 +302,7 @@ namespace Turismo7
             detail.SelectedIndexChanged += delegate
             {
                 try { WriteSetting("GPU", "dlss_texture_detail", detailKeys[Math.Max(0, detail.SelectedIndex)]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
                 refresh();
             };
             fg.SelectedIndexChanged += delegate
@@ -412,9 +412,7 @@ namespace Turismo7
             graphics.Controls.Add(fpsRow);
             var fpsNote = noteLabel();
             fpsNote.ForeColor = Dark.AccentText;
-            fpsNote.Text = "Above 60 fps is experimental and works in offline races. The race is then worked out anew for every " +
-                           "picture, which needs a fast processor; with one that is too slow it goes on at 60. Menus, replays " +
-                           "and online races stay at 60. The headset has a race rate of its own.";
+            fpsNote.Text = LauncherText.T("Above 60 fps is experimental and works in offline races. The race is then worked out anew for every picture, which needs a fast processor; with one that is too slow it goes on at 60. Menus, replays and online races stay at 60. The headset has a race rate of its own.");
             graphics.Controls.Add(fpsNote);
             fpsLock.SelectedIndex = Array.IndexOf(RaceFrameRates, OfferedRaceFrameRate(ReadIntSetting("GPU", "race_fps_lock", 30)));
             fpsNote.Visible = RaceFrameRates[fpsLock.SelectedIndex] > 60;
@@ -438,16 +436,16 @@ namespace Turismo7
             sharpness.SelectedIndexChanged += delegate
             {
                 try { WriteSetting("GPU", "texture_lod_bias", sharpnessValues[sharpness.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             // FEAT-SGT-476: shadow distance (GPU.shadow_range, the game gets it as SHADGT_GT7_SHADOW_RANGE):
             // GT7's real-time shadows reach further before the coarse whole-circuit shadow map takes
             // over. The Advanced page's SHADGT_GT7_SHADOW_RANGE wins, for other values.
             var shadowValues = new[] { "1", "2", "4" };
             var shadowRange = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            shadowRange.Items.AddRange(new object[] { "Game default", "Longer (2x)", "Longest (4x)" });
-            graphics.Controls.Add(new SettingRow("Shadow distance", shadowRange) { NoLine = true });
-            var shadowHint = Hint("Sharp shadows further from the car. Costs some GPU time.");
+            shadowRange.Items.AddRange(new object[] { "Game default", LauncherText.T("Longer (2x)"), LauncherText.T("Longest (4x)") });
+            graphics.Controls.Add(new SettingRow(LauncherText.T("Shadow distance"), shadowRange) { NoLine = true });
+            var shadowHint = Hint(LauncherText.T("Sharp shadows further from the car. Costs some GPU time."));
             shadowHint.AutoSize = false;
             shadowHint.MaximumSize = Size.Empty;
             shadowHint.Dock = DockStyle.Fill;
@@ -459,20 +457,18 @@ namespace Turismo7
             shadowRange.SelectedIndexChanged += delegate
             {
                 try { WriteSetting("GPU", "shadow_range", shadowValues[shadowRange.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             // FEAT-SGT-477: shadow resolution (GPU.shadow_map_size, the game gets it as
             // SHADGT_GT7_SHADOW_MAP_SIZE): the real-time shadow cascades at 2048, 4096 or 8192 texels.
             // Extreme (8192) takes about 1 GB of video memory for the shadows alone: an accent line says so.
             var shadowSizes = new[] { "1024", "2048", "4096", "8192" };
             var shadowSize = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            shadowSize.Items.AddRange(new object[] { "Game default (1024)", "High (2048)", "Ultra (4096)", "Extreme (8192)" });
-            graphics.Controls.Add(new SettingRow("Shadow resolution", shadowSize));
+            shadowSize.Items.AddRange(new object[] { LauncherText.T("Game default (1024)"), LauncherText.T("High (2048)"), "Ultra (4096)", LauncherText.T("Extreme (8192)") });
+            graphics.Controls.Add(new SettingRow(LauncherText.T("Shadow resolution"), shadowSize));
             var shadowSizeWarning = noteLabel();
             shadowSizeWarning.ForeColor = Dark.AccentText;
-            shadowSizeWarning.Text = "Very experimental: Extreme shadows may lower the frame rate and use about 1 GB more video " +
-                                     "memory. The game was never made for shadow maps this big, so it may crash or fail to " +
-                                     "load a race. If it does, pick Ultra.";
+            shadowSizeWarning.Text = LauncherText.T("Very experimental: Extreme shadows may lower the frame rate and use about 1 GB more video memory. The game was never made for shadow maps this big, so it may crash or fail to load a race. If it does, pick Ultra.");
             graphics.Controls.Add(shadowSizeWarning);
             shadowSize.SelectedIndex = Math.Max(0, Array.IndexOf(shadowSizes, ReadStringSetting("GPU", "shadow_map_size", "1024")));
             shadowSizeWarning.Visible = shadowSize.SelectedIndex == 3;
@@ -480,14 +476,14 @@ namespace Turismo7
             {
                 shadowSizeWarning.Visible = shadowSize.SelectedIndex == 3;
                 try { WriteSetting("GPU", "shadow_map_size", shadowSizes[shadowSize.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             // FEAT-GT7-322: spectators (GPU.no_spectators, the game gets it as SHADGT_GT7_NO_SPECTATORS=1):
             // Off loads every track without its crowd.
             var spectators = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            spectators.Items.AddRange(new object[] { "On (game default)", "Off (faster)" });
-            graphics.Controls.Add(new SettingRow("Spectators", spectators) { NoLine = true });
-            var spectatorsHint = Hint("Off removes all crowds. Improves the frame rate a lot on start/finish straights.");
+            spectators.Items.AddRange(new object[] { LauncherText.T("On (game default)"), LauncherText.T("Off (faster)") });
+            graphics.Controls.Add(new SettingRow(LauncherText.T("Spectators"), spectators) { NoLine = true });
+            var spectatorsHint = Hint(LauncherText.T("Off removes all crowds. Improves the frame rate a lot on start/finish straights."));
             spectatorsHint.AutoSize = false;
             spectatorsHint.MaximumSize = Size.Empty;
             spectatorsHint.Dock = DockStyle.Fill;
@@ -499,7 +495,7 @@ namespace Turismo7
             spectators.SelectedIndexChanged += delegate
             {
                 try { WriteSetting("GPU", "no_spectators", spectators.SelectedIndex == 1); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             // Shader cache size (GPU.driver_cache_gb, GPU.driver_cache_unlimited; the game gets it as
             // RYGT_DRIVER_CACHE_MAX_MB): the renderer's saved GPU shader cache, like NVIDIA's own
@@ -518,13 +514,13 @@ namespace Turismo7
             cacheSize.ValueChanged += delegate
             {
                 try { WriteSetting("GPU", "driver_cache_gb", (int)cacheSize.Value); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             cacheUnlimited.CheckedChanged += delegate
             {
                 cacheSize.Enabled = !cacheUnlimited.Checked;
                 try { WriteSetting("GPU", "driver_cache_unlimited", cacheUnlimited.Checked); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             // FIX-RT-037: the "AMD graphics fix" box (FIX-220, GPU.amd_graphics_fix, passed as
             // RYGT_AMD_SINGLE_SAMPLE_BARYCENTRIC) is gone. The renderer's own AMD fixes made it
@@ -535,7 +531,7 @@ namespace Turismo7
             {
                 fpsNote.Visible = RaceFrameRates[fpsLock.SelectedIndex] > 60;
                 try { WriteSetting("GPU", "race_fps_lock", RaceFrameRates[fpsLock.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
 
             // ---- Controls: the page both games share (BuildControlsPage, FEAT-RT-062).
@@ -612,8 +608,7 @@ namespace Turismo7
                                               TextAlign = HorizontalAlignment.Right, Value = hdrPeakStored,
                                               Enabled = hdrOutput.Checked };
             hdr.Controls.Add(new SettingRow("Display peak brightness (nits, 0 = from Windows)", hdrPeak));
-            hdr.Controls.Add(Hint("Turn on HDR in Windows first; these settings apply at the next game start. 1000 suits most HDR displays: " +
-                                  "set your display's real peak if bright areas lose their detail or look dull. 0 takes the peak Windows reports for the display."));
+            hdr.Controls.Add(Hint(LauncherText.T("Turn on HDR in Windows first; these settings apply at the next game start. 1000 suits most HDR displays: set your display's real peak if bright areas lose their detail or look dull. 0 takes the peak Windows reports for the display.")));
             // The game's interface on an HDR output (GPU.hdr_paper_white_nits, the renderer's
             // FIX-GT7-143: it replaces the 250 nits GT7 gives its menus and HUD). 250 is the game's
             // own and writes nothing until the box is changed.
@@ -621,12 +616,12 @@ namespace Turismo7
                                                TextAlign = HorizontalAlignment.Right,
                                                Value = Math.Max(50, Math.Min(1000, ReadIntSetting("GPU", "hdr_paper_white_nits", 250))),
                                                Enabled = hdrOutput.Checked };
-            hdr.Controls.Add(new SettingRow("Interface brightness (nits)", hdrWhite));
-            hdr.Controls.Add(Hint("The white of the game's menus and race HUD on an HDR display. 250 is the game's own; lower it if they glare beside the scenery. Applies at the next game start."));
+            hdr.Controls.Add(new SettingRow(LauncherText.T("Interface brightness (nits)"), hdrWhite));
+            hdr.Controls.Add(Hint(LauncherText.T("The white of the game's menus and race HUD on an HDR display. 250 is the game's own; lower it if they glare beside the scenery. Applies at the next game start.")));
             hdrWhite.ValueChanged += delegate
             {
                 try { WriteSetting("GPU", "hdr_paper_white_nits", (int)hdrWhite.Value); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             hdrOutput.CheckedChanged += delegate { hdrPeak.Enabled = hdrWhite.Enabled = hdrOutput.Checked; };
             int hdrPeakShown = hdrPeakStored;
@@ -646,7 +641,7 @@ namespace Turismo7
                     WriteSetting("GPU", "hdr_display_peak_nits", value);
                     hdrPeakShown = value;
                 }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
         }
 
@@ -657,7 +652,7 @@ namespace Turismo7
         void AddVideoMemorySetting(TableLayoutPanel panel)
         {
             var row = new FlowLayoutPanel { AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 4, 0, 2), WrapContents = false };
-            var label = new Label { Text = "Video memory (VRAM)", AutoSize = false, Width = 196, Height = 20, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) };
+            var label = new Label { Text = LauncherText.T("Video memory (VRAM)"), AutoSize = false, Width = 196, Height = 20, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) };
             var vram = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160, FlatStyle = FlatStyle.Flat };
             int card = InstalledVramGb();
             var sizes = new List<int> { 0 };
@@ -680,7 +675,7 @@ namespace Turismo7
             vram.SelectedIndexChanged += delegate
             {
                 try { WriteSetting("GPU", "vram_budget_mb", sizes[vram.SelectedIndex] * 1024); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             row.Controls.Add(label);
             row.Controls.Add(vram);
@@ -713,7 +708,7 @@ namespace Turismo7
             language.SelectedIndexChanged += delegate
             {
                 try { WriteSetting("General", "system_language", language.SelectedIndex.ToString()); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
             };
             row.Controls.Add(label);
             row.Controls.Add(language);
@@ -928,7 +923,7 @@ namespace Turismo7
                     stamp.StartsWith(Gt7Update173.Stamp + "-names171|", StringComparison.Ordinal) ||
                     stamp == "setup-incomplete-173";
                 if (Directory.Exists(Path.Combine(root, "_sd")) || Directory.Exists(Path.Combine(root, "download0")))
-                    throw new InvalidDataException("Legacy saves found. Set up 1.73 in a fresh RyGT folder and import a copy.");
+                    throw new InvalidDataException("Legacy saves found. Set up 1.73 in a fresh Turismo7 folder and import a copy.");
 
                 // The setup stamp can disappear or outlive a restored save. Never trust it alone.
                 string offline = Offline(Slot(root));
@@ -948,7 +943,7 @@ namespace Turismo7
                     return;
                 }
                 if (!owned && Directory.EnumerateFileSystemEntries(offline).Any())
-                    throw new InvalidDataException("Existing GT7 save found. Use a fresh RyGT folder for 1.73 and import the save there.");
+                    throw new InvalidDataException("Existing GT7 save found. Use a fresh Turismo7 folder for 1.73 and import the save there.");
             }
 
             // FEAT-GT7-312: managed saves may live under a junction or Wine mount. Stop before
@@ -968,15 +963,15 @@ namespace Turismo7
             {
                 CheckPath(path);
                 if (Directory.EnumerateFiles(path).Any())
-                    throw new InvalidDataException("Existing save data. Use a fresh RyGT 1.73 folder.");
+                    throw new InvalidDataException("Existing save data. Use a fresh Turismo7 1.73 folder.");
                 foreach (string child in Directory.EnumerateDirectories(path)) CheckEmpty(child);
             }
 
             static void CheckDestination(string root, string target)
             {
                 if (!Gt7Update173.UsesStandardNames(Record(root)))
-                    throw new InvalidDataException("Run Set up for GT7 1.73 first.");
-                if (IsGameRunning()) throw new InvalidDataException("Close GT7 before importing.");
+                    throw new InvalidDataException(LauncherText.T("Run Set up for GT7 1.73 first."));
+                if (IsGameRunning()) throw new InvalidDataException(LauncherText.T("Close GT7 before importing."));
                 Guard(root, true);
                 if (Slot(root) != target) throw new InvalidDataException("The active save folder changed. Select it again.");
                 SafeCreate(target);
@@ -1031,7 +1026,7 @@ namespace Turismo7
                     throw new IOException("The source folder changed during import.");
                 foreach (var pair in files.Where(p => p.Value >= 0))
                     if (Gt7Update173.FileHash(Path.Combine(source, pair.Key)) != Gt7Update173.FileHash(Path.Combine(stage, pair.Key)))
-                        throw new IOException("The save copy failed verification.");
+                        throw new IOException(LauncherText.T("The save copy failed verification."));
             }
 
             internal static bool NeedsTemplate(string from)
@@ -1050,9 +1045,9 @@ namespace Turismo7
                 string suffix = Path.DirectorySeparatorChar.ToString();
                 if ((source + suffix).StartsWith(target + suffix, StringComparison.OrdinalIgnoreCase) ||
                     (parent + suffix).StartsWith(source + suffix, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Select two separate RyGT installations.");
+                    throw new InvalidDataException(LauncherText.T("Select two separate Turismo7 installations."));
                 CheckDestination(root, target);
-                if (!Directory.Exists(source)) throw new InvalidDataException("Select the RyGT folder containing user/savedata/CUSA24769.");
+                if (!Directory.Exists(source)) throw new InvalidDataException(LauncherText.T("Select the Turismo7 folder containing user/savedata/CUSA24769."));
                 CheckPath(source);
                 var files = Inventory(source);
                 string sub = Path.Combine("_sd", "gt7offline");
@@ -1067,7 +1062,7 @@ namespace Turismo7
                 SaveKind kind = Inspect(source);
                 if (kind == SaveKind.Old171)
                 {
-                    if (String.IsNullOrEmpty(template)) throw new InvalidDataException("Choose a fresh 1.73 save.");
+                    if (String.IsNullOrEmpty(template)) throw new InvalidDataException(LauncherText.T("Choose a fresh 1.73 save."));
                     CheckPath(Path.GetDirectoryName(Path.GetFullPath(template)));
                     if (!Gt7SaveLayout.Is173(template)) throw new InvalidDataException("Choose a valid 1.73 template.");
                 }
@@ -1096,7 +1091,7 @@ namespace Turismo7
                         var result = Gt7SaveLayout.Upgrade(original, Gt7SaveLayout.Read(template));
                         File.WriteAllBytes(progress, result);
                         if (!Gt7SaveLayout.Read(progress).SequenceEqual(result))
-                            throw new IOException("Converted save verification failed.");
+                            throw new IOException(LauncherText.T("Converted save verification failed."));
                     }
                     if (Inspect(stage) != SaveKind.Current173)
                         throw new InvalidDataException("Could not verify the imported 1.73 save.");
@@ -1135,7 +1130,7 @@ namespace Turismo7
             try
             {
                 using (var picker = new FolderBrowserDialog {
-                    Description = "Select the source RyGT folder for a 1.71 or earlier 1.73 save. Close GT7 first.",
+                    Description = LauncherText.T("Select the source Turismo7 folder for a 1.71 or earlier 1.73 save. Close GT7 first."),
                     ShowNewFolderButton = false })
                 {
                     if (picker.ShowDialog(this) != DialogResult.OK) return;
@@ -1143,7 +1138,7 @@ namespace Turismo7
                     if (SaveImport173.NeedsTemplate(picker.SelectedPath))
                     {
                         using (var file = new OpenFileDialog {
-                            Title = "Choose your own fresh 1.73 gt7save.bin from another installation",
+                            Title = LauncherText.T("Choose your own fresh 1.73 gt7save.bin from another installation"),
                             Filter = "GT7 save|gt7save.bin;gt7s173.bin", CheckFileExists = true })
                         {
                             if (file.ShowDialog(this) != DialogResult.OK) return;
@@ -1159,29 +1154,29 @@ namespace Turismo7
                         media = await System.Threading.Tasks.Task.Run(() => SaveImport173.Media(SaveImport173.Slot(selected), selected));
                     }
                     finally { busy = false; RefreshState(); }
-                    string detail = template == null ? "Copy the existing 1.73 save using standard filenames." :
+                    string detail = template == null ? LauncherText.T("Copy the existing 1.73 save using standard filenames.") :
                         "Use the record IDs and four new records from:\n" + template +
                         "\nExisting record contents stay unchanged. The game may need to upgrade them.";
-                    if (MessageBox.Show(this, "Copy user/savedata/CUSA24769 from\n" + picker.SelectedPath +
-                        "\ninto this 1.73 installation?\n\n" + detail + "\n\n" + media +
-                        "\n\nExperimental. Keep both originals and test Offline first.",
-                        "Import GT7 save", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                    if (MessageBox.Show(this, LauncherText.T("Copy user/savedata/CUSA24769 from\n") + picker.SelectedPath +
+                        LauncherText.T("\ninto this 1.73 installation?\n\n") + detail + "\n\n" + media +
+                        LauncherText.T("\n\nExperimental. Keep both originals and test Offline first."),
+                        LauncherText.T("Import GT7 save"), MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                         MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                    if (busy || IsGameRunning()) throw new IOException("Close GT7 first.");
+                    if (busy || IsGameRunning()) throw new IOException(LauncherText.T("Close GT7 first."));
                     int count;
                     busy = true;
                     try
                     {
                         RefreshState();
-                        SetStatus("Copying and verifying the GT7 save folder...");
+                        SetStatus(LauncherText.T("Copying and verifying the GT7 save folder..."));
                         count = await System.Threading.Tasks.Task.Run(() => SaveImport173.Import(selected, dest, template));
                     }
                     finally { busy = false; RefreshState(); }
                     MessageBox.Show(this, count + " file(s) copied and verified. Start Offline and check the garage and credits. " +
-                        "Reopen the game to check progress before relying on the copy.", "Import GT7 save");
+                        "Reopen the game to check progress before relying on the copy.", LauncherText.T("Import GT7 save"));
                 }
             }
-            catch (Exception e) { MessageBox.Show(this, e.Message, "Save import stopped", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception e) { MessageBox.Show(this, e.Message, LauncherText.T("Save import stopped"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
 
         void RefreshStateGt7()

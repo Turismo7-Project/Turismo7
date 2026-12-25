@@ -32,7 +32,7 @@ namespace Turismo7
         string SaveSubtitle()
         {
             string update, edition = Gt7Edition(true, out update);
-            return "Gran Turismo 7    /    " + (edition == GameLayout.EuropeanTitleId ? "Europe" : "US") + "    /    " + edition;
+            return "Gran Turismo 7    /    " + (edition == GameLayout.EuropeanTitleId ? LauncherText.T("Europe") : "US") + "    /    " + edition;
         }
 
         void BuildSavePage()
@@ -52,28 +52,28 @@ namespace Turismo7
             hint.Margin = new Padding(0, 1, 0, 0);
             card.Controls.Add(hint);
             var actions = SaveActions(card);
-            var primary = SaveButton(actions, "SavePrimary", "Choose save", true);
-            var details = SaveButton(actions, "SaveDetails", "Show details");
-            var refresh = SaveButton(actions, "SaveRefresh", "Refresh");
+            var primary = SaveButton(actions, "SavePrimary", LauncherText.T("Choose save"), true);
+            var details = SaveButton(actions, "SaveDetails", LauncherText.T("Show details"));
+            var refresh = SaveButton(actions, "SaveRefresh", LauncherText.T("Refresh"));
             var infoBox = new TextBox { Name = "SaveInformation", ReadOnly = true, Multiline = true, Visible = false,
                 ScrollBars = ScrollBars.Vertical, Height = 164, Dock = DockStyle.Fill, Margin = new Padding(0, 10, 0, 0),
-                AccessibleName = "Files, backups and media", BorderStyle = BorderStyle.FixedSingle };
+                AccessibleName = LauncherText.T("Files, backups and media"), BorderStyle = BorderStyle.FixedSingle };
             card.Controls.Add(infoBox);
 
-            var backups = Section(page, "Backups");
-            backups.Controls.Add(Hint("Back up your whole save folder. Restoring a backup also keeps a copy of your current progress."));
+            var backups = Section(page, LauncherText.T("Backups"));
+            backups.Controls.Add(Hint(LauncherText.T("Back up your whole save folder. Restoring a backup also keeps a copy of your current progress.")));
             var history = SaveActions(backups);
-            var backup = SaveButton(history, "SaveBackup", "Back up now");
-            var restore = SaveButton(history, "SaveRestore", "Roll back save...");
-            var storage = Section(page, "Save location");
+            var backup = SaveButton(history, "SaveBackup", LauncherText.T("Back up now"));
+            var restore = SaveButton(history, "SaveRestore", LauncherText.T("Roll back save..."));
+            var storage = Section(page, LauncherText.T("Save location"));
             var folder = Hint("");
             folder.Name = "SaveLocation";
             folder.UseMnemonic = false;
             storage.Controls.Add(folder);
             var pathActions = SaveActions(storage);
-            var move = SaveButton(pathActions, "SaveMove", "Choose folder...");
-            var reset = SaveButton(pathActions, "SaveReset", "Use default folder");
-            var back = SaveButton(SaveActions(page), "SaveBack", "Back to Game");
+            var move = SaveButton(pathActions, "SaveMove", LauncherText.T("Choose folder..."));
+            var reset = SaveButton(pathActions, "SaveReset", LauncherText.T("Use default folder"));
+            var back = SaveButton(SaveActions(page), "SaveBack", LauncherText.T("Back to Game"));
             back.Click += delegate { ShowSettings("Game"); };
 
             var install = root;
@@ -93,10 +93,10 @@ namespace Turismo7
                 primary.Visible = reset.Visible = false;
                 move.Visible = true;
                 subtitle.Text = SaveSubtitle();
-                title.Text = "Checking your save...";
+                title.Text = LauncherText.T("Checking your save...");
                 hint.Text = folder.Text = infoBox.Text = "";
                 infoBox.Visible = false;
-                details.Text = "Show details";
+                details.Text = LauncherText.T("Show details");
                 try
                 {
                     var data = await Task.Run(() => {
@@ -109,42 +109,42 @@ namespace Turismo7
                     if (page.IsDisposed || current != request) return;
                     shown = data.Kind;
                     shownPath = data.Path;
-                    folder.Text = (data.Custom ? "Custom folder     " : "Default folder     ") + shownPath;
+                    folder.Text = (data.Custom ? LauncherText.T("Custom folder     ") : LauncherText.T("Default folder     ")) + shownPath;
                     bool empty = shown == Kind.Empty, unknown = shown == Kind.Unknown;
                     switch (shown)
                     {
                         case Kind.Old171:
-                            title.Text = "1.71 save found";
-                            hint.Text = "To play 1.73, choose a fresh 1.73 save as a template. Your 1.71 save will be backed up first.";
-                            primary.Text = "Convert to 1.73...";
+                            title.Text = LauncherText.T("1.71 save found");
+                            hint.Text = LauncherText.T("To play 1.73, choose a fresh 1.73 save as a template. Your 1.71 save will be backed up first.");
+                            primary.Text = LauncherText.T("Convert to 1.73...");
                             break;
                         case Kind.Mixed:
-                            title.Text = "1.71 and 1.73 saves found";
-                            hint.Text = "Choose which garage to use in 1.73. Both original saves will be backed up.";
-                            primary.Text = "Choose save...";
+                            title.Text = LauncherText.T("1.71 and 1.73 saves found");
+                            hint.Text = LauncherText.T("Choose which garage to use in 1.73. Both original saves will be backed up.");
+                            primary.Text = LauncherText.T("Choose save...");
                             break;
                         case Kind.Both173:
-                            title.Text = "Two 1.73 saves found";
-                            hint.Text = "Compare gt7save.bin and gt7s173.bin in Show details, then choose one garage.";
-                            primary.Text = "Choose save...";
+                            title.Text = LauncherText.T("Two 1.73 saves found");
+                            hint.Text = LauncherText.T("Compare gt7save.bin and gt7s173.bin in Show details, then choose one garage.");
+                            primary.Text = LauncherText.T("Choose save...");
                             break;
                         case Kind.Legacy173:
-                            title.Text = "1.73 save found under an older name";
-                            hint.Text = "Use gt7s173.bin with this launcher. A backup is made before renaming the files.";
-                            primary.Text = "Migrate 1.73 save...";
+                            title.Text = LauncherText.T("1.73 save found under an older name");
+                            hint.Text = LauncherText.T("Use gt7s173.bin with this launcher. A backup is made before renaming the files.");
+                            primary.Text = LauncherText.T("Migrate 1.73 save...");
                             break;
                         case Kind.Current173:
-                            title.Text = "1.73 save ready";
-                            hint.Text = "gt7save.bin already uses the current format. No conversion needed.";
+                            title.Text = LauncherText.T("1.73 save ready");
+                            hint.Text = LauncherText.T("gt7save.bin already uses the current format. No conversion needed.");
                             break;
                         case Kind.Empty:
-                            title.Text = "No GT7 save found";
-                            hint.Text = "Start the game to create a save, or set up 1.73 and import a save from another Turismo7 folder.";
-                            primary.Text = "Import save...";
+                            title.Text = LauncherText.T("No GT7 save found");
+                            hint.Text = LauncherText.T("Start the game to create a save, or set up 1.73 and import a save from another Turismo7 folder.");
+                            primary.Text = LauncherText.T("Import save...");
                             break;
                         default:
-                            title.Text = "Unrecognized save";
-                            hint.Text = "Keep a backup and check the files before restoring an earlier save.";
+                            title.Text = LauncherText.T("Unrecognized save");
+                            hint.Text = LauncherText.T("Keep a backup and check the files before restoring an earlier save.");
                             break;
                     }
                     primary.Visible = !unknown && shown != Kind.Current173;
@@ -152,13 +152,13 @@ namespace Turismo7
                     reset.Visible = data.Custom;
                     bool allowed = !busy && !IsGameRunning();
                     enable(allowed);
-                    if (!allowed) hint.Text = "Close GT7 and wait for setup to finish, then select Refresh.";
+                    if (!allowed) hint.Text = LauncherText.T("Close GT7 and wait for setup to finish, then select Refresh.");
                     backup.Enabled = allowed && !empty;
                 }
                 catch (Exception e)
                 {
                     if (page.IsDisposed || current != request) return;
-                    title.Text = "Cannot check the save folder";
+                    title.Text = LauncherText.T("Cannot check the save folder");
                     hint.Text = e.Message;
                     enable(false);
                 }
@@ -166,13 +166,13 @@ namespace Turismo7
             refreshSaves = reload;
             refresh.Click += delegate { reload(); };
             details.Click += async delegate {
-                if (infoBox.Visible) { infoBox.Visible = false; details.Text = "Show details"; return; }
+                if (infoBox.Visible) { infoBox.Visible = false; details.Text = LauncherText.T("Show details"); return; }
                 int current = request;
                 var path = shownPath;
                 var kind = shown;
-                details.Text = "Hide details";
+                details.Text = LauncherText.T("Hide details");
                 infoBox.Visible = true;
-                infoBox.Text = "Checking files and media...";
+                infoBox.Text = LauncherText.T("Checking files and media...");
                 string message;
                 try
                 {
@@ -194,7 +194,7 @@ namespace Turismo7
                     var path = SaveImport173.Slot(install);
                     if (!String.Equals(path, shownPath, StringComparison.OrdinalIgnoreCase) || SaveImport173.ArchiveKind(path) != shown)
                     {
-                        MessageBox.Show(this, "The save changed. Check the refreshed details and choose again.", SavePage);
+                        MessageBox.Show(this, LauncherText.T("The save changed. Check the refreshed details and choose again."), SavePage);
                         return;
                     }
                     if (action == "import") await ImportGt7Save();
@@ -221,13 +221,13 @@ namespace Turismo7
         string Template173(IWin32Window owner)
         {
             using (var d = new OpenFileDialog {
-                Title = "Choose your own fresh 1.73 save with 42 records",
+                Title = LauncherText.T("Choose your own fresh 1.73 save with 42 records"),
                 Filter = "GT7 save|gt7save.bin;gt7s173.bin", CheckFileExists = true })
                 return d.ShowDialog(owner) == DialogResult.OK ? d.FileName : null;
         }
         bool ConfirmSave(string text)
         {
-            return MessageBox.Show(this, text, "GT7 saves", MessageBoxButtons.YesNo,
+            return MessageBox.Show(this, text, LauncherText.T("GT7 saves"), MessageBoxButtons.YesNo,
                 MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         }
         async Task ManageSave(string action)
@@ -250,35 +250,35 @@ namespace Turismo7
                 string result;
                 if (action == "restore")
                 {
-                    string folder = PickSaveDirectory("Choose a dated backup. Current progress will also be archived.",
+                    string folder = PickSaveDirectory(LauncherText.T("Choose a dated backup. Current progress will also be archived."),
                         SaveImport173.Archive(slot), false);
                     if (folder == null) return;
                     string detail = await Task.Run(() => {
                         string source = SaveImport173.Snapshot(folder, slot);
                         return SaveImport173.Describe(SaveImport173.Inspect(source)) + "\n" + SaveImport173.Media(source, install);
                     });
-                    if (!ConfirmSave(summary + "Restore the following snapshot?\n" + folder + "\n" + detail +
-                        "\n\nYour current folder is archived first. Select the matching game version and run Set up after restoring.")) return;
+                    if (!ConfirmSave(summary + LauncherText.T("Restore the following snapshot?\n") + folder + "\n" + detail +
+                        LauncherText.T("\n\nYour current folder is archived first. Select the matching game version and run Set up after restoring."))) return;
                     string kept = await Task.Run(() => SaveImport173.Change(install, kind, null, folder, expectedSlot: slot));
-                    result = "Snapshot restored. Run Set up for the matching game version.\nPrevious folder\n" + kept;
+                    result = LauncherText.T("Snapshot restored. Run Set up for the matching game version.\nPrevious folder\n") + kept;
                 }
                 else if (action == "backup")
-                    result = "Verified backup\n" + await Task.Run(() => SaveImport173.Backup(install));
+                    result = LauncherText.T("Verified backup\n") + await Task.Run(() => SaveImport173.Backup(install));
                 else
                 {
                     string parent = action == "reset" ? null : PickSaveDirectory(
-                        "Pick a local NTFS folder outside Turismo7. Turismo7 will create a new CUSA24769 directory inside it.", "", true);
+                        LauncherText.T("Pick a local NTFS folder outside Turismo7. Turismo7 will create a new CUSA24769 directory inside it."), "", true);
                     if (parent == null && action != "reset") return;
-                    if (!ConfirmSave(summary + "Copy this save and use " + (parent == null ? "default storage" :
-                        Path.Combine(parent, GameLayout.TitleId) + " through a Windows junction") +
-                        "?\nThe original files and earlier backups stay in their current storage. Keep the drive connected.")) return;
+                    if (!ConfirmSave(summary + LauncherText.T("Copy this save and use ") + (parent == null ? LauncherText.T("default storage") :
+                        Path.Combine(parent, GameLayout.TitleId) + LauncherText.T(" through a Windows junction")) +
+                        LauncherText.T("?\nThe original files and earlier backups stay in their current storage. Keep the drive connected."))) return;
                     string kept = await Task.Run(() => SaveImport173.Relocate(install, parent, slot));
-                    result = "Active save\n" + SaveImport173.Slot(install) + "\nOriginal retained at\n" + kept;
+                    result = LauncherText.T("Active save\n") + SaveImport173.Slot(install) + LauncherText.T("\nOriginal retained at\n") + kept;
                 }
-                MessageBox.Show(this, result, "GT7 saves");
+                MessageBox.Show(this, result, LauncherText.T("GT7 saves"));
             }
             catch (OperationCanceledException) { }
-            catch (Exception e) { MessageBox.Show(this, e.Message, "Save operation stopped", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception e) { MessageBox.Show(this, e.Message, LauncherText.T("Save operation stopped"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             finally { busy = false; RefreshState(); }
         }
 
@@ -298,13 +298,9 @@ namespace Turismo7
             internal bool UseStandard { get; private set; }
             internal string Template { get; private set; }
 
-            const string Guide = "How to create a fresh 1.73 save\r\n\r\n" +
-                "1. Extract a full Turismo7 build with 1.73 support to a separate, empty folder. " +
-                "Keep your current save folder in place.\r\n" +
-                "2. Run Set up for GT7 1.73 there. Play until the game creates a new save, then close GT7 and that launcher.\r\n" +
-                "3. Return here, choose Use 1.71 (Convert) and select the new file under\r\n" +
+            static string Guide { get { return LauncherText.T("How to create a fresh 1.73 save\r\n\r\n1. Extract a full Turismo7 build with 1.73 support to a separate, empty folder. Keep your current save folder in place.\r\n2. Run Set up for GT7 1.73 there. Play until the game creates a new save, then close GT7 and that launcher.\r\n3. Return here, choose Use 1.71 (Convert) and select the new file under\r\n") +
                 @"user\savedata\CUSA24769\_sd\gt7offline\gt7save.bin" +
-                "\r\n\r\nThe new file supplies four extra records. Use a fresh file of your own, not another garage.";
+                LauncherText.T("\r\n\r\nThe new file supplies four extra records. Use a fresh file of your own, not another garage."); } }
             int Px(int n) { return (int)Math.Round(n * scale); }
             Label Caption(string text, int x, int y, int width, int height, Font font, Color color)
             {
@@ -357,7 +353,7 @@ namespace Turismo7
                 info = summary;
                 selectTemplate = picker;
                 bool two = kind != Kind.Old171, convert = kind != Kind.Both173;
-                Text = "GT7 Save Manager";
+                Text = LauncherText.T("GT7 Save Manager");
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
                 FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -373,33 +369,33 @@ namespace Turismo7
                 ClientSize = new Size(Px(610), collapsed);
                 expansion = Math.Max(Px(80), Math.Min(Px(220), Screen.FromControl(this).WorkingArea.Height - Height - Px(28)));
                 var muted = Color.FromArgb(181, 189, 204);
-                Caption("GRAN TURISMO 7    /    SAVE MANAGER",
+                Caption(LauncherText.T("GRAN TURISMO 7    /    SAVE MANAGER"),
                     26, 16, 555, 23, Dark.Semibold(9), GameInfo.GT7.AccentText);
-                Caption(two ? "Which save do you want to use?" : "Convert your 1.71 save to 1.73?",
+                Caption(two ? LauncherText.T("Which save do you want to use?") : LauncherText.T("Convert your 1.71 save to 1.73?"),
                     24, 41, 560, 39, Dark.Semibold(17), Dark.Text);
-                Caption(two ? "Both originals will be backed up. Only one garage will be active." :
-                    "Your original save will be backed up before conversion.",
+                Caption(two ? LauncherText.T("Both originals will be backed up. Only one garage will be active.") :
+                    LauncherText.T("Your original save will be backed up before conversion."),
                     26, 81, 560, 24, Font, muted);
 
-                var first = MakeButton("Standard", convert ? "Use 1.71 (Convert)" : "Use 1.73 (standard name)",
+                var first = MakeButton("Standard", convert ? "Use 1.71 (Convert)" : LauncherText.T("Use 1.73 (standard name)"),
                     26, 119, 558, 54, true, "gt7save.bin");
                 first.Click += delegate { SelectProgress(true); };
                 if (two)
                 {
-                    var second = MakeButton("Legacy", convert ? "Use 1.73" : "Use 1.73 (older name)",
+                    var second = MakeButton("Legacy", convert ? "Use 1.73" : LauncherText.T("Use 1.73 (older name)"),
                         26, 183, 558, 54, true, "gt7s173.bin");
                     second.Click += delegate { SelectProgress(false); };
                 }
-                hint = Caption(convert ? "Experimental conversion. Choose your own fresh 1.73 save next." :
-                    "Both files are 1.73 saves. Check the dates in Details before choosing.",
+                hint = Caption(convert ? LauncherText.T("Experimental conversion. Choose your own fresh 1.73 save next.") :
+                    LauncherText.T("Both files are 1.73 saves. Check the dates in Details before choosing."),
                     26, 243 + offset, 558, 30, Dark.Ui(9.5f), muted);
                 hint.Name = "SaveHint";
                 Controls.Add(new Panel { Bounds = new Rectangle(Px(26), Px(280 + offset), Px(558), Px(1)), BackColor = Dark.Border });
-                details = MakeButton("Details", "Show details", 21, 295 + offset, 116, 37, false, "");
+                details = MakeButton(LauncherText.T("Details"), LauncherText.T("Show details"), 21, 295 + offset, 116, 37, false, "");
                 details.Click += delegate { Toggle(details); };
                 if (convert)
                 {
-                    help = MakeButton("Help", "How to create a fresh 1.73 save", 145, 295 + offset, 265, 37, false, "");
+                    help = MakeButton(LauncherText.T("Help"), LauncherText.T("How to create a fresh 1.73 save"), 145, 295 + offset, 265, 37, false, "");
                     help.Click += delegate { Toggle(help); };
                 }
                 cancel = MakeButton("Cancel", "Cancel", 484, 295 + offset, 100, 37, false, "");
@@ -409,7 +405,7 @@ namespace Turismo7
                 CancelButton = cancel;
                 more = new TextBox { Name = "SaveInformation", ReadOnly = true, Multiline = true, WordWrap = true,
                     ScrollBars = ScrollBars.Vertical, Visible = false, BackColor = Dark.Card, ForeColor = Dark.Text,
-                    BorderStyle = BorderStyle.FixedSingle, Font = Dark.Ui(9.5f), AccessibleName = "Save information",
+                    BorderStyle = BorderStyle.FixedSingle, Font = Dark.Ui(9.5f), AccessibleName = LauncherText.T("Save information"),
                     Bounds = new Rectangle(Px(26), collapsed - Px(3), Px(558), expansion - Px(17)) };
                 Controls.Add(more);
                 Shown += delegate { cancel.Focus(); };
@@ -420,8 +416,8 @@ namespace Turismo7
             void Toggle(Button source)
             {
                 openPanel = openPanel == source ? null : source;
-                details.Text = openPanel == details ? "Hide details" : "Show details";
-                if (help != null) help.Text = openPanel == help ? "Hide instructions" : "How to create a fresh 1.73 save";
+                details.Text = openPanel == details ? LauncherText.T("Hide details") : LauncherText.T("Show details");
+                if (help != null) help.Text = openPanel == help ? LauncherText.T("Hide instructions") : LauncherText.T("How to create a fresh 1.73 save");
                 more.Text = openPanel == null ? "" : openPanel == details ? info : Guide;
                 more.Select(0, 0);
                 more.Visible = openPanel != null;
@@ -455,8 +451,8 @@ namespace Turismo7
                 summary.AppendFormat("{0}    {1}    {2:N0} bytes    {3:yyyy-MM-dd HH:mm:ss}", version, name,
                     file.Length, file.LastWriteTime).AppendLine();
             }
-            summary.AppendLine().AppendLine("Active folder").AppendLine(slot).AppendLine()
-                .AppendLine("Automatic backups").AppendLine(SaveImport173.Archive(slot)).AppendLine().Append(media);
+            summary.AppendLine().AppendLine(LauncherText.T("Active folder")).AppendLine(slot).AppendLine()
+                .AppendLine(LauncherText.T("Automatic backups")).AppendLine(SaveImport173.Archive(slot)).AppendLine().Append(media);
             return summary.ToString().Replace("\r\n", "\n").Replace("\n", "\r\n");
         }
 
@@ -465,7 +461,7 @@ namespace Turismo7
         {
             Log(warning);
             if (IsHandleCreated)
-                Invoke(new Action(() => MessageBox.Show(this, warning, "GT7 saves",
+                Invoke(new Action(() => MessageBox.Show(this, warning, LauncherText.T("GT7 saves"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning)));
         }
 
@@ -478,7 +474,7 @@ namespace Turismo7
             if (kind == Kind.Empty || kind == Kind.Current173)
             {
                 if (manual) Invoke(new Action(() => MessageBox.Show(this, SaveImport173.Describe(kind) +
-                    ". No conversion needed.", "GT7 saves")));
+                    LauncherText.T(". No conversion needed."), LauncherText.T("GT7 saves"))));
                 return;
             }
             if (!IsHandleCreated)
@@ -505,11 +501,10 @@ namespace Turismo7
                     proceed = true;
                 }
             }));
-            if (!proceed) throw new OperationCanceledException("Save migration cancelled. Your files were left unchanged.");
-            SetStatus("Verifying and archiving the complete GT7 save...");
+            if (!proceed) throw new OperationCanceledException(LauncherText.T("Save migration cancelled. Your files were left unchanged."));
+            SetStatus(LauncherText.T("Verifying and archiving the complete GT7 save..."));
             string backup = SaveImport173.Change(install, kind, template, null, standard, slot);
-            Invoke(new Action(() => MessageBox.Show(this, "GT7 1.73 save ready. Verify your garage, progress and media offline.\n" +
-                "Use GT7 saves > Roll back save to restore the original.\n\n" + backup, "GT7 saves")));
+            Invoke(new Action(() => MessageBox.Show(this, LauncherText.T("GT7 1.73 save ready. Verify your garage, progress and media offline.\nUse GT7 saves > Roll back save to restore the original.\n\n") + backup, LauncherText.T("GT7 saves"))));
         }
     }
 }

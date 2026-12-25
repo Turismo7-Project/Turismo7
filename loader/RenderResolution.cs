@@ -28,6 +28,12 @@ namespace Turismo7
             catch (Exception) { return false; }
         }
 
+        internal static string Gt7CountryScan(string root, string country)
+        {
+            try { return PlayerProfile.Gt7CountryPatchByScan(File.ReadAllBytes(GameExePath(root, true)), country); }
+            catch (Exception) { return null; }
+        }
+
         internal static readonly string[] DlssModes = { "auto", "native", "quality", "balanced", "performance", "ultra_performance" };
         internal static readonly string[] DlssLabels = { "Auto", "DLAA (native resolution)", "Quality", "Balanced", "Performance", "Ultra Performance" };
 
