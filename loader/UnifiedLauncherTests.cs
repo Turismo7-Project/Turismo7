@@ -1851,6 +1851,58 @@ namespace Turismo7
                   ":41c707434100" + "00e97afdffff0f1f840000000000", "GT7's offline country fallback writes CA");
             Check(PlayerProfile.Gt7CountryPatch("ca").Split(':')[2].Length == PlayerProfile.Gt7CountryOriginal.Length,
                   "The country patch is as long as the bytes it replaces");
+            Check(PlayerProfile.Gt7CountryCodePatch("br", 0x1040, "488d3500000000ba040000004c89ffe800000000") ==
+                  "1040:488d3500000000ba040000004c89ffe800000000:41c70742520000e9000000000f1f840000000000",
+                  "A scanned GT7 1.73 fallback block writes BR and jumps to the next instruction");
+            CountryFallbackScanChecks(folder);
+        }
+
+        // FIX-RT-316: 1.73 moved the "UN\0" offline country fallback and shares its literal with
+        // "EnablePenaltyLine", so the launcher must find and patch the 20-byte code block itself.
+        static void CountryFallbackScanChecks(string folder)
+        {
+            const int pe = 0x80, opt = 0xf0, text = 0x1000, rdata = 0x2000, strRva = 0x2010;
+            byte[] exe = new byte[0x800];
+            Action<int, uint> u32 = delegate(int off, uint value) { Buffer.BlockCopy(BitConverter.GetBytes(value), 0, exe, off, 4); };
+            Action<int, ushort> u16 = delegate(int off, ushort value) { Buffer.BlockCopy(BitConverter.GetBytes(value), 0, exe, off, 2); };
+            u32(0x3c, (uint)pe);
+            Buffer.BlockCopy(new byte[] { (byte)'P', (byte)'E', 0, 0 }, 0, exe, pe, 4);
+            u16(pe + 4, 0x8664);       // IMAGE_FILE_MACHINE_AMD64
+            u16(pe + 6, 2);            // two sections
+            u16(pe + 20, (ushort)opt); // SizeOfOptionalHeader
+            u16(pe + 24, 0x2022);      // exe, large address aware
+            u16(pe + 4 + 20, 0x20b);   // PE32+
+            int table = pe + 24 + opt;
+            u32(table + 12, text); u32(table + 16, 0x200); u32(table + 20, 0x400); u32(table + 36, 0x60000020);
+            u32(table + 40 + 12, rdata); u32(table + 40 + 16, 0x200); u32(table + 40 + 20, 0x600); u32(table + 40 + 36, 0x40000040);
+            int site = 0x400 + 0x40;
+            int disp = strRva - (text + 0x40 + 7);
+            byte[] code = { 0x48, 0x8d, 0x35,
+                            (byte)disp, (byte)(disp >> 8), (byte)(disp >> 16), (byte)(disp >> 24),
+                            0xba, 4, 0, 0, 0, 0x4c, 0x89, 0xff, 0xe8, 0, 0, 0, 0 };
+            Buffer.BlockCopy(code, 0, exe, site, code.Length);
+            Buffer.BlockCopy(System.Text.Encoding.ASCII.GetBytes("UN\0EnablePenaltyLine\0"), 0, exe, 0x600 + 0x10, 21);
+            Buffer.BlockCopy(new byte[] { (byte)'U', (byte)'N', 0, 0 }, 0, exe, 0x600 + 0x20, 4); // unreferenced
+            File.WriteAllBytes(Path.Combine(folder, "Gran Turismo 7.exe"), exe);
+            int[] rvas = RenderResolution.FindGt7CountryPatchRvas(folder);
+            Check(rvas.Length == 1 && rvas[0] == text + 0x40,
+                  "Finds GT7's 1.73 UN\\0 fallback code block and ignores an unreferenced literal");
+            string original = RenderResolution.ReadGameHex(folder, true, rvas[0], 20);
+            Check(original == BitConverter.ToString(code).Replace("-", "").ToLowerInvariant(),
+                  "Reads the exact 20 bytes of the country fallback block");
+            string expected = rvas[0].ToString("x") + ":" + original + ":41c70742520000e9000000000f1f840000000000";
+            Check(PlayerProfile.Gt7CountryCodePatch("br", rvas[0], original) == expected,
+                  "The scanned block is replaced with the same length");
+            OnlinePlay.SetPlayerCountry(folder, "br");
+            Put(Path.Combine(folder, SwitchWalker.RendererFile), "SHADGT_PATCH\0");
+            var start = new System.Diagnostics.ProcessStartInfo();
+            typeof(LoaderForm).GetMethod("ApplyGt7Country", BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(null, new object[] { start, folder });
+            Check(start.EnvironmentVariables["SHADGT_PATCH"] == expected,
+                  "GT7 launch passes the selected country's fallback patch to the renderer");
+            Check(File.ReadAllText(Path.Combine(folder, "logs", GameInfo.GT7.TitleId, "setup.log"))
+                  .Contains("Country BR: patching GT7 offline country fallback at RVA 0x1040."),
+                  "The country patch route is recorded in setup.log");
         }
 
         // FEAT-RT-186: a failed ZIP update restores program files, and rollback leaves newer player data alone.

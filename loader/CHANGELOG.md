@@ -9,6 +9,7 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FIX-RT-316 · The launcher now finds GT7's offline `"UN\0"` country fallback block in executable sections (1.71 and 1.73) and patches it with the country selected in the Game page, so the chosen flag appears in races, results and helmet instead of a globe.
 - FIX-RT-315 · Replaced the remaining user-visible RyGT mentions in the launcher (including the Rig tab's SimHub registration, GT7 messages, dialogs, assembly copyright and PT-BR hints) with Turismo7. Technical switch names, config filenames, `/rygt/` routes, `X-RyGT-*` headers, `RyGTServer`, upstream authorship and ticket IDs are unchanged.
 
 ## 2.1.0 - 2026-12-24

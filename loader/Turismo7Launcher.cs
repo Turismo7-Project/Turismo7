@@ -4483,20 +4483,30 @@ namespace Turismo7
             return count;
         }
 
-        // FEAT-RT-154: GT7 offline shows the chosen country's flag instead of a globe
-        // (PlayerProfile.Gt7CountryPatch). The default country leaves the game alone.
+        // FEAT-RT-154 / FIX-RT-316: GT7 offline shows the chosen country's flag instead of a globe.
+        // The launcher finds the game's "UN\0" country fallback block (1.71 or 1.73) and appends a
+        // SHADGT_PATCH that writes the selected country in its place. Default leaves the game alone.
         static void ApplyGt7Country(ProcessStartInfo start, string root)
         {
             string country = OnlinePlay.PlayerCountry(root);
             if (country == PlayerProfile.DefaultCountry || !PlayerProfile.KnownCountry(country)) return;
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
-            if (!RenderResolution.GameHasBytes(root, true, PlayerProfile.Gt7CountryRva, PlayerProfile.Gt7CountryOriginal)) {
+            int[] sites = RenderResolution.FindGt7CountryPatchRvas(root);
+            if (sites.Length == 0) {
                 AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe does not match; the flag stays a globe offline.");
                 return;
             }
             var env = start.EnvironmentVariables;
-            string patch = PlayerProfile.Gt7CountryPatch(country);
-            env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
+            foreach (int rva in sites) {
+                string original = RenderResolution.ReadGameHex(root, true, rva, PlayerProfile.Gt7CountryOriginal.Length / 2);
+                if (original == null) continue;
+                string patch = rva == PlayerProfile.Gt7CountryRva &&
+                               string.Equals(original, PlayerProfile.Gt7CountryOriginal, StringComparison.OrdinalIgnoreCase)
+                    ? PlayerProfile.Gt7CountryPatch(country)
+                    : PlayerProfile.Gt7CountryCodePatch(country, rva, original);
+                env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
+                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": patching GT7 offline country fallback at RVA 0x" + rva.ToString("x") + ".");
+            }
         }
 
         static bool SceneDlssAvailable(string root, Func<string, object> setting, string enabled)
