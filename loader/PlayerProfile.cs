@@ -53,6 +53,14 @@ namespace Turismo7
                    ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000" + jmp + "0f1f840000000000";
         }
 
+        /// Patch the "UN\0\0" country string literal directly (4 bytes). More robust across GT7 layouts.
+        public static string Gt7CountryStringPatch(string country, int stringRva)
+        {
+            string code = country.ToUpperInvariant();
+            if (code.Length != 2 || !KnownCountry(country.ToLowerInvariant())) throw new ArgumentException("not a country code: " + country);
+            return stringRva.ToString("x") + ":554e0000:" + ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000";
+        }
+
         public static string Gt7CountryPatch(string country)
         {
             return Gt7CountryPatch(country, Gt7CountryRva, Gt7CountryOriginal);

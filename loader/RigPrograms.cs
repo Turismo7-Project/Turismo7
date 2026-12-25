@@ -281,7 +281,7 @@ namespace Turismo7
 
             var simhub = Section(page, "Wind, shakers and dashboards: SimHub");
             simhub.Controls.Add(RigSwitch(RigPrograms.SimHub, "Send the car's data to SimHub"));
-            simhub.Controls.Add(Hint("SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (RyGT)\" and SimHub picks it when GT7 runs. " +
+            simhub.Controls.Add(Hint(Translate("SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (Turismo7)\" and SimHub picks it when GT7 runs. ") +
                 "SimHub then drives everything you have set up in it: fans, bass shakers, dashboards. Its own \"Gran Turismo 7\" is for a console and is not needed. " +
                 "Game updates 1.71 and 1.73."));
 

@@ -57,10 +57,33 @@ namespace Turismo7
             return null;
         }
 
-        // FEAT-RT-154: GT7 1.73 moved code, so the country fallback site may not be at the 1.71 RVA.
-        // Scan for the same instruction shape: lea rsi,[rip+disp32]; mov edx,4; mov rdi,r15; call rel32.
-        internal static int FindGt7CountryPatchRva(string root)
+        internal static int RvaToFileOffset(BinaryReader exe, int rva, int bytes)
         {
+            var file = exe.BaseStream;
+            file.Position = 0x3c;
+            long header = exe.ReadUInt32();
+            file.Position = header + 6;
+            int sections = exe.ReadUInt16();
+            file.Position = header + 20;
+            long table = header + 24 + exe.ReadUInt16();
+            for (int i = 0; i < sections; ++i) {
+                file.Position = table + i * 40 + 12;
+                long va = exe.ReadUInt32();
+                long size = exe.ReadUInt32();
+                long raw = exe.ReadUInt32();
+                if (rva >= va && rva + bytes <= va + size) return (int)(raw + rva - va);
+            }
+            return -1;
+        }
+
+        // FEAT-RT-308: GT7 1.73 moved the 1.71 offline country fallback code. Instead of depending on its
+        // exact instruction bytes or continuation jump, find the "UN\0\0" literal that the 4-byte copy
+        // writes into the profile and patch the literal itself (same effect on every GT7 layout).
+        // Look for a 64-bit RIP-relative LEA (48 8D /r) in executable sections pointing at "UN\0\0"
+        // with a 4-byte size immediate or a call nearby, so unrelated "UN" strings are not touched.
+        internal static int[] FindGt7CountryStringRvas(string root)
+        {
+            var found = new List<int>();
             try {
                 using (var exe = new BinaryReader(File.OpenRead(GameExePath(root, true)))) {
                     var file = exe.BaseStream;
@@ -71,28 +94,62 @@ namespace Turismo7
                     file.Position = header + 20;
                     long table = header + 24 + exe.ReadUInt16();
                     for (int i = 0; i < sections; ++i) {
+                        file.Position = table + i * 40 + 36;
+                        long flags = exe.ReadUInt32();
                         file.Position = table + i * 40 + 12;
                         long va = exe.ReadUInt32();
                         long size = exe.ReadUInt32();
                         long raw = exe.ReadUInt32();
-                        if (size < 20) continue;
+                        if ((flags & 0x20000000) == 0 || size < 16) continue; // IMAGE_SCN_MEM_EXECUTE
                         byte[] buf = new byte[size];
                         file.Position = raw;
                         if (file.Read(buf, 0, buf.Length) != buf.Length) continue;
-                        for (int j = 0; j + 20 <= buf.Length; ++j) {
-                            if (buf[j] == 0x48 && buf[j + 1] == 0x8d && buf[j + 2] == 0x35 &&
-                                buf[j + 7] == 0xba && buf[j + 8] == 0x04 && buf[j + 9] == 0x00 && buf[j + 10] == 0x00 && buf[j + 11] == 0x00 &&
-                                buf[j + 12] == 0x4c && buf[j + 13] == 0x89 && buf[j + 14] == 0xff &&
-                                buf[j + 15] == 0xe8) {
-                                // The replacement's relative jump (-646 bytes from jmp-next) must land inside this section.
-                                long site = va + j;
-                                long target = site + 7 + 5 - 646;
-                                if (target >= va && target < va + size) return (int)site;
-                            }
+                        for (int j = 0; j + 7 <= buf.Length; ++j) {
+                            if (buf[j] != 0x48 || buf[j + 1] != 0x8d || (buf[j + 2] & 0xc7) != 0x05) continue;
+                            int disp = BitConverter.ToInt32(buf, j + 3);
+                            long strRva = va + j + 7 + disp;
+                            if (strRva < 0 || strRva > int.MaxValue) continue;
+                            int off = RvaToFileOffset(exe, (int)strRva, 4);
+                            if (off < 0) continue;
+                            file.Position = off;
+                            byte[] s = exe.ReadBytes(4);
+                            if (s.Length != 4 || s[0] != (byte)'U' || s[1] != (byte)'N' || s[2] != 0 || s[3] != 0) continue;
+                            if (!NearCountryCopy(buf, j)) continue;
+                            if (!found.Contains((int)strRva)) found.Add((int)strRva);
                         }
                     }
                 }
             } catch (Exception) { }
+            return found.ToArray();
+        }
+
+        // The fallback's string is passed to a 4-byte copy (mov r?, 4 / mov r8d, 4; call memcpy).
+        static bool NearCountryCopy(byte[] buf, int j)
+        {
+            int from = Math.Max(0, j - 20);
+            int to = Math.Min(buf.Length - 5, j + 28);
+            for (int k = from; k <= to; ++k) {
+                int op = k;
+                if (buf[k] == 0x41 && k + 1 <= to && buf[k + 1] >= 0xb8 && buf[k + 1] <= 0xbf) ++op;
+                if (op + 4 > to) continue;
+                if (buf[op] >= 0xb8 && buf[op] <= 0xbf &&
+                    buf[op + 1] == 4 && buf[op + 2] == 0 && buf[op + 3] == 0 && buf[op + 4] == 0)
+                    return true;
+            }
+            for (int k = j; k <= Math.Min(buf.Length - 1, j + 28); ++k)
+                if (buf[k] == 0xe8) return true;
+            return false;
+        }
+
+        internal static int FindGt7CountryStringRva(string root)
+        {
+            int[] rvas = FindGt7CountryStringRvas(root);
+            return rvas.Length > 0 ? rvas[0] : -1;
+        }
+
+        internal static int FindGt7CountryPatchRva(string root)
+        {
+            // Kept for compatibility/diagnostics; the 1.71 fixed code patch is only safe with the known continuation.
             return -1;
         }
 
