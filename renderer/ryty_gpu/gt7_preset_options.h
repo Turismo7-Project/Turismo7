@@ -36,8 +36,10 @@ uint32_t Parse(std::string_view list, OnUnknown&& on_unknown) {
             item.remove_suffix(1);
         }
         bool known = item.empty() || item == "none";
-        if (item == "all") {
-            on = All;
+        if (item == "all" || item == "full") {
+            // FIX-RT-313: no aggregate preset enables GT7 mode 5/garage60 by default.
+            // The supplied crash log reproduces at mode 5 while Job threads switch environment scenes.
+            on = All & ~Garage60;
             known = true;
         }
         for (const auto& [name, bit] : kNames) {
