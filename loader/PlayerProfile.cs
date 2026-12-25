@@ -49,6 +49,53 @@ namespace Turismo7
                    ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000e97afdffff0f1f840000000000";
         }
 
+        /// Builds the same patch for an exe whose code moved (e.g. 1.73): finds the only place that
+        /// copies the "UN" literal into r15 and then jumps back. null when there is not exactly one.
+        public static string Gt7CountryPatchByScan(byte[] exe, string country)
+        {
+            string code = country.ToUpperInvariant();
+            if (code.Length != 2 || !KnownCountry(country.ToLowerInvariant())) return null;
+            int header = BitConverter.ToInt32(exe, 0x3c);
+            int count = BitConverter.ToUInt16(exe, header + 6);
+            int table = header + 24 + BitConverter.ToUInt16(exe, header + 20);
+            var sections = new List<int[]>(); // virtual address, raw size, raw offset
+            for (int i = 0; i < count; i++)
+            {
+                int at = table + i * 40;
+                sections.Add(new[] { BitConverter.ToInt32(exe, at + 12), BitConverter.ToInt32(exe, at + 16), BitConverter.ToInt32(exe, at + 20) });
+            }
+            byte[] middle = { 0xba, 0x04, 0x00, 0x00, 0x00, 0x4c, 0x89, 0xff, 0xe8 };
+            string found = null;
+            foreach (var s in sections)
+                for (int p = s[2]; p + 25 <= Math.Min(exe.Length, (long)s[2] + s[1]); p++)
+                {
+                    if (exe[p] != 0x48 || exe[p + 1] != 0x8d || exe[p + 2] != 0x35) continue;
+                    int k = 0;
+                    while (k < middle.Length && exe[p + 7 + k] == middle[k]) k++;
+                    if (k != middle.Length) continue;
+                    int rva = s[0] + p - s[2];
+                    long literal = (long)rva + 7 + BitConverter.ToInt32(exe, p + 3);
+                    var data = sections.Find(d => literal >= d[0] && literal + 4 <= (long)d[0] + d[1]);
+                    if (data == null) continue;
+                    int text = data[2] + (int)(literal - data[0]);
+                    if (exe[text] != 'U' || exe[text + 1] != 'N' || exe[text + 2] != 0 || exe[text + 3] != 0) continue;
+                    long back;
+                    if (exe[p + 20] == 0xe9) back = (long)rva + 25 + BitConverter.ToInt32(exe, p + 21);
+                    else if (exe[p + 20] == 0xeb) back = (long)rva + 22 + (sbyte)exe[p + 21];
+                    else continue;
+                    if (found != null) return null;
+                    found = rva.ToString("x") + ":" + Hex(exe, p, 20) + ":41c707" +
+                            ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000e9" +
+                            Hex(BitConverter.GetBytes((int)(back - (rva + 12))), 0, 4) + "0f1f840000000000";
+                }
+            return found;
+        }
+
+        static string Hex(byte[] data, int start, int length)
+        {
+            return BitConverter.ToString(data, start, length).Replace("-", "").ToLowerInvariant();
+        }
+
         /// ISO 3166-1 alpha-2 codes (lowercase, as PSN gives them) and their English names.
         public static readonly string[,] Countries = {
             { "ad", "Andorra" }, { "ae", "United Arab Emirates" }, { "af", "Afghanistan" }, { "ag", "Antigua and Barbuda" },

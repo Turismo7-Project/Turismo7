@@ -19,7 +19,7 @@ namespace Turismo7
             static string Legacy(string slot) { return FileAt(slot, "gt7s173.bin"); }
             static void Stopped()
             {
-                if (IsGameRunning()) throw new InvalidDataException("Close GT7 before changing saves.");
+                if (IsGameRunning()) throw new InvalidDataException(LauncherText.T("Close GT7 before changing saves."));
             }
             // FEAT-GT7-312: Change rechecks the selected save strictly before any migration.
             internal static SaveKind Inspect(string slot, bool forPlay = false)
@@ -60,13 +60,13 @@ namespace Turismo7
             {
                 switch (kind)
                 {
-                    case SaveKind.Unknown: return "Unrecognized progress (archive only)";
+                    case SaveKind.Unknown: return LauncherText.T("Unrecognized progress (archive only)");
                     case SaveKind.Old171: return "1.71 (38 records)";
                     case SaveKind.Current173: return "1.73 (42 records)";
                     case SaveKind.Legacy173: return "Older 1.73 filenames (gt7s173.bin)";
-                    case SaveKind.Mixed: return "1.71 and an older 1.73 save";
-                    case SaveKind.Both173: return "Two different 1.73 save filenames";
-                    default: return "No offline progress file";
+                    case SaveKind.Mixed: return LauncherText.T("1.71 and an older 1.73 save");
+                    case SaveKind.Both173: return LauncherText.T("Two different 1.73 save filenames");
+                    default: return LauncherText.T("No offline progress file");
                 }
             }
 
@@ -113,7 +113,7 @@ namespace Turismo7
             }
             static void Verify(string path, string seal)
             {
-                if (Seal(path) != seal) throw new InvalidDataException("The save changed or its backup failed verification.");
+                if (Seal(path) != seal) throw new InvalidDataException(LauncherText.T("The save changed or its backup failed verification."));
             }
             internal static string Archive(string slot)
             {
@@ -132,7 +132,7 @@ namespace Turismo7
                 while (!Directory.Exists(existing))
                 {
                     existing = Path.GetDirectoryName(existing);
-                    if (String.IsNullOrEmpty(existing)) throw new InvalidDataException("Storage is unavailable.");
+                    if (String.IsNullOrEmpty(existing)) throw new InvalidDataException(LauncherText.T("Storage is unavailable."));
                 }
                 CheckPath(existing, stopBefore);
                 Directory.CreateDirectory(path);
@@ -153,7 +153,7 @@ namespace Turismo7
                 Stopped();
                 string slot = Slot(root);
                 var kind = ArchiveKind(slot);
-                if (kind == SaveKind.Empty) throw new InvalidDataException("No GT7 progress to back up.");
+                if (kind == SaveKind.Empty) throw new InvalidDataException(LauncherText.T("No GT7 progress to back up."));
                 return CopyBackup(slot, slot, kind);
             }
             static string CopyBackup(string slot, string storage, SaveKind kind)
@@ -178,7 +178,7 @@ namespace Turismo7
                     throw new InvalidDataException("Select a dated backup folder with snapshot.sha256.");
                 string slot = Path.Combine(folder, GameLayout.TitleId);
                 Verify(slot, File.ReadAllText(file).Trim());
-                if (Inspect(slot) == SaveKind.Empty) throw new InvalidDataException("This backup has no progress.");
+                if (Inspect(slot) == SaveKind.Empty) throw new InvalidDataException(LauncherText.T("This backup has no progress."));
                 return slot;
             }
 
@@ -200,16 +200,16 @@ namespace Turismo7
                 if ((restore == null ? Inspect(slot) : ArchiveKind(slot)) != expected) throw new InvalidDataException("The save changed. Check it again.");
                 bool legacy = expected == SaveKind.Legacy173 || expected == SaveKind.Mixed || expected == SaveKind.Both173;
                 if (restore == null && expected != SaveKind.Old171 && !legacy)
-                    throw new InvalidDataException("No save requires conversion.");
+                    throw new InvalidDataException(LauncherText.T("No save requires conversion."));
                 if (restore == null && (expected == SaveKind.Mixed || expected == SaveKind.Both173) && !useStandard && template != null)
-                    throw new InvalidDataException("Choose just one save.");
+                    throw new InvalidDataException(LauncherText.T("Choose just one save."));
                 if (useStandard && expected != SaveKind.Mixed && expected != SaveKind.Both173)
                     throw new InvalidDataException("No filename conflict to resolve.");
                 if (useStandard) legacy = false;
                 byte[] reference = null;
                 if (restore == null && !legacy && expected != SaveKind.Both173)
                 {
-                    if (String.IsNullOrEmpty(template)) throw new InvalidDataException("Choose a fresh 1.73 save.");
+                    if (String.IsNullOrEmpty(template)) throw new InvalidDataException(LauncherText.T("Choose a fresh 1.73 save."));
                     CheckPath(Path.GetDirectoryName(Path.GetFullPath(template)));
                     if (!Gt7SaveLayout.Is173(template)) throw new InvalidDataException("A 42-record 1.73 template is required.");
                     reference = Gt7SaveLayout.Read(template);
@@ -256,7 +256,7 @@ namespace Turismo7
                                 var result = Gt7SaveLayout.Upgrade(Gt7SaveLayout.Read(MainSave(stage)), reference);
                                 File.WriteAllBytes(MainSave(stage), result);
                                 if (!Gt7SaveLayout.Read(MainSave(stage)).SequenceEqual(result))
-                                    throw new IOException("Converted save verification failed.");
+                                    throw new IOException(LauncherText.T("Converted save verification failed."));
                             }
                         }
                         if (Inspect(stage) != SaveKind.Current173) throw new InvalidDataException("Unexpected conversion result.");

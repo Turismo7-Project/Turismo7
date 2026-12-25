@@ -56,7 +56,7 @@ namespace Turismo7
             {
                 if (!File.Exists(link)) return null;
                 File.Delete(link);
-                return "SimHub: GT7 is no longer registered.";
+                return LauncherText.T("SimHub: GT7 is no longer registered.");
             }
             string definition = Path.Combine(root, @"user\simhub\" + DefinitionName);
             // Written only when they change: SimHub reads them while it runs.
@@ -91,7 +91,7 @@ namespace Turismo7
         static string ActivateQubic()
         {
             string exe = QubicManager();
-            if (exe == null) return "Qubic Manager was not found: its Gran Turismo 7 profile was not switched on.";
+            if (exe == null) return LauncherText.T("Qubic Manager was not found: its Gran Turismo 7 profile was not switched on.");
             using (Process.Start(new ProcessStartInfo(exe, QubicArguments) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) })) { }
             return "Qubic Manager was asked for its Gran Turismo 7 profile.";
         }
@@ -133,7 +133,7 @@ namespace Turismo7
             string ip = CockpitIp(ask(null));
             if (ip == null) return "Sensit Cockpit: its GT7 settings were not understood. Set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
             if (ip == "127.0.0.1") return null;
-            if (ip.Length > 0) return "Sensit Cockpit listens to GT7 at " + ip + ", not on this PC. For RyGT set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
+            if (ip.Length > 0) return "Sensit Cockpit listens to GT7 at " + ip + ", not on this PC. For Turismo7 set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
             ask("ip=127.0.0.1");
             return CockpitIp(ask(null)) == "127.0.0.1" ? "Sensit Cockpit: GT7's device IP was empty and is now 127.0.0.1 (this PC)."
                 : "Sensit Cockpit did not take GT7's device IP. Set it to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
@@ -263,31 +263,28 @@ namespace Turismo7
 
         void BuildRigPage()
         {
-            var page = NewPage("Rig", "Rig", "Belt tensioners, motion, haptic seats, wind, shakers and pedals: GT7's data for the programs that run them. " +
-                "The first time, start with the effects low and a hand near the emergency stop. Changes apply at the next game start.");
+            var page = NewPage("Rig", "Rig", LauncherText.T("Belt tensioners, motion, haptic seats, wind, shakers and pedals: GT7's data for the programs that run them. The first time, start with the effects low and a hand near the emergency stop. Changes apply at the next game start."));
 
-            var belts = Section(page, "Belt tensioner and motion: Qubic Manager");
-            belts.Controls.Add(RigSwitch(RigPrograms.Qubic, "Switch Qubic Manager to Gran Turismo 7 when the game starts"));
+            var belts = Section(page, LauncherText.T("Belt tensioner and motion: Qubic Manager"));
+            belts.Controls.Add(RigSwitch(RigPrograms.Qubic, LauncherText.T("Switch Qubic Manager to Gran Turismo 7 when the game starts")));
             belts.Controls.Add(Hint("GT7 sends Qubic Manager what the console sends; its Gran Turismo 7 profile finds the game on this PC by itself. " +
                 "Qubic Manager can't see GT7 start, so its profile has to be switched on: with this, or by hand." +
                 (RigPrograms.QubicManager() == null ? " Qubic Manager was not found on this PC." : "") +
                 " While that profile is on, the belts work in every race, with this switch on or off."));
 
-            var seat = Section(page, "Haptic seat: Sensit Cockpit");
-            seat.Controls.Add(RigSwitch(RigPrograms.Sensit, "Switch Sensit Cockpit to Gran Turismo 7 when the game starts (experimental)"));
+            var seat = Section(page, LauncherText.T("Haptic seat: Sensit Cockpit"));
+            seat.Controls.Add(RigSwitch(RigPrograms.Sensit, LauncherText.T("Switch Sensit Cockpit to Gran Turismo 7 when the game starts (experimental)")));
             seat.Controls.Add(Hint("Once, in Cockpit, on its Gran Turismo 7 page: turn on the effects you want; at first only wheel slip is on. " +
                 "With this switch the launcher sets GT7's device IP in Cockpit to this PC if it is empty, presses Cockpit's Force Active button for GT7, and lets go when the game ends, if the launcher is still open then. " +
                 "If a new Cockpit version no longer takes it, press Force Active there yourself."));
 
-            var simhub = Section(page, "Wind, shakers and dashboards: SimHub");
-            simhub.Controls.Add(RigSwitch(RigPrograms.SimHub, "Send the car's data to SimHub"));
-            simhub.Controls.Add(Hint("SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (RyGT)\" and SimHub picks it when GT7 runs. " +
-                "SimHub then drives everything you have set up in it: fans, bass shakers, dashboards. Its own \"Gran Turismo 7\" is for a console and is not needed. " +
-                "Game updates 1.71 and 1.73."));
+            var simhub = Section(page, LauncherText.T("Wind, shakers and dashboards: SimHub"));
+            simhub.Controls.Add(RigSwitch(RigPrograms.SimHub, LauncherText.T("Send the car's data to SimHub")));
+            simhub.Controls.Add(Hint(LauncherText.T("SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (Turismo7)\" and SimHub picks it when GT7 runs. SimHub then drives everything you have set up in it: fans, bass shakers, dashboards. Its own \"Gran Turismo 7\" is for a console and is not needed. Game updates 1.71 and 1.73.")));
 
-            var pedal = Section(page, "Simucube ActivePedal: Simucube Tuner");
-            pedal.Controls.Add(RigSwitch(RigPrograms.Pedal, "Send the car's data to Simucube Tuner"));
-            pedal.Controls.Add(RigSwitch(RigPrograms.PedalNoRevs, "No engine rumble on the pedal in GT7"));
+            var pedal = Section(page, LauncherText.T("Simucube ActivePedal: Simucube Tuner"));
+            pedal.Controls.Add(RigSwitch(RigPrograms.Pedal, LauncherText.T("Send the car's data to Simucube Tuner")));
+            pedal.Controls.Add(RigSwitch(RigPrograms.PedalNoRevs, LauncherText.T("No engine rumble on the pedal in GT7")));
             pedal.Controls.Add(Hint("For the pedal's own effects: ABS, revs, traction control, wheel lock and G forces, as its profile in Tuner sets them. " +
                 "Keep Tuner running. Don't let SimHub drive the pedal's effects at the same time. " +
                 "Without engine rumble Tuner does not get the engine's revs from GT7, so shift lights that Tuner drives stay dark. Game updates 1.71 and 1.73."));
@@ -312,7 +309,7 @@ namespace Turismo7
                 s.Env.RemoveAll(e => e.Name == name);
                 if (row.Checked) s.Env.Add(new EnvVar { Enabled = true, Name = name, Value = "1" });
                 try { s.Save(); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, LauncherText.T("Could not save the setting: ") + e.Message); }
                 RigPrograms.Announce(root, s.Env, delegate { }); // FIX-GT7-851
             };
             return row;
