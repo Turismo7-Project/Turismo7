@@ -133,7 +133,7 @@ namespace Turismo7
             string ip = CockpitIp(ask(null));
             if (ip == null) return "Sensit Cockpit: its GT7 settings were not understood. Set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
             if (ip == "127.0.0.1") return null;
-            if (ip.Length > 0) return "Sensit Cockpit listens to GT7 at " + ip + ", not on this PC. For Turismo7 set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
+            if (ip.Length > 0) return "Sensit Cockpit listens to GT7 at " + ip + ", not on this PC. For RyGT set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
             ask("ip=127.0.0.1");
             return CockpitIp(ask(null)) == "127.0.0.1" ? "Sensit Cockpit: GT7's device IP was empty and is now 127.0.0.1 (this PC)."
                 : "Sensit Cockpit did not take GT7's device IP. Set it to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
@@ -281,7 +281,7 @@ namespace Turismo7
 
             var simhub = Section(page, "Wind, shakers and dashboards: SimHub");
             simhub.Controls.Add(RigSwitch(RigPrograms.SimHub, "Send the car's data to SimHub"));
-            simhub.Controls.Add(Hint(Translate("SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (Turismo7)\" and SimHub picks it when GT7 runs. ") +
+            simhub.Controls.Add(Hint("SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (RyGT)\" and SimHub picks it when GT7 runs. " +
                 "SimHub then drives everything you have set up in it: fans, bass shakers, dashboards. Its own \"Gran Turismo 7\" is for a console and is not needed. " +
                 "Game updates 1.71 and 1.73."));
 

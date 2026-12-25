@@ -208,11 +208,8 @@ namespace Turismo7
                 int p = proMode.SelectedIndex;
                 if (p == 4) return;
                 proApplying = true;
-                for (int i = 0; i < proBoxes.Length; i++) {
-                    bool garage60 = proBoxes[i].Name == "ps4_pro_garage60";
-                    proBoxes[i].Checked = garage60 ? false :
-                        (p == 3 || (p == 1 && i == 0) || (p == 2 && i != 0));
-                }
+                for (int i = 0; i < proBoxes.Length; i++)
+                    proBoxes[i].Checked = p == 3 || (p == 1 && i == 0) || (p == 2 && i != 0);
                 proApplying = false;
             };
             // The mode the boxes make: none PS4, the checkerboard alone 4K TV, the other effects 1080p TV, all options
@@ -220,17 +217,12 @@ namespace Turismo7
             Func<int> proModeOfBoxes = delegate
             {
                 int others = 0;
-                bool garage60 = false;
-                for (int i = 1; i < proBoxes.Length; i++) {
-                    if (!proBoxes[i].Checked) continue;
-                    if (proBoxes[i].Name == "ps4_pro_garage60") garage60 = true;
-                    else others++;
-                }
+                for (int i = 1; i < proBoxes.Length; i++) if (proBoxes[i].Checked) others++;
                 bool checkerboard = proBoxes[0].Checked;
-                if (!checkerboard && others == 0 && !garage60) return 0;
-                if (checkerboard && others == 0 && !garage60) return 1;
-                if (!checkerboard && others == proBoxes.Length - 2 && !garage60) return 2;
-                if (checkerboard && others == proBoxes.Length - 2 && !garage60) return 3;
+                if (!checkerboard && others == 0) return 0;
+                if (checkerboard && others == 0) return 1;
+                if (!checkerboard && others == proBoxes.Length - 1) return 2;
+                if (checkerboard && others == proBoxes.Length - 1) return 3;
                 return 4;
             };
             foreach (var box in proBoxes)

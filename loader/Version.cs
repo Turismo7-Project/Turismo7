@@ -13,11 +13,9 @@ namespace Turismo7
     {
         public const string Product = "Turismo7";
         // FEAT-RT-270: Turismo7 2.0
-        public const string Value = "2.1.1";
-        // FIX-RT-313: RC.9 makes garage60 opt-in after the 1.73 Job-thread crash.
-        public const string Prerelease = "rc.9";
-        public const string Semantic = Value + "-" + Prerelease;
+        public const string Value = "2.1.0";
+        // FEAT-RT-185: the first stable Turismo7 release uses the numeric version.
+        public const string Semantic = Value;
         public const string Banner = Product + " " + Semantic;
     }
 }
-

@@ -13,11 +13,6 @@
 Releases before 1.0.7 predate this file; their history lives in the commit
 log and the existing documentation.
 
-## Turismo7 2.1.1-rc.1
-
-- FIX-RT-307: Launcher UI branding/translation polish (RyGT -> Turismo7 in visible UI; PT-BR strings for player/country and adjusted messages).
-- FIX-RT-307: Defensive GT7 offline country-flag patch fallback when the fixed 1.71 RVA/signature does not match (logs result in logs/CUSA24769/setup.log).
-
 ## Turismo7 2.1.0 - 2026-12-24
 
 - FEAT-RT-306: Integração completa do upstream RyGT `c999da42..2bf2ac8e` (16/12/2026 a 24/12/2026), preservando a identidade Turismo7, configurações, rotas, cabeçalhos, switches e autoria. Notas em [RELEASE-2.1.0.md](docs/RELEASE-2.1.0.md). As entradas upstream abaixo mantêm seus IDs de ticket originais.

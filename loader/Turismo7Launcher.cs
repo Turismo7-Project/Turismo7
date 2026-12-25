@@ -1,4 +1,4 @@
-// Turismo7 launcher (FEAT-GTS-290: shared setup code for both supported game formats).
+﻿// Turismo7 launcher (FEAT-GTS-290: shared setup code for both supported game formats).
 // from the player's own dump, firmware modules and fonts, then starts it. Built with build.cmd (C# for .NET Framework 4.x, which Windows includes).
 // SPDX-License-Identifier: GPL-2.0-only
 
@@ -2887,7 +2887,7 @@ namespace Turismo7
                 files.Controls.Add(found);
                 files.Controls.Add(Hint("Supported: US (CUSA24769) and Europe (CUSA24767), with update 1.73 or 1.71. " +
                                         "1.73 is recommended if you have it. The launcher recognizes your version from the folders: base game and update " +
-                                        Translate("must be the same edition. Leave the update empty when your dump already includes it. Use a separate folder for each version, and run Set up after a change.")));
+                                        "must be the same edition. Leave the update empty when your dump already includes it. Use a separate RyGT folder for each version, and run Set up after a change."));
             }
             if (game == GameKind.GT7) AddSophyFolder(files, ready);
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
@@ -4483,36 +4483,20 @@ namespace Turismo7
             return count;
         }
 
-        // FEAT-RT-154 / FEAT-RT-308: GT7 offline shows the chosen country's flag instead of a globe.
-        // Two independent routes: the renderer's opt-in offline country (works on every GT7 version),
-        // and a SHADGT_PATCH on the "UN\0\0" fallback literal or 1.71's code site (older renderers).
-        // The default country leaves the game alone.
+        // FEAT-RT-154: GT7 offline shows the chosen country's flag instead of a globe
+        // (PlayerProfile.Gt7CountryPatch). The default country leaves the game alone.
         static void ApplyGt7Country(ProcessStartInfo start, string root)
         {
             string country = OnlinePlay.PlayerCountry(root);
-            if (!PlayerProfile.KnownCountry(country)) return;
-            var env = start.EnvironmentVariables;
-            // FIX-RT-310: pass the exact selected code, including US, instead of only a "1" flag.
-            // The renderer uses this value before its saved profile is available to GT7's NP calls.
-            env["SHADGT_OFFLINE_COUNTRY"] = country.ToLowerInvariant();
+            if (country == PlayerProfile.DefaultCountry || !PlayerProfile.KnownCountry(country)) return;
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
-            int[] stringRvas = RenderResolution.FindGt7CountryStringRvas(root);
-            // FEAT-RT-312: exact UN literal fallback for GT7 1.73 layouts that do not expose the 1.71 LEA shape.
-            foreach (int strRva in stringRvas) {
-                string patch = PlayerProfile.Gt7CountryStringPatch(country, strRva);
-                env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
-                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": patching GT7 UN string at RVA 0x" + strRva.ToString("x") + " (1.73/exact-literal fallback).");
-            }
-            if (stringRvas.Length > 0) return;
-            int rva = PlayerProfile.Gt7CountryRva;
-            string original = PlayerProfile.Gt7CountryOriginal;
-            if (!RenderResolution.GameHasBytes(root, true, rva, original)) {
-                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": no GT7 UN string found; using renderer offline country.");
+            if (!RenderResolution.GameHasBytes(root, true, PlayerProfile.Gt7CountryRva, PlayerProfile.Gt7CountryOriginal)) {
+                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe does not match; the flag stays a globe offline.");
                 return;
             }
-            string codePatch = PlayerProfile.Gt7CountryPatch(country, rva, original);
-            env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? codePatch : env["SHADGT_PATCH"] + "," + codePatch;
-            AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": using GT7 1.71 code patch site.");
+            var env = start.EnvironmentVariables;
+            string patch = PlayerProfile.Gt7CountryPatch(country);
+            env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
         }
 
         static bool SceneDlssAvailable(string root, Func<string, object> setting, string enabled)
@@ -5826,8 +5810,8 @@ namespace Turismo7
 
         // The portable installation keeps shaders in its shaders folder. Older folders kept them in
         // user\cache: a real folder there is moved to shaders once. Builds from 2026-10-18 to 10-20
-        // made user\cache a link to one AppData folder shared by every legacy RyGT folder; its shaders are
-        // copied instead (the AppData folder stays for other legacy folders still linked to it).
+        // made user\cache a link to one AppData folder shared by every RyGT folder; its shaders are
+        // copied instead (the AppData folder stays for other RyGT folders still linked to it).
         static string OldSharedShaderCache
         {
             get
@@ -5982,7 +5966,7 @@ namespace Turismo7
                 {
                     try
                     {
-                        string folder = Path.Combine(parent, "Turismo7-logs");
+                        string folder = Path.Combine(parent, "RyGT-logs");
                         Directory.CreateDirectory(folder);
                         string path = Path.Combine(folder, "launcher-error-" + Guid.NewGuid().ToString("N") + ".txt");
                         File.WriteAllText(path, report);
@@ -5996,7 +5980,7 @@ namespace Turismo7
                 if (args.Any(a => a == "--setup" || a == "--recomp-setup" || a == "--allow-firewall" ||
                     a == "--prepare" || a.StartsWith("--snapshot", StringComparison.Ordinal)))
                     Console.Error.WriteLine(message);
-                else MessageBox.Show(message, LauncherVersion.Product + " Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(message, "RyGT Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }
