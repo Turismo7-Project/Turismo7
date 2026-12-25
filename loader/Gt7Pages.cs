@@ -900,7 +900,7 @@ namespace Turismo7
         }
 
 
-        // FEAT-GT7-312: import a snapshot into a separate RyGT installation.
+        // FEAT-GT7-312: import a snapshot into a separate Turismo7 installation.
         internal static partial class SaveImport173
         {
             static string Record(string root)
@@ -928,7 +928,7 @@ namespace Turismo7
                     stamp.StartsWith(Gt7Update173.Stamp + "-names171|", StringComparison.Ordinal) ||
                     stamp == "setup-incomplete-173";
                 if (Directory.Exists(Path.Combine(root, "_sd")) || Directory.Exists(Path.Combine(root, "download0")))
-                    throw new InvalidDataException("Legacy saves found. Set up 1.73 in a fresh RyGT folder and import a copy.");
+                    throw new InvalidDataException("Legacy saves found. Set up 1.73 in a fresh folder and import a copy.");
 
                 // The setup stamp can disappear or outlive a restored save. Never trust it alone.
                 string offline = Offline(Slot(root));
@@ -948,7 +948,7 @@ namespace Turismo7
                     return;
                 }
                 if (!owned && Directory.EnumerateFileSystemEntries(offline).Any())
-                    throw new InvalidDataException("Existing GT7 save found. Use a fresh RyGT folder for 1.73 and import the save there.");
+                    throw new InvalidDataException("Existing GT7 save found. Use a fresh folder for 1.73 and import the save there.");
             }
 
             // FEAT-GT7-312: managed saves may live under a junction or Wine mount. Stop before
@@ -968,7 +968,7 @@ namespace Turismo7
             {
                 CheckPath(path);
                 if (Directory.EnumerateFiles(path).Any())
-                    throw new InvalidDataException("Existing save data. Use a fresh RyGT 1.73 folder.");
+                    throw new InvalidDataException("Existing save data. Use a fresh 1.73 folder.");
                 foreach (string child in Directory.EnumerateDirectories(path)) CheckEmpty(child);
             }
 
@@ -1050,9 +1050,9 @@ namespace Turismo7
                 string suffix = Path.DirectorySeparatorChar.ToString();
                 if ((source + suffix).StartsWith(target + suffix, StringComparison.OrdinalIgnoreCase) ||
                     (parent + suffix).StartsWith(source + suffix, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("Select two separate RyGT installations.");
+                    throw new InvalidDataException("Select two separate installations.");
                 CheckDestination(root, target);
-                if (!Directory.Exists(source)) throw new InvalidDataException("Select the RyGT folder containing user/savedata/CUSA24769.");
+                if (!Directory.Exists(source)) throw new InvalidDataException("Select the folder containing user/savedata/CUSA24769.");
                 CheckPath(source);
                 var files = Inventory(source);
                 string sub = Path.Combine("_sd", "gt7offline");
@@ -1135,7 +1135,7 @@ namespace Turismo7
             try
             {
                 using (var picker = new FolderBrowserDialog {
-                    Description = "Select the source RyGT folder for a 1.71 or earlier 1.73 save. Close GT7 first.",
+                    Description = "Select the source folder for a 1.71 or earlier 1.73 save. Close GT7 first.",
                     ShowNewFolderButton = false })
                 {
                     if (picker.ShowDialog(this) != DialogResult.OK) return;

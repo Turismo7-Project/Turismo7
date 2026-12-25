@@ -1,4 +1,4 @@
-﻿// Turismo7 launcher (FEAT-GTS-290: shared setup code for both supported game formats).
+// Turismo7 launcher (FEAT-GTS-290: shared setup code for both supported game formats).
 // from the player's own dump, firmware modules and fonts, then starts it. Built with build.cmd (C# for .NET Framework 4.x, which Windows includes).
 // SPDX-License-Identifier: GPL-2.0-only
 
@@ -2887,7 +2887,7 @@ namespace Turismo7
                 files.Controls.Add(found);
                 files.Controls.Add(Hint("Supported: US (CUSA24769) and Europe (CUSA24767), with update 1.73 or 1.71. " +
                                         "1.73 is recommended if you have it. The launcher recognizes your version from the folders: base game and update " +
-                                        "must be the same edition. Leave the update empty when your dump already includes it. Use a separate RyGT folder for each version, and run Set up after a change."));
+                                        Translate("must be the same edition. Leave the update empty when your dump already includes it. Use a separate folder for each version, and run Set up after a change.")));
             }
             if (game == GameKind.GT7) AddSophyFolder(files, ready);
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
@@ -4490,12 +4490,24 @@ namespace Turismo7
             string country = OnlinePlay.PlayerCountry(root);
             if (country == PlayerProfile.DefaultCountry || !PlayerProfile.KnownCountry(country)) return;
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
-            if (!RenderResolution.GameHasBytes(root, true, PlayerProfile.Gt7CountryRva, PlayerProfile.Gt7CountryOriginal)) {
-                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe does not match; the flag stays a globe offline.");
-                return;
+            int rva = PlayerProfile.Gt7CountryRva;
+            string original = PlayerProfile.Gt7CountryOriginal;
+            if (!RenderResolution.GameHasBytes(root, true, rva, original)) {
+                rva = RenderResolution.FindGt7CountryPatchRva(root);
+                if (rva < 0) {
+                    AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe does not match; the flag stays a globe offline.");
+                    return;
+                }
+                // Read the actual bytes at the discovered site so the patch's original-signature check passes.
+                original = RenderResolution.ReadGameHex(root, true, rva, 20);
+                if (original == null) {
+                    AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe could not be read; the flag stays a globe offline.");
+                    return;
+                }
+                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": using scanned GT7 country patch site at RVA 0x" + rva.ToString("x") + ".");
             }
             var env = start.EnvironmentVariables;
-            string patch = PlayerProfile.Gt7CountryPatch(country);
+            string patch = PlayerProfile.Gt7CountryPatch(country, rva, original);
             env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
         }
 
@@ -5810,8 +5822,8 @@ namespace Turismo7
 
         // The portable installation keeps shaders in its shaders folder. Older folders kept them in
         // user\cache: a real folder there is moved to shaders once. Builds from 2026-10-18 to 10-20
-        // made user\cache a link to one AppData folder shared by every RyGT folder; its shaders are
-        // copied instead (the AppData folder stays for other RyGT folders still linked to it).
+        // made user\cache a link to one AppData folder shared by every legacy RyGT folder; its shaders are
+        // copied instead (the AppData folder stays for other legacy folders still linked to it).
         static string OldSharedShaderCache
         {
             get
@@ -5966,7 +5978,7 @@ namespace Turismo7
                 {
                     try
                     {
-                        string folder = Path.Combine(parent, "RyGT-logs");
+                        string folder = Path.Combine(parent, "Turismo7-logs");
                         Directory.CreateDirectory(folder);
                         string path = Path.Combine(folder, "launcher-error-" + Guid.NewGuid().ToString("N") + ".txt");
                         File.WriteAllText(path, report);
@@ -5980,7 +5992,7 @@ namespace Turismo7
                 if (args.Any(a => a == "--setup" || a == "--recomp-setup" || a == "--allow-firewall" ||
                     a == "--prepare" || a.StartsWith("--snapshot", StringComparison.Ordinal)))
                     Console.Error.WriteLine(message);
-                else MessageBox.Show(message, "RyGT Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(message, LauncherVersion.Product + " Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return 1;
             }
         }

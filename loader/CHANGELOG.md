@@ -9,6 +9,11 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 2.1.1 - 2026-12-25 (rc.1)
+
+- FIX-RT-307: Launcher UI branding/translation polish (RyGT -> Turismo7 in visible UI, PT-BR strings for player/country and adjusted messages) and a defensive GT7 offline country-flag patch fallback when the 1.71 fixed RVA/signature does not match.
+- FIX-RT-307: Ajustes de identidade/tradução na UI do launcher (RyGT -> Turismo7 no que é visível, PT-BR para jogador/país e mensagens ajustadas) e fallback defensivo do patch de bandeira offline do GT7 quando o RVA/assinatura fixa da 1.71 não coincide.
+
 ## 2.1.0 - 2026-12-24
 
 Imported upstream RyGT changes from `c999da42` through `2bf2ac8e` (2026-12-16 to 2026-12-24),

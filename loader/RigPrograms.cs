@@ -133,7 +133,7 @@ namespace Turismo7
             string ip = CockpitIp(ask(null));
             if (ip == null) return "Sensit Cockpit: its GT7 settings were not understood. Set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
             if (ip == "127.0.0.1") return null;
-            if (ip.Length > 0) return "Sensit Cockpit listens to GT7 at " + ip + ", not on this PC. For RyGT set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
+            if (ip.Length > 0) return "Sensit Cockpit listens to GT7 at " + ip + ", not on this PC. For Turismo7 set the device IP to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
             ask("ip=127.0.0.1");
             return CockpitIp(ask(null)) == "127.0.0.1" ? "Sensit Cockpit: GT7's device IP was empty and is now 127.0.0.1 (this PC)."
                 : "Sensit Cockpit did not take GT7's device IP. Set it to 127.0.0.1 there (Settings > Games > Gran Turismo 7).";
