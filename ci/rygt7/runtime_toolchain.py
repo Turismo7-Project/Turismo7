@@ -21,6 +21,8 @@ import json
 import re
 import sys
 import tarfile
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -124,8 +126,27 @@ def ffmpeg(folder):
     folder.mkdir(parents=True, exist_ok=True)
     archive = folder / pinned['file']
     if not archive.exists():
-        with urllib.request.urlopen(pinned['url']) as response, open(archive, 'wb') as output:
-            output.write(response.read())
+        part = archive.with_suffix(archive.suffix + '.part')
+        part.unlink(missing_ok=True)
+        last_error = None
+        for attempt in range(5):
+            try:
+                with urllib.request.urlopen(pinned['url'], timeout=120) as response, open(part, 'wb') as output:
+                    while True:
+                        block = response.read(1 << 20)
+                        if not block:
+                            break
+                        output.write(block)
+                part.replace(archive)
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as error:
+                last_error = error
+                part.unlink(missing_ok=True)
+                if attempt == 4:
+                    raise
+                time.sleep(5 * (attempt + 1))
+        if not archive.exists():
+            raise RuntimeError('FFmpeg download failed after retries') from last_error
     if sha256(archive) != pinned['sha256']:
         archive.unlink()
         raise RuntimeError('SHA-256 mismatch for ' + pinned['file'])
