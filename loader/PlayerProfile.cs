@@ -29,24 +29,40 @@ namespace Turismo7
 
         public const string DefaultCountry = "us";
 
-        // GT7 fills its player profile (eboot 0x3946280) with the name and the country of the PSN
-        // account (account +0x5e, through vfunc 0x30bdfe0). Offline that country is empty, so it
-        // writes "UN" (the literal at 0x42327fa), and the race list, results and helmet draw a
-        // globe for it; the race entries are rebuilt from this profile. The patch makes that
-        // fallback write the chosen country instead: at 0x3946750, in place of
-        // lea rsi, ["UN"]; mov edx, 4; mov rdi, r15; call memcpy, it does
-        // mov dword [r15], "<CC>\0\0"; jmp 0x39464d6 (where the memcpy returns to). An account
-        // with a country of its own (online) still gives its own. RVA = eboot address + 0x10000.
+        // GT7 fills its player profile (eboot 0x3946280 in 1.71) with the name and the country of the
+        // PSN account (account +0x5e, through vfunc 0x30bdfe0). Offline that country is empty, so it
+        // writes "UN", and the race list, results and helmet draw a globe for it; the race entries are
+        // rebuilt from this profile. The patch makes that fallback write the chosen country instead:
+        // in place of lea rsi, ["UN\0"]; mov edx, 4; mov rdi, r15; call memcpy, it does
+        // mov dword [r15], "<CC>\0\0"; jmp to the next instruction (where the memcpy would return).
+        // An account with a country of its own (online) still gives its own.
+        // 1.71 has this 20-byte block at RVA 0x3956750 (eboot 0x3946750, RVA = eboot + 0x10000),
+        // with the literal "UN\0\0" at 0x42427fa. 1.73 moved the block (e.g. 0x3b5e947) and shares
+        // its "UN\0" literal with the following "EnablePenaltyLine" string, so the code block itself
+        // is patched rather than the literal. FIX-RT-316 scans executable sections for this shape.
         public const int Gt7CountryRva = 0x3956750;
         public const string Gt7CountryOriginal = "488d35a3c08e00ba040000004c89ffe8fcea4000";
 
         /// The SHADGT_PATCH entry that makes GT7's offline profile carry this country (e.g. "ca").
         public static string Gt7CountryPatch(string country)
         {
+            return Gt7CountryPatch(country, Gt7CountryRva, Gt7CountryOriginal, "e97afdffff");
+        }
+
+        /// FIX-RT-316: the same patch for a scanned 20-byte "UN\0" fallback block in another GT7
+        /// layout (1.73 and later). It writes the country into [r15] and jumps over the old block.
+        public static string Gt7CountryCodePatch(string country, int rva, string originalHex)
+        {
+            return Gt7CountryPatch(country, rva, originalHex, "e900000000");
+        }
+
+        static string Gt7CountryPatch(string country, int rva, string originalHex, string jmp)
+        {
             string code = country.ToUpperInvariant();
             if (code.Length != 2 || !KnownCountry(country.ToLowerInvariant())) throw new ArgumentException("not a country code: " + country);
-            return Gt7CountryRva.ToString("x") + ":" + Gt7CountryOriginal + ":41c707" +
-                   ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000e97afdffff0f1f840000000000";
+            if (originalHex.Length != Gt7CountryOriginal.Length) throw new ArgumentException("not a 20-byte GT7 fallback block", "originalHex");
+            return rva.ToString("x") + ":" + originalHex + ":41c707" +
+                   ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000" + jmp + "0f1f840000000000";
         }
 
         /// ISO 3166-1 alpha-2 codes (lowercase, as PSN gives them) and their English names.

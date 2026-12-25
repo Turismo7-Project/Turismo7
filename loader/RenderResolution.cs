@@ -28,6 +28,89 @@ namespace Turismo7
             catch (Exception) { return false; }
         }
 
+        internal static int RvaToFileOffset(BinaryReader exe, int rva, int bytes)
+        {
+            var file = exe.BaseStream;
+            file.Position = 0x3c;
+            long header = exe.ReadUInt32();
+            file.Position = header + 6;
+            int sections = exe.ReadUInt16();
+            file.Position = header + 20;
+            long table = header + 24 + exe.ReadUInt16();
+            for (int i = 0; i < sections; ++i) {
+                file.Position = table + i * 40 + 12;
+                long va = exe.ReadUInt32();
+                long size = exe.ReadUInt32();
+                long raw = exe.ReadUInt32();
+                if (rva >= va && rva + bytes <= va + size) return (int)(raw + rva - va);
+            }
+            return -1;
+        }
+
+        internal static string ReadGameHex(string root, bool gt7, int rva, int bytes)
+        {
+            try {
+                using (var exe = new BinaryReader(File.OpenRead(GameExePath(root, gt7)))) {
+                    int off = RvaToFileOffset(exe, rva, bytes);
+                    if (off < 0) return null;
+                    var file = exe.BaseStream;
+                    file.Position = off;
+                    byte[] data = exe.ReadBytes(bytes);
+                    if (data.Length != bytes) return null;
+                    var sb = new System.Text.StringBuilder(bytes * 2);
+                    foreach (byte b in data) sb.Append(b.ToString("x2"));
+                    return sb.ToString();
+                }
+            } catch (Exception) { return null; }
+        }
+
+        // FIX-RT-316: GT7 1.71 and 1.73 build the offline profile's country with the same 20-byte
+        // "UN\0" fallback block: lea rsi, [rip+disp32]; mov edx, 4; mov rdi, r15; call memcpy.
+        // 1.73 moved the block and its "UN\0" literal now shares storage with "EnablePenaltyLine",
+        // so locate the code block (checking its target starts with "UN\0") and patch it in place.
+        internal static int[] FindGt7CountryPatchRvas(string root)
+        {
+            var found = new List<int>();
+            try {
+                using (var exe = new BinaryReader(File.OpenRead(GameExePath(root, true)))) {
+                    var file = exe.BaseStream;
+                    file.Position = 0x3c;
+                    long header = exe.ReadUInt32();
+                    file.Position = header + 6;
+                    int sections = exe.ReadUInt16();
+                    file.Position = header + 20;
+                    long table = header + 24 + exe.ReadUInt16();
+                    for (int i = 0; i < sections; ++i) {
+                        file.Position = table + i * 40 + 36;
+                        long flags = exe.ReadUInt32();
+                        file.Position = table + i * 40 + 12;
+                        long va = exe.ReadUInt32();
+                        long size = exe.ReadUInt32(); // SizeOfRawData, as in RequireSignature
+                        long raw = exe.ReadUInt32();
+                        if ((flags & 0x20000000) == 0 || size < 20 || size > int.MaxValue) continue; // IMAGE_SCN_MEM_EXECUTE
+                        byte[] buf = new byte[(int)size];
+                        file.Position = raw;
+                        if (file.Read(buf, 0, buf.Length) != buf.Length) continue;
+                        for (int j = 0; j + 20 <= buf.Length; ++j) {
+                            if (buf[j] != 0x48 || buf[j + 1] != 0x8d || buf[j + 2] != 0x35 ||
+                                buf[j + 7] != 0xba || buf[j + 8] != 4 || buf[j + 9] != 0 || buf[j + 10] != 0 || buf[j + 11] != 0 ||
+                                buf[j + 12] != 0x4c || buf[j + 13] != 0x89 || buf[j + 14] != 0xff || buf[j + 15] != 0xe8) continue;
+                            long strRva = va + j + 7 + BitConverter.ToInt32(buf, j + 3);
+                            if (strRva < 0 || strRva > int.MaxValue - 3) continue;
+                            int off = RvaToFileOffset(exe, (int)strRva, 3);
+                            if (off < 0) continue;
+                            file.Position = off;
+                            byte[] s = exe.ReadBytes(3);
+                            if (s.Length != 3 || s[0] != (byte)'U' || s[1] != (byte)'N' || s[2] != 0) continue;
+                            int site = (int)(va + j);
+                            if (!found.Contains(site)) found.Add(site);
+                        }
+                    }
+                }
+            } catch (Exception) { }
+            return found.ToArray();
+        }
+
         internal static readonly string[] DlssModes = { "auto", "native", "quality", "balanced", "performance", "ultra_performance" };
         internal static readonly string[] DlssLabels = { "Auto", "DLAA (native resolution)", "Quality", "Balanced", "Performance", "Ultra Performance" };
 
