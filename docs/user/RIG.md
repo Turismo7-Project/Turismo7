@@ -1,6 +1,6 @@
 # GT7 with a sim rig (game updates 1.71 and 1.73)
 
-GT7 in RyGT gives its data to the programs that run belt tensioners, motion, haptic seats, fans, shakers and
+GT7 in Turismo7 gives its data to the programs that run belt tensioners, motion, haptic seats, fans, shakers and
 force feedback pedals. The switches are on the launcher's **Rig** page (choose GT7 first); all are off at first and
 apply at the next game start.
 
@@ -9,7 +9,7 @@ emergency stop in reach. Switch on one program at a time.
 
 ## Belt tensioner and motion: Qubic Manager
 
-Qubic Manager knows GT7 on the console, and RyGT answers it as the console does.
+Qubic Manager knows GT7 on the console, and Turismo7 answers it as the console does.
 
 1. In Qubic Manager choose the profile **Gran Turismo 7** (or switch on *Switch Qubic Manager to Gran Turismo 7 when
    the game starts*). It stays chosen until you choose another one.
@@ -30,7 +30,7 @@ Cockpit takes the port that SimHub's own console reader needs. That does no harm
 ## Wind, shakers and dashboards: SimHub
 
 SimHub 9.11.5 or later. Switch on *Send the car's data to SimHub*. The launcher registers the game as
-**Gran Turismo 7 (RyGT)** as soon as the switch is on, and SimHub picks it when GT7 starts. If it does not, choose it in
+**Gran Turismo 7 (Turismo7)** as soon as the switch is on, and SimHub picks it when GT7 starts. If it does not, choose it in
 SimHub's list of games.
 SimHub's own *Gran Turismo 7* is for a console on the network and is not needed.
 
