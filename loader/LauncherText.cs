@@ -87,6 +87,7 @@ namespace Turismo7
             { "Could not save the country: ", "Não foi possível salvar o país: " },
             { "The country your flag shows, for both games in this folder. Offline, GT7 shows it from the next start; Default keeps GT7's globe offline (United States online).", "O país da sua bandeira, para os dois jogos nesta pasta. No GT7 offline, a bandeira aparece a partir da próxima inicialização; Padrão mantém o globo offline (Estados Unidos no modo online)." },
             { "This launcher does not include these libraries; the buttons fetch each vendor's own files from its GitHub page.", "Este launcher não inclui essas bibliotecas; os botões baixam os arquivos oficiais de cada fabricante no GitHub." },
+            { "SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (Turismo7)\" and SimHub picks it when GT7 runs. ", "SimHub 9.11.5 ou posterior. O launcher registra o jogo lá como \"Gran Turismo 7 (Turismo7)\" e o SimHub o seleciona quando o GT7 roda. " },
 
             { "must be the same edition. Leave the update empty when your dump already includes it. Use a separate folder for each version, and run Set up after a change.", "deve ser da mesma edição. Deixe a atualização vazia se o dump já a incluir. Use uma pasta separada para cada versão e execute Preparar após qualquer mudança." },
             { "Advanced options", "Opções avançadas" },

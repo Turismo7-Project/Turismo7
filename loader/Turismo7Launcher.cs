@@ -4483,32 +4483,33 @@ namespace Turismo7
             return count;
         }
 
-        // FEAT-RT-154: GT7 offline shows the chosen country's flag instead of a globe
-        // (PlayerProfile.Gt7CountryPatch). The default country leaves the game alone.
+        // FEAT-RT-154 / FEAT-RT-308: GT7 offline shows the chosen country's flag instead of a globe.
+        // Two independent routes: the renderer's opt-in offline country (works on every GT7 version),
+        // and a SHADGT_PATCH on the "UN\0\0" fallback literal or 1.71's code site (older renderers).
+        // The default country leaves the game alone.
         static void ApplyGt7Country(ProcessStartInfo start, string root)
         {
             string country = OnlinePlay.PlayerCountry(root);
             if (country == PlayerProfile.DefaultCountry || !PlayerProfile.KnownCountry(country)) return;
+            var env = start.EnvironmentVariables;
+            env["SHADGT_OFFLINE_COUNTRY"] = "1";
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
+            int[] stringRvas = RenderResolution.FindGt7CountryStringRvas(root);
+            foreach (int strRva in stringRvas) {
+                string patch = PlayerProfile.Gt7CountryStringPatch(country, strRva);
+                env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
+                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": patching GT7 UN string at RVA 0x" + strRva.ToString("x") + ".");
+            }
+            if (stringRvas.Length > 0) return;
             int rva = PlayerProfile.Gt7CountryRva;
             string original = PlayerProfile.Gt7CountryOriginal;
             if (!RenderResolution.GameHasBytes(root, true, rva, original)) {
-                rva = RenderResolution.FindGt7CountryPatchRva(root);
-                if (rva < 0) {
-                    AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe does not match; the flag stays a globe offline.");
-                    return;
-                }
-                // Read the actual bytes at the discovered site so the patch's original-signature check passes.
-                original = RenderResolution.ReadGameHex(root, true, rva, 20);
-                if (original == null) {
-                    AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": this GT7 exe could not be read; the flag stays a globe offline.");
-                    return;
-                }
-                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": using scanned GT7 country patch site at RVA 0x" + rva.ToString("x") + ".");
+                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": no GT7 UN string found; using renderer offline country.");
+                return;
             }
-            var env = start.EnvironmentVariables;
-            string patch = PlayerProfile.Gt7CountryPatch(country, rva, original);
-            env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
+            string codePatch = PlayerProfile.Gt7CountryPatch(country, rva, original);
+            env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? codePatch : env["SHADGT_PATCH"] + "," + codePatch;
+            AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": using GT7 1.71 code patch site.");
         }
 
         static bool SceneDlssAvailable(string root, Func<string, object> setting, string enabled)

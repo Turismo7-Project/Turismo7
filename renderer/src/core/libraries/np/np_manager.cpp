@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cctype>
+#include <cstdlib>
 #include <deque>
 #include <map>
 #include <mutex>
@@ -58,6 +59,21 @@ static void FillCountryCodeFromProfile(Libraries::UserService::OrbisUserServiceU
                     std::isalpha(static_cast<unsigned char>(cfg[1]));
     const char* src = ok ? cfg.c_str() : "us";
     std::memcpy(out->country_code, src, 2);
+}
+
+// FEAT-RT-308: GT7 builds its player profile's country from sceNpGetAccountCountryA. Signed out,
+// the NP libraries answer SIGNED_OUT and GT7 falls back to "UN" (a globe instead of the chosen
+// flag). SHADGT_OFFLINE_COUNTRY=1 lets the configured country be returned while signed out.
+static bool OfflineCountryEnabled() {
+    const char* env = std::getenv("SHADGT_OFFLINE_COUNTRY");
+    return env != nullptr && env[0] == '1';
+}
+
+static bool HasValidProfileCountry(Libraries::UserService::OrbisUserServiceUserId user_id) {
+    const User* u = UserManagement.GetUserByID(user_id);
+    const std::string cfg = u ? u->np_country : std::string();
+    return cfg.size() == 2 && std::isalpha(static_cast<unsigned char>(cfg[0])) &&
+           std::isalpha(static_cast<unsigned char>(cfg[1]));
 }
 
 static void FillLanguageCodeFromProfile(Libraries::UserService::OrbisUserServiceUserId user_id,
@@ -507,7 +523,8 @@ s32 PS4_SYSV_ABI sceNpGetAccountCountry(OrbisNpOnlineId* online_id,
     if (user_id == -1) {
         return ORBIS_NP_ERROR_USER_NOT_FOUND;
     }
-    if (!g_shadnet_enabled || !Libraries::Np::NpHandler::GetInstance().IsPsnSignedIn(user_id)) {
+    const bool signed_in = g_shadnet_enabled && Libraries::Np::NpHandler::GetInstance().IsPsnSignedIn(user_id);
+    if (!signed_in && !(OfflineCountryEnabled() && HasValidProfileCountry(user_id))) {
         return ORBIS_NP_ERROR_SIGNED_OUT;
     }
     FillCountryCodeFromProfile(user_id, country_code);
@@ -523,7 +540,8 @@ s32 PS4_SYSV_ABI sceNpGetAccountCountryA(Libraries::UserService::OrbisUserServic
     if (UserManagement.GetUserByID(user_id) == nullptr) {
         return ORBIS_NP_ERROR_USER_NOT_FOUND;
     }
-    if (!g_shadnet_enabled || !Libraries::Np::NpHandler::GetInstance().IsPsnSignedIn(user_id)) {
+    const bool signed_in = g_shadnet_enabled && Libraries::Np::NpHandler::GetInstance().IsPsnSignedIn(user_id);
+    if (!signed_in && !(OfflineCountryEnabled() && HasValidProfileCountry(user_id))) {
         return ORBIS_NP_ERROR_SIGNED_OUT;
     }
     FillCountryCodeFromProfile(user_id, country_code);
