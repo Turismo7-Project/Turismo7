@@ -80,7 +80,7 @@ namespace Turismo7
         {
             string path = Path.Combine(root,"libs",Name);
             if (!Complete(path))
-                throw new InvalidDataException("GT7 1.73 cannot load all 44 MOZA functions. Install the matching Turismo7 runtime with the Windows MOZA placeholder.");
+                throw new InvalidDataException("GT7 1.73 cannot load all 44 MOZA functions. Install the matching RyGT runtime with the Windows MOZA placeholder.");
         }
 
         // Startup imports resolve against libs. The later /app0 request goes through
@@ -94,7 +94,7 @@ namespace Turismo7
             if (!Directory.Exists(Path.Combine(top,"sce_module")) ||
                 (File.GetAttributes(top) & FileAttributes.ReparsePoint) != 0 ||
                 (File.GetAttributes(Directory.GetParent(Path.GetFullPath(top)).FullName) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Check the local app0 folder and run Set up GT7.");
+                throw new InvalidDataException("Check the local RyGT app0 folder and run Set up GT7.");
             var bytes = File.ReadAllBytes(source);
             if (Count(bytes)!=Required.Length) throw new InvalidDataException("The Windows MOZA library changed during setup.");
             string hash = GameLayout.Sha256(bytes);
@@ -378,22 +378,14 @@ namespace Turismo7
 
         internal static string State(string sourceHash, OfflinePatch profile, string exe)
         {
-            return Inputs(sourceHash, profile) + FileHash(exe);
-        }
-
-        static string Inputs(string sourceHash, OfflinePatch profile)
-        {
-            return Stamp + "-names171|" + sourceHash + "|" + profile.Identity() + "|";
+            return Stamp + "-names171|" + sourceHash + "|" + profile.Identity() + "|" + FileHash(exe);
         }
 
         internal static bool Current(string stamp, string game, string update, string folder, string exe)
         {
             if (!stamp.StartsWith(Stamp + "-names171|", StringComparison.Ordinal) || !File.Exists(exe)) return false;
             string source = Path.Combine(String.IsNullOrWhiteSpace(update) ? game : update, "eboot.bin");
-            // FIX-GT7-330: only the conversion's inputs count. Its output's own hash stays in the
-            // record, but is not compared: mods edit that file, and Play replaced them on every launch.
-            return File.Exists(source) &&
-                stamp.StartsWith(Inputs(FileHash(source), OfflinePatch.Load173(folder)), StringComparison.Ordinal);
+            return File.Exists(source) && stamp == State(FileHash(source), OfflinePatch.Load173(folder), exe);
         }
 
         internal static byte[] Load(string source, OfflinePatch patch, out string hash, Action<string> log, string folder)

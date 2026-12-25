@@ -19,7 +19,6 @@ game's video output library.
 | Version | Best for | Files |
 | --- | --- | --- |
 | **2.1.0 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-2.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.0) |
-| **2.1.1-rc.1 · RC** | Validation build (launcher UI/PT-BR + GT7 flag fallback) | [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.1-rc.1) |
 
 [2.1.0 · GT7 1.73, rig and upstream integration](docs/RELEASE-2.1.0.md) ·
 [2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) ·

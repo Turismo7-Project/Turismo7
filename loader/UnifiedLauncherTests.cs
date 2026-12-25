@@ -1,4 +1,4 @@
-// FEAT-GTS-290: checks of the launcher for both games: RyGT-Launcher.ini (the game picked last and each
+﻿// FEAT-GTS-290: checks of the launcher for both games: RyGT-Launcher.ini (the game picked last and each
 // game's folder), each game's settings file read and written as its own launcher did, the accent
 // colours, and the pages built for each game and after switching. Built with test-launcher.cmd.
 // SPDX-License-Identifier: GPL-2.0-only
@@ -574,10 +574,6 @@ namespace Turismo7
                   "Only GT7 has the two additional effects");
             pro.SelectedIndex = 2;
             Check(scene.Enabled && !checker.Checked, "Pro with a 1080p TV allows fixed resolution");
-            if (!gts) {
-                Check(!((System.Windows.Forms.CheckBox)graphics.Controls.Find("ps4_pro_garage60", true).Single()).Checked,
-                      "1080p TV mode keeps high-quality garage 60 off until selected explicitly");
-            }
             pro.SelectedIndex = 1;
             Check(!scene.Enabled && preview.Text.Contains("checkerboard"), "Pro with a 4K TV owns the scene");
             Check(warning.Text.Contains("DLSS") && warning.Text.Contains("Game default") &&
@@ -1851,50 +1847,10 @@ namespace Turismo7
             bool refused = false;
             try { OnlinePlay.SetPlayerCountry(folder, "zz"); } catch (ArgumentException) { refused = true; }
             Check(refused && OnlinePlay.PlayerCountry(folder) == "jp", "An unknown code is refused");
-            var offlineStart = new System.Diagnostics.ProcessStartInfo();
-            typeof(LoaderForm).GetMethod("ApplyGt7Country", BindingFlags.NonPublic | BindingFlags.Static)
-                .Invoke(null, new object[] { offlineStart, folder });
-            Check(offlineStart.EnvironmentVariables["SHADGT_OFFLINE_COUNTRY"] == "jp",
-                  "GT7 launch passes the exact selected country offline, not a flag-only value");
             Check(PlayerProfile.Gt7CountryPatch("ca") == "3956750:" + PlayerProfile.Gt7CountryOriginal +
                   ":41c707434100" + "00e97afdffff0f1f840000000000", "GT7's offline country fallback writes CA");
             Check(PlayerProfile.Gt7CountryPatch("ca").Split(':')[2].Length == PlayerProfile.Gt7CountryOriginal.Length,
                   "The country patch is as long as the bytes it replaces");
-            Check(PlayerProfile.Gt7CountryStringPatch("br", 0x42327fa) == "42327fa:554e0000:42520000",
-                  "The GT7 country string patch writes the chosen code");
-            CountryStringScanChecks(folder);
-        }
-
-        // FEAT-RT-308: a synthetic PE64 finds the "UN\0\0" country literal referenced by the fallback
-        // even when its registers/call layout differs from GT7 1.71, and ignores unreferenced "UN\0\0".
-        static void CountryStringScanChecks(string folder)
-        {
-            const int pe = 0x80, opt = 0xf0, text = 0x1000, rdata = 0x2000, strRva = 0x2010;
-            byte[] exe = new byte[0x800];
-            Action<int, uint> u32 = delegate(int off, uint value) { Buffer.BlockCopy(BitConverter.GetBytes(value), 0, exe, off, 4); };
-            Action<int, ushort> u16 = delegate(int off, ushort value) { Buffer.BlockCopy(BitConverter.GetBytes(value), 0, exe, off, 2); };
-            u32(0x3c, (uint)pe);
-            Buffer.BlockCopy(new byte[] { (byte)'P', (byte)'E', 0, 0 }, 0, exe, pe, 4);
-            u16(pe + 4, 0x8664);       // IMAGE_FILE_MACHINE_AMD64
-            u16(pe + 6, 2);            // two sections
-            u16(pe + 20, (ushort)opt); // SizeOfOptionalHeader
-            u16(pe + 24, 0x2022);      // exe, large address aware
-            u16(pe + 4 + 20, 0x20b);   // PE32+
-            int table = pe + 24 + opt;
-            u32(table + 12, text); u32(table + 16, 0x200); u32(table + 20, 0x400); u32(table + 36, 0x60000020);
-            u32(table + 40 + 12, rdata); u32(table + 40 + 16, 0x200); u32(table + 40 + 20, 0x600); u32(table + 40 + 36, 0x40000040);
-            int site = 0x400 + 0x40;
-            int disp = strRva - (text + 0x40 + 7);
-            byte[] code = { 0x48, 0x8d, 0x35,
-                            (byte)disp, (byte)(disp >> 8), (byte)(disp >> 16), (byte)(disp >> 24),
-                            0xba, 4, 0, 0, 0, 0x4c, 0x89, 0xff, 0xe8, 0, 0, 0, 0 };
-            Buffer.BlockCopy(code, 0, exe, site, code.Length);
-            Buffer.BlockCopy(new byte[] { (byte)'U', (byte)'N', 0, 0 }, 0, exe, 0x600 + 0x10, 4);
-            Buffer.BlockCopy(new byte[] { (byte)'U', (byte)'N', 0, 0 }, 0, exe, 0x600 + 0x20, 4);
-            File.WriteAllBytes(Path.Combine(folder, "Gran Turismo 7.exe"), exe);
-            int[] rvas = RenderResolution.FindGt7CountryStringRvas(folder);
-            Check(rvas.Length == 2 && rvas[0] == strRva && rvas[1] == rdata + 0x20,
-                  "Finds GT7 country string literals when 1.73 no longer exposes the 1.71 LEA shape");
         }
 
         // FEAT-RT-186: a failed ZIP update restores program files, and rollback leaves newer player data alone.

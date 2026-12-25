@@ -232,7 +232,7 @@ namespace Turismo7
             Check(!current(), "Same-size edit with restored timestamp");
             Put(game, "eboot.bin", "game");
             File.WriteAllText(exe, "edited");
-            Check(current(), "A mod in the converted executable was replaced"); // FIX-GT7-330
+            Check(!current(), "Changed converted executable");
             File.WriteAllText(exe, "output");
             Put(folder, shared, merged.Replace("Value=\"02\"", "Value=\"03\""));
             Check(!current(), "Changed 1.73 profile");

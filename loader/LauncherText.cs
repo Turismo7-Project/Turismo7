@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-only
+﻿// SPDX-License-Identifier: GPL-2.0-only
 // FEAT-RT-261
 using System;
 using System.Collections.Generic;
@@ -78,18 +78,6 @@ namespace Turismo7
             { "Native renders the race at the screen's shape: wider at the Render resolution's height, taller at its width. Sharp, more pixels to draw. Stretched fits the game's 16:9 picture to the screen: fewer pixels to draw, less sharp the further the screen is from 16:9.", "O modo nativo renderiza na proporção da tela e desenha mais pixels para manter a nitidez. O modo esticado amplia a imagem 16:9 e perde nitidez conforme a proporção se afasta de 16:9." },
             { "Press F4 while playing to open the camera menu: field of view, height and distance for the cockpit, chase, bumper and bonnet views, and a field of view for every race camera.", "Durante o jogo, pressione F4 para abrir o menu de câmera. Ajuste o campo de visão, a altura e a distância das câmeras de cockpit, externa, para-choque e capô." },
             { "Check for updates at startup", "Buscar atualizações ao iniciar" },
-            { "Country / region (flag)", "País/região (bandeira)" },
-            { "The name {0} gets as your PS4 user name. Leave it empty to set it back to default. ", "O nome que {0} usa como nome de usuário do PS4. Deixe em branco para voltar ao padrão. " },
-            { "GT Sport keeps the name a save was made with. ", "No GT Sport, o save mantém o nome com que foi criado. " },
-            { "Online, your account's online ID is used instead.", "No modo online, será usado o ID online da sua conta." },
-            { "Not saved: a name is 3 to 16 letters, digits, - or _.", "Não salvo: o nome deve ter de 3 a 16 letras, números, - ou _." },
-            { "Could not save the name: ", "Não foi possível salvar o nome: " },
-            { "Could not save the country: ", "Não foi possível salvar o país: " },
-            { "The country your flag shows, for both games in this folder. Offline, GT7 shows it from the next start; Default keeps GT7's globe offline (United States online).", "O país da sua bandeira, para os dois jogos nesta pasta. No GT7 offline, a bandeira aparece a partir da próxima inicialização; Padrão mantém o globo offline (Estados Unidos no modo online)." },
-            { "This launcher does not include these libraries; the buttons fetch each vendor's own files from its GitHub page.", "Este launcher não inclui essas bibliotecas; os botões baixam os arquivos oficiais de cada fabricante no GitHub." },
-            { "SimHub 9.11.5 or later. The launcher registers the game there as \"Gran Turismo 7 (Turismo7)\" and SimHub picks it when GT7 runs. ", "SimHub 9.11.5 ou posterior. O launcher registra o jogo lá como \"Gran Turismo 7 (Turismo7)\" e o SimHub o seleciona quando o GT7 roda. " },
-
-            { "must be the same edition. Leave the update empty when your dump already includes it. Use a separate folder for each version, and run Set up after a change.", "deve ser da mesma edição. Deixe a atualização vazia se o dump já a incluir. Use uma pasta separada para cada versão e execute Preparar após qualquer mudança." },
             { "Advanced options", "Opções avançadas" },
             { "Host", "Hospedar" },
             { "Servers", "Servidores" },

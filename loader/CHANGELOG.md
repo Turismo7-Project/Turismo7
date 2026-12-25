@@ -9,18 +9,6 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
-* FIX-RT-313: GT7 mode 5/garage60 is opt-in after the 1.73 Job-thread crash reproduced in the supplied logs; aggregate 1080p/Full presets no longer enable it implicitly.
-* FIX-RT-310: GT7 offline country is passed to the renderer as the exact two-letter code (`SHADGT_OFFLINE_COUNTRY=br/us/...`), including US and calls made before `users.json` finishes loading, instead of only a flag-only `1` value.
-
-* FEAT-RT-308: GT7 offline shows the country chosen in the launcher even on 1.73: the renderer accepts the configured country while signed out (`SHADGT_OFFLINE_COUNTRY=1`), and the launcher also patches GT7's `"UN\0\0"` offline fallback literal when found, with a setup.log line for diagnostics.
-* FIX-GT7-330: Play keeps a GT7 1.73 executable edited by a mod. Only the dump, update and offline profile are compared against Set up's record; a changed input still runs Set up again.
-* FIX-GT7-331: with GT7's Race frame rate above 60 (FEAT-GT7-317), the 30 fps track cameras of the countdown, a pit stop and after the finish no longer drop to 9 fps, and the pit stop's buttons are there again.
-
-## 2.1.1 - 2026-12-25 (rc.1)
-
-- FIX-RT-307: Launcher UI branding/translation polish (RyGT -> Turismo7 in visible UI, PT-BR strings for player/country and adjusted messages) and a defensive GT7 offline country-flag patch fallback when the 1.71 fixed RVA/signature does not match.
-- FIX-RT-307: Ajustes de identidade/tradução na UI do launcher (RyGT -> Turismo7 no que é visível, PT-BR para jogador/país e mensagens ajustadas) e fallback defensivo do patch de bandeira offline do GT7 quando o RVA/assinatura fixa da 1.71 não coincide.
-
 ## 2.1.0 - 2026-12-24
 
 Imported upstream RyGT changes from `c999da42` through `2bf2ac8e` (2026-12-16 to 2026-12-24),
