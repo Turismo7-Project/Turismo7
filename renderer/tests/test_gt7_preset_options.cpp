@@ -34,7 +34,10 @@ TEST(Gt7PresetOptions, EachNameTurnsItsOptionOn) {
 }
 
 TEST(Gt7PresetOptions, AllAndNone) {
-    EXPECT_EQ(ParseList("all").on, uint32_t{All});
+    // FIX-RT-313: aggregate presets keep high-quality mode 5 off until explicitly requested.
+    EXPECT_EQ(ParseList("all").on, uint32_t{All & ~Garage60});
+    EXPECT_EQ(ParseList("full").on, uint32_t{All & ~Garage60});
+    EXPECT_EQ(ParseList("all,garage60").on, uint32_t{All});
     EXPECT_EQ(ParseList("none").on, 0u);
     EXPECT_EQ(ParseList("").on, 0u);
     // "none" adds nothing; it does not reset what came before.

@@ -574,6 +574,10 @@ namespace Turismo7
                   "Only GT7 has the two additional effects");
             pro.SelectedIndex = 2;
             Check(scene.Enabled && !checker.Checked, "Pro with a 1080p TV allows fixed resolution");
+            if (!gts) {
+                Check(!((System.Windows.Forms.CheckBox)graphics.Controls.Find("ps4_pro_garage60", true).Single()).Checked,
+                      "1080p TV mode keeps high-quality garage 60 off until selected explicitly");
+            }
             pro.SelectedIndex = 1;
             Check(!scene.Enabled && preview.Text.Contains("checkerboard"), "Pro with a 4K TV owns the scene");
             Check(warning.Text.Contains("DLSS") && warning.Text.Contains("Game default") &&

@@ -9,6 +9,7 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+* FIX-RT-313: GT7 mode 5/garage60 is opt-in after the 1.73 Job-thread crash reproduced in the supplied logs; aggregate 1080p/Full presets no longer enable it implicitly.
 * FIX-RT-310: GT7 offline country is passed to the renderer as the exact two-letter code (`SHADGT_OFFLINE_COUNTRY=br/us/...`), including US and calls made before `users.json` finishes loading, instead of only a flag-only `1` value.
 
 * FEAT-RT-308: GT7 offline shows the country chosen in the launcher even on 1.73: the renderer accepts the configured country while signed out (`SHADGT_OFFLINE_COUNTRY=1`), and the launcher also patches GT7's `"UN\0\0"` offline fallback literal when found, with a setup.log line for diagnostics.
