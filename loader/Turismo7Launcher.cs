@@ -4497,10 +4497,11 @@ namespace Turismo7
             env["SHADGT_OFFLINE_COUNTRY"] = country.ToLowerInvariant();
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
             int[] stringRvas = RenderResolution.FindGt7CountryStringRvas(root);
+            // FEAT-RT-312: exact UN literal fallback for GT7 1.73 layouts that do not expose the 1.71 LEA shape.
             foreach (int strRva in stringRvas) {
                 string patch = PlayerProfile.Gt7CountryStringPatch(country, strRva);
                 env["SHADGT_PATCH"] = String.IsNullOrEmpty(env["SHADGT_PATCH"]) ? patch : env["SHADGT_PATCH"] + "," + patch;
-                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": patching GT7 UN string at RVA 0x" + strRva.ToString("x") + ".");
+                AppendSetupLog(root, GameInfo.GT7.TitleId, "Country " + country.ToUpperInvariant() + ": patching GT7 UN string at RVA 0x" + strRva.ToString("x") + " (1.73/exact-literal fallback).");
             }
             if (stringRvas.Length > 0) return;
             int rva = PlayerProfile.Gt7CountryRva;

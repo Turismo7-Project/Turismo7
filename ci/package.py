@@ -44,6 +44,7 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     ('docs/RELEASE-2.1.1-rc.5.md', 'Turismo7-2.1.1-rc.5.md'),  # FIX-RT-310
                     ('docs/RELEASE-2.1.1-rc.6.md', 'Turismo7-2.1.1-rc.6.md'),  # FIX-RT-311
                     ('docs/RELEASE-2.1.1-rc.7.md', 'Turismo7-2.1.1-rc.7.md'),  # FIX-RT-311
+                    ('docs/RELEASE-2.1.1-rc.8.md', 'Turismo7-2.1.1-rc.8.md'),  # FEAT-RT-312
                     # FEAT-RT-271: ship both volume levels in every launcher update.
                     *((f'loader/launcher/sounds/{cue}{level}.wav', f'launcher/sounds/{cue}{level}.wav')
                       for cue in ('Move', 'Select', 'Back', 'Slider', 'Start') for level in (1, 2)),
