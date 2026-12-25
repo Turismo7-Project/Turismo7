@@ -38,7 +38,7 @@ namespace Turismo7
         /// folder; until then (and for a copy started by hand) both names count.
         public string LegacyExeName;
         public string LegacyProcessName;
-        public string Product;      // "RyGT" for both (FIX-RT-010: one launcher, one name in its UI)
+        public string Product;      // "Turismo7" for both (FIX-RT-010 / FIX-RT-315: one launcher, one name in its UI)
         public string WindowTitle;
         /// The launcher's accent while this game is picked: red for GT Sport, graphite for GT7. FEAT-RT-256.
         public Color Accent, AccentHover, AccentText;

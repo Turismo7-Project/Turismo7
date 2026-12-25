@@ -395,7 +395,7 @@ namespace Turismo7
                     return new ReleaseInfo
                     {
                         Artifact = true, Version = version, Tag = sha, Built = created, Commit = sha, RendererCommit = rendererSha,
-                        Name = "RyGT " + Display(version),
+                        Name = "Turismo7 " + Display(version), // FIX-RT-315
                         Notes = CommitNotes(run, "Built " + (when.Length >= 16 ? when.Substring(0, 16) + " UTC" : when) + " from " +
                                 Branch + " (" + sha.Substring(0, 8) + ")."),
                         ZipName = NightlyPrefix + sha.Substring(0, 8) + ".zip",

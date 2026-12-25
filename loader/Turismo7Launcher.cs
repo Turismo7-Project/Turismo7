@@ -16,7 +16,7 @@ using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: System.Reflection.AssemblyCopyright("Copyright © 2026 RyGT-Team")]
+[assembly: System.Reflection.AssemblyCopyright("Copyright © 2026 Turismo7")] // FIX-RT-315
 [assembly: System.Reflection.AssemblyDescription("Gran Turismo Sport and Gran Turismo 7 launcher for Windows")]
 
 namespace Turismo7
@@ -2887,7 +2887,7 @@ namespace Turismo7
                 files.Controls.Add(found);
                 files.Controls.Add(Hint("Supported: US (CUSA24769) and Europe (CUSA24767), with update 1.73 or 1.71. " +
                                         "1.73 is recommended if you have it. The launcher recognizes your version from the folders: base game and update " +
-                                        "must be the same edition. Leave the update empty when your dump already includes it. Use a separate RyGT folder for each version, and run Set up after a change."));
+                                        "must be the same edition. Leave the update empty when your dump already includes it. Use a separate Turismo7 folder for each version, and run Set up after a change.")); // FIX-RT-315
             }
             if (game == GameKind.GT7) AddSophyFolder(files, ready);
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
@@ -5980,7 +5980,7 @@ namespace Turismo7
                 if (args.Any(a => a == "--setup" || a == "--recomp-setup" || a == "--allow-firewall" ||
                     a == "--prepare" || a.StartsWith("--snapshot", StringComparison.Ordinal)))
                     Console.Error.WriteLine(message);
-                else MessageBox.Show(message, "RyGT Launcher", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                else MessageBox.Show(message, LauncherVersion.Product, MessageBoxButtons.OK, MessageBoxIcon.Error); // FIX-RT-315
                 return 1;
             }
         }

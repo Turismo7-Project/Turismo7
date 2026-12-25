@@ -104,8 +104,8 @@ There is one active progress file, `gt7save.bin`, and one `milestones.bin`.
   Choose the matching game and run **Set up** before Play. Restoring 1.71 returns
   to the saved point in time. Later progress stays in the return snapshot.
   Unknown layouts can be archived but cannot be converted or activated automatically.
-- **Choose folder** creates a new `CUSA24769` under a folder outside RyGT
-  on a fixed local NTFS volume. RyGT verifies the copy and a Windows junction at the
+- **Choose folder** creates a new `CUSA24769` under a folder outside Turismo7
+  on a fixed local NTFS volume. Turismo7 verifies the copy and a Windows junction at the
   normal location. **Use default folder** copies the live files back.
   Earlier backups stay with their original storage. A linked current folder requires
   the same drive and a matching location record. Avoid externally managed links.

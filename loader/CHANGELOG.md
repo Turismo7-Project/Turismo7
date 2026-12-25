@@ -9,6 +9,8 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FIX-RT-315 · Replaced the remaining user-visible RyGT mentions in the launcher (including the Rig tab's SimHub registration, GT7 messages, dialogs, assembly copyright and PT-BR hints) with Turismo7. Technical switch names, config filenames, `/rygt/` routes, `X-RyGT-*` headers, `RyGTServer`, upstream authorship and ticket IDs are unchanged.
+
 ## 2.1.0 - 2026-12-24
 
 Imported upstream RyGT changes from `c999da42` through `2bf2ac8e` (2026-12-16 to 2026-12-24),
