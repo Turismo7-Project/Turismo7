@@ -75,17 +75,17 @@ static void FillCountryCodeFromProfile(Libraries::UserService::OrbisUserServiceU
 // FEAT-RT-308: GT7 builds its player profile's country from sceNpGetAccountCountryA. Signed out,
 // the NP libraries answer SIGNED_OUT and GT7 falls back to "UN" (a globe instead of the chosen
 // flag). SHADGT_OFFLINE_COUNTRY=1 lets the configured country be returned while signed out.
-static bool OfflineCountryEnabled() {
-    const char* env = std::getenv("SHADGT_OFFLINE_COUNTRY");
-    // FIX-RT-310: rc.5 uses the exact two-letter code; "1" remains accepted for older launchers.
-    return env != nullptr && (env[0] == '1' || OfflineCountryCodeChosen());
-}
-
 static bool OfflineCountryCodeChosen() {
     const char* chosen = std::getenv("SHADGT_OFFLINE_COUNTRY");
     return chosen != nullptr && std::strlen(chosen) == 2 &&
            std::isalpha(static_cast<unsigned char>(chosen[0])) &&
            std::isalpha(static_cast<unsigned char>(chosen[1])));
+}
+
+static bool OfflineCountryEnabled() {
+    const char* env = std::getenv("SHADGT_OFFLINE_COUNTRY");
+    // FIX-RT-310: rc.5 uses the exact two-letter code; "1" remains accepted for older launchers.
+    return env != nullptr && (env[0] == '1' || OfflineCountryCodeChosen());
 }
 
 static bool HasValidProfileCountry(Libraries::UserService::OrbisUserServiceUserId user_id) {

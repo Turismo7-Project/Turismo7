@@ -14,8 +14,8 @@ namespace Turismo7
         public const string Product = "Turismo7";
         // FEAT-RT-270: Turismo7 2.0
         public const string Value = "2.1.1";
-        // FIX-RT-310: RC.5 sends the exact selected GT7 offline country to NP calls.
-        public const string Prerelease = "rc.5";
+        // FIX-RT-311: RC.6 fixes the RC.5 NP compile error and includes Garage Viewer safeguards.
+        public const string Prerelease = "rc.6";
         public const string Semantic = Value + "-" + Prerelease;
         public const string Banner = Product + " " + Semantic;
     }
