@@ -14,8 +14,8 @@ namespace Turismo7
         public const string Product = "Turismo7";
         // FEAT-RT-270: Turismo7 2.0
         public const string Value = "2.1.1";
-        // PERF-SGT-497: RC.4 includes the updated GT7/GT Sport PGO profile and upstream run fixes.
-        public const string Prerelease = "rc.4";
+        // FIX-RT-310: RC.5 sends the exact selected GT7 offline country to NP calls.
+        public const string Prerelease = "rc.5";
         public const string Semantic = Value + "-" + Prerelease;
         public const string Banner = Product + " " + Semantic;
     }

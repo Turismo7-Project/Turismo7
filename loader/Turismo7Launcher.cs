@@ -4490,9 +4490,11 @@ namespace Turismo7
         static void ApplyGt7Country(ProcessStartInfo start, string root)
         {
             string country = OnlinePlay.PlayerCountry(root);
-            if (country == PlayerProfile.DefaultCountry || !PlayerProfile.KnownCountry(country)) return;
+            if (!PlayerProfile.KnownCountry(country)) return;
             var env = start.EnvironmentVariables;
-            env["SHADGT_OFFLINE_COUNTRY"] = "1";
+            // FIX-RT-310: pass the exact selected code, including US, instead of only a "1" flag.
+            // The renderer uses this value before its saved profile is available to GT7's NP calls.
+            env["SHADGT_OFFLINE_COUNTRY"] = country.ToLowerInvariant();
             if (!App0Layout.FileContains(Path.Combine(root, SwitchWalker.RendererFile), "SHADGT_PATCH\0")) return;
             int[] stringRvas = RenderResolution.FindGt7CountryStringRvas(root);
             foreach (int strRva in stringRvas) {

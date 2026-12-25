@@ -36,8 +36,10 @@ uint32_t Parse(std::string_view list, OnUnknown&& on_unknown) {
             item.remove_suffix(1);
         }
         bool known = item.empty() || item == "none";
-        if (item == "all") {
-            on = All;
+        if (item == "all" || item == "full") {
+            // FIX-RT-311: Garage60 is intentionally excluded from aggregate presets.
+            // It changes GT7 mode 5 while environments are switched and can crash Job threads.
+            on = All & ~Garage60;
             known = true;
         }
         for (const auto& [name, bit] : kNames) {
