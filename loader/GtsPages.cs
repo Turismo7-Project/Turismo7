@@ -577,7 +577,7 @@ namespace Turismo7
             librariesCard.Controls.Add(new SettingRow("AMD FSR 4 (Radeon RX 6000 and newer)", fsr4Download));
             librariesCard.Controls.Add(new SettingRow("NVIDIA DLSS and Streamline (RTX cards)", nvidiaDownload));
             librariesCard.Controls.Add(new SettingRow("Your own NVIDIA DLSS files", addDlss));
-            librariesCard.Controls.Add(Hint("RyGT does not include these libraries; the buttons fetch each vendor's own files from its GitHub page."));
+            librariesCard.Controls.Add(Hint(Translate("This launcher does not include these libraries; the buttons fetch each vendor's own files from its GitHub page.")));
 
             var performanceCard = Section(graphicsPage, "Performance");
             foreach (var box in new[] { wet, mirror })
@@ -1014,7 +1014,7 @@ namespace Turismo7
                 CopyDirectory(font2Dir, Path.Combine(root, "sys", "common", "font2"));
             }
 
-            // 5. The shader folder every RyGT folder shares.
+            // 5. The shader folder every Turismo7 folder shares.
             UsePortableShaderCache();
 
             GameBuildIntegrity.Record(Exe);
@@ -1197,7 +1197,7 @@ namespace Turismo7
             string exe = GameInfo.GTSport.ExePath(root); // FEAT-RT-082
             // Preserve GT Sport metadata while migrating the launcher publisher field from older installs.
             try { GameExe.ApplyVersionInfo(exe); } catch (Exception e) { AppendSetupLog(root, GameInfo.GTSport.TitleId, "Could not update game publisher metadata: " + e.Message); }
-            // Folders set up by an earlier RyGT launcher get the icon and Windows subsystem now.
+            // Folders set up by an earlier launcher get the icon and Windows subsystem now.
             try { if (!GameExe.IsPrepared(exe)) GameExe.Prepare(exe); } catch { }
             ThreadPool.QueueUserWorkItem(delegate { AmdSoftware.EnsureGameEntry(root, exe); });
             ThreadPool.QueueUserWorkItem(delegate

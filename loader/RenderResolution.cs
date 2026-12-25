@@ -28,6 +28,74 @@ namespace Turismo7
             catch (Exception) { return false; }
         }
 
+        internal static string ReadGameHex(string root, bool gt7, int rva, int bytes)
+        {
+            try {
+                using (var exe = new BinaryReader(File.OpenRead(GameExePath(root, gt7)))) {
+                    var file = exe.BaseStream;
+                    file.Position = 0x3c;
+                    long header = exe.ReadUInt32();
+                    file.Position = header + 6;
+                    int sections = exe.ReadUInt16();
+                    file.Position = header + 20;
+                    long table = header + 24 + exe.ReadUInt16();
+                    for (int i = 0; i < sections; ++i) {
+                        file.Position = table + i * 40 + 12;
+                        long va = exe.ReadUInt32();
+                        long size = exe.ReadUInt32();
+                        long raw = exe.ReadUInt32();
+                        if (rva < va || rva + bytes > va + size) continue;
+                        file.Position = raw + rva - va;
+                        var data = exe.ReadBytes(bytes);
+                        if (data.Length != bytes) return null;
+                        var sb = new System.Text.StringBuilder(bytes * 2);
+                        foreach (byte b in data) sb.Append(b.ToString("x2"));
+                        return sb.ToString();
+                    }
+                }
+            } catch (Exception) { }
+            return null;
+        }
+
+        // FEAT-RT-154: GT7 1.73 moved code, so the country fallback site may not be at the 1.71 RVA.
+        // Scan for the same instruction shape: lea rsi,[rip+disp32]; mov edx,4; mov rdi,r15; call rel32.
+        internal static int FindGt7CountryPatchRva(string root)
+        {
+            try {
+                using (var exe = new BinaryReader(File.OpenRead(GameExePath(root, true)))) {
+                    var file = exe.BaseStream;
+                    file.Position = 0x3c;
+                    long header = exe.ReadUInt32();
+                    file.Position = header + 6;
+                    int sections = exe.ReadUInt16();
+                    file.Position = header + 20;
+                    long table = header + 24 + exe.ReadUInt16();
+                    for (int i = 0; i < sections; ++i) {
+                        file.Position = table + i * 40 + 12;
+                        long va = exe.ReadUInt32();
+                        long size = exe.ReadUInt32();
+                        long raw = exe.ReadUInt32();
+                        if (size < 20) continue;
+                        byte[] buf = new byte[size];
+                        file.Position = raw;
+                        if (file.Read(buf, 0, buf.Length) != buf.Length) continue;
+                        for (int j = 0; j + 20 <= buf.Length; ++j) {
+                            if (buf[j] == 0x48 && buf[j + 1] == 0x8d && buf[j + 2] == 0x35 &&
+                                buf[j + 7] == 0xba && buf[j + 8] == 0x04 && buf[j + 9] == 0x00 && buf[j + 10] == 0x00 && buf[j + 11] == 0x00 &&
+                                buf[j + 12] == 0x4c && buf[j + 13] == 0x89 && buf[j + 14] == 0xff &&
+                                buf[j + 15] == 0xe8) {
+                                // The replacement's relative jump (-646 bytes from jmp-next) must land inside this section.
+                                long site = va + j;
+                                long target = site + 7 + 5 - 646;
+                                if (target >= va && target < va + size) return (int)site;
+                            }
+                        }
+                    }
+                }
+            } catch (Exception) { }
+            return -1;
+        }
+
         internal static readonly string[] DlssModes = { "auto", "native", "quality", "balanced", "performance", "ultra_performance" };
         internal static readonly string[] DlssLabels = { "Auto", "DLAA (native resolution)", "Quality", "Balanced", "Performance", "Ultra Performance" };
 

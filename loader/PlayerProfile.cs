@@ -33,7 +33,7 @@ namespace Turismo7
         // account (account +0x5e, through vfunc 0x30bdfe0). Offline that country is empty, so it
         // writes "UN" (the literal at 0x42327fa), and the race list, results and helmet draw a
         // globe for it; the race entries are rebuilt from this profile. The patch makes that
-        // fallback write the chosen country instead: at 0x3946750, in place of
+        // fallback write the chosen country instead: at 0x3946750 (GT7 1.71), in place of
         // lea rsi, ["UN"]; mov edx, 4; mov rdi, r15; call memcpy, it does
         // mov dword [r15], "<CC>\0\0"; jmp 0x39464d6 (where the memcpy returns to). An account
         // with a country of its own (online) still gives its own. RVA = eboot address + 0x10000.
@@ -41,12 +41,21 @@ namespace Turismo7
         public const string Gt7CountryOriginal = "488d35a3c08e00ba040000004c89ffe8fcea4000";
 
         /// The SHADGT_PATCH entry that makes GT7's offline profile carry this country (e.g. "ca").
-        public static string Gt7CountryPatch(string country)
+        public static string Gt7CountryPatch(string country, int rva, string originalHex)
         {
             string code = country.ToUpperInvariant();
             if (code.Length != 2 || !KnownCountry(country.ToLowerInvariant())) throw new ArgumentException("not a country code: " + country);
-            return Gt7CountryRva.ToString("x") + ":" + Gt7CountryOriginal + ":41c707" +
-                   ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000e97afdffff0f1f840000000000";
+            // 1.71: keep the original FEAT-RT-154 bytes exactly (including its fixed continuation jump).
+            // Other/scanned layouts: same 20-byte replacement but jump to the end of the replaced block.
+            string jmp = (rva == Gt7CountryRva && string.Equals(originalHex, Gt7CountryOriginal, StringComparison.OrdinalIgnoreCase))
+                ? "e97afdffff" : "e908000000";
+            return rva.ToString("x") + ":" + originalHex + ":41c707" +
+                   ((int)code[0]).ToString("x2") + ((int)code[1]).ToString("x2") + "0000" + jmp + "0f1f840000000000";
+        }
+
+        public static string Gt7CountryPatch(string country)
+        {
+            return Gt7CountryPatch(country, Gt7CountryRva, Gt7CountryOriginal);
         }
 
         /// ISO 3166-1 alpha-2 codes (lowercase, as PSN gives them) and their English names.
@@ -139,14 +148,14 @@ namespace Turismo7
         /// FEAT-RT-154: the Game page's Player section (PlayerProfile).
         void AddPlayerSettings(TableLayoutPanel page)
         {
-            var section = Section(page, "Player");
+            var section = Section(page, Translate("Player"));
 
             // The name: saved as you type while it is a valid online ID, or empty (the default).
             var field = new Card(Dark.Field) { AutoSize = false, Size = new Size(240, 30), Radius = 3, Edge = Color.Empty, Padding = new Padding(10, 7, 10, 4), Margin = new Padding(0) };
             var name = new TextBox { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, Margin = new Padding(0), MaxLength = 16, Name = "PlayerName" };
             name.Text = ReadStringSetting("General", "player_names", "").Split(',')[0].Trim();
             field.Controls.Add(name);
-            section.Controls.Add(new SettingRow("Player name", field));
+            section.Controls.Add(new SettingRow(Translate("Player name"), field));
             var nameHint = Hint("");
             bool edited = false; // a stored name (GT7's "Player 1", one from the ports window) is shown as it is until edited
             Action showNameHint = delegate
@@ -154,10 +163,10 @@ namespace Turismo7
                 string text = name.Text.Trim();
                 bool ok = !edited || text.Length == 0 || PlayerProfile.ValidName(text);
                 nameHint.ForeColor = ok ? Dark.DimText : Dark.AccentText;
-                nameHint.Text = !ok ? "Not saved: a name is 3 to 16 letters, digits, - or _."
-                    : "The name " + info.Short + " gets as your PS4 user name. Leave it empty to set it back to default. " +
-                      (target == GameKind.GTSport ? "GT Sport keeps the name a save was made with. " : "") +
-                      "Online, your account's online ID is used instead.";
+                nameHint.Text = !ok ? Translate("Not saved: a name is 3 to 16 letters, digits, - or _.")
+                    : string.Format(Translate("The name {0} gets as your PS4 user name. Leave it empty to set it back to default. "), info.Short) +
+                      (target == GameKind.GTSport ? Translate("GT Sport keeps the name a save was made with. ") : "") +
+                      Translate("Online, your account's online ID is used instead.");
             };
             showNameHint();
             name.TextChanged += delegate
@@ -167,14 +176,14 @@ namespace Turismo7
                 string text = name.Text.Trim();
                 if (text.Length != 0 && !PlayerProfile.ValidName(text)) return;
                 try { WriteSetting("General", "player_names", PlayerProfile.WithFirstName(ReadStringSetting("General", "player_names", ""), text)); }
-                catch (Exception e) { nameHint.ForeColor = Dark.AccentText; nameHint.Text = "Could not save the name: " + e.Message; }
+                catch (Exception e) { nameHint.ForeColor = Dark.AccentText; nameHint.Text = Translate("Could not save the name: ") + e.Message; }
             };
             section.Controls.Add(nameHint);
 
             // The country: player 1's np_country in user\users.json.
             var country = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260, FlatStyle = FlatStyle.Flat, Name = "PlayerCountry", MaxDropDownItems = 20 };
             var choices = PlayerProfile.CountryChoices();
-            choices.Insert(0, new KeyValuePair<string, string>("", "Default"));
+            choices.Insert(0, new KeyValuePair<string, string>("", Translate("Default")));
             country.Items.AddRange(choices.Select(c => (object)c.Value).ToArray());
             string stored = OnlinePlay.PlayerCountry(root);
             int index = choices.FindIndex(c => c.Key == stored);
@@ -183,10 +192,10 @@ namespace Turismo7
             {
                 string code = country.SelectedIndex > 0 ? choices[country.SelectedIndex].Key : PlayerProfile.DefaultCountry;
                 try { OnlinePlay.SetPlayerCountry(root, code); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the country: " + e.Message); }
+                catch (Exception e) { MessageBox.Show(this, Translate("Could not save the country: ") + e.Message); }
             };
-            section.Controls.Add(new SettingRow("Country / region (flag)", country));
-            section.Controls.Add(Hint("The country your flag shows, for both games in this folder. Offline, GT7 shows it from the next start; Default keeps GT7's globe offline (United States online)."));
+            section.Controls.Add(new SettingRow(Translate("Country / region (flag)"), country));
+            section.Controls.Add(Hint(Translate("The country your flag shows, for both games in this folder. Offline, GT7 shows it from the next start; Default keeps GT7's globe offline (United States online).")));
         }
     }
 }

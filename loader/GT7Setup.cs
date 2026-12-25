@@ -80,7 +80,7 @@ namespace Turismo7
         {
             string path = Path.Combine(root,"libs",Name);
             if (!Complete(path))
-                throw new InvalidDataException("GT7 1.73 cannot load all 44 MOZA functions. Install the matching RyGT runtime with the Windows MOZA placeholder.");
+                throw new InvalidDataException("GT7 1.73 cannot load all 44 MOZA functions. Install the matching Turismo7 runtime with the Windows MOZA placeholder.");
         }
 
         // Startup imports resolve against libs. The later /app0 request goes through
@@ -94,7 +94,7 @@ namespace Turismo7
             if (!Directory.Exists(Path.Combine(top,"sce_module")) ||
                 (File.GetAttributes(top) & FileAttributes.ReparsePoint) != 0 ||
                 (File.GetAttributes(Directory.GetParent(Path.GetFullPath(top)).FullName) & FileAttributes.ReparsePoint) != 0)
-                throw new InvalidDataException("Check the local RyGT app0 folder and run Set up GT7.");
+                throw new InvalidDataException("Check the local app0 folder and run Set up GT7.");
             var bytes = File.ReadAllBytes(source);
             if (Count(bytes)!=Required.Length) throw new InvalidDataException("The Windows MOZA library changed during setup.");
             string hash = GameLayout.Sha256(bytes);

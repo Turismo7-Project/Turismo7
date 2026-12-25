@@ -12,6 +12,7 @@
 | Versão | Indicação | Arquivos |
 | --- | --- | --- |
 | **2.1.0 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-2.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.0) |
+| **2.1.1-rc.1 · RC** | Build de validação (UI/PT-BR do launcher + fallback da bandeira do GT7) | [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.1-rc.1) |
 
 [2.1.0 · GT7 1.73, rig e integração upstream](docs/RELEASE-2.1.0.md) ·
 [2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) ·
