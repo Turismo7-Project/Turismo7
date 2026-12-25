@@ -97,7 +97,6 @@ namespace Turismo7
         {
             "SHADGT_GT7_TORQUE_UNIT", "SHADGT_GT7_POWER_UNIT", // FEAT-GT7-275
             "SHADGT_GT7_WEIGHT_UNIT", // FEAT-GT7-998: Display > Weight unit
-            "SHADGT_GT7_CAR_VIEWER_60", // FIX-RT-311: separate experimental Garage Viewer 60 fps gate
             // Set by GT7's StartGame every time (from its own settings); the Advanced page would only
             // override them. The ones it sets only when an option is checked (RYGT_MANIFEST_*,
             // RYGT_COMPILE_PACK) stay listed.

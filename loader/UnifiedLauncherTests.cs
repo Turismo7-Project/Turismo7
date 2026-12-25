@@ -570,16 +570,10 @@ namespace Turismo7
             var checker = (System.Windows.Forms.CheckBox)graphics.Controls.Find("ps4_pro_checkerboard", true).Single();
             bool gts = game.Kind == GameKind.GTSport;
             Check(graphics.Controls.Find("ps4_pro_garage60", true).Length == (gts ? 0 : 1) &&
-                  graphics.Controls.Find("ps4_pro_car_viewer60", true).Length == (gts ? 0 : 1) &&
                   graphics.Controls.Find("ps4_pro_replay_blur", true).Length == (gts ? 0 : 1),
-                  "Only GT7 has the additional garage and replay effects");
+                  "Only GT7 has the two additional effects");
             pro.SelectedIndex = 2;
             Check(scene.Enabled && !checker.Checked, "Pro with a 1080p TV allows fixed resolution");
-            if (!gts) {
-                Check(!((System.Windows.Forms.CheckBox)graphics.Controls.Find("ps4_pro_garage60", true).Single()).Checked &&
-                      !((System.Windows.Forms.CheckBox)graphics.Controls.Find("ps4_pro_car_viewer60", true).Single()).Checked,
-                      "1080p TV mode keeps garage 60 and Car Viewer 60 off by default");
-            }
             pro.SelectedIndex = 1;
             Check(!scene.Enabled && preview.Text.Contains("checkerboard"), "Pro with a 4K TV owns the scene");
             Check(warning.Text.Contains("DLSS") && warning.Text.Contains("Game default") &&
@@ -1895,7 +1889,8 @@ namespace Turismo7
             Buffer.BlockCopy(new byte[] { (byte)'U', (byte)'N', 0, 0 }, 0, exe, 0x600 + 0x20, 4);
             File.WriteAllBytes(Path.Combine(folder, "Gran Turismo 7.exe"), exe);
             int[] rvas = RenderResolution.FindGt7CountryStringRvas(folder);
-            Check(rvas.Length == 1 && rvas[0] == strRva, "Finds the referenced GT7 country string in a new layout");
+            Check(rvas.Length == 2 && rvas[0] == strRva && rvas[1] == rdata + 0x20,
+                  "Finds GT7 country string literals when 1.73 no longer exposes the 1.71 LEA shape");
         }
 
         // FEAT-RT-186: a failed ZIP update restores program files, and rollback leaves newer player data alone.

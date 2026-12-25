@@ -100,10 +100,20 @@ namespace Turismo7
                         long va = exe.ReadUInt32();
                         long size = exe.ReadUInt32();
                         long raw = exe.ReadUInt32();
-                        if ((flags & 0x20000000) == 0 || size < 16) continue; // IMAGE_SCN_MEM_EXECUTE
+                        if (size < 4) continue; // FEAT-RT-312: exact UN\0\0 literals may be in any PE section
                         byte[] buf = new byte[size];
                         file.Position = raw;
                         if (file.Read(buf, 0, buf.Length) != buf.Length) continue;
+                        // FEAT-RT-312: GT7 1.73 moved or changed the fallback instructions.
+                        // If the LEA shape is not present, scan the section itself for the exact
+                        // four-byte `UN\0\0` country fallback literal.
+                        for (int j = 0; j + 4 <= buf.Length; ++j) {
+                            if (buf[j] == (byte)'U' && buf[j + 1] == (byte)'N' &&
+                                buf[j + 2] == 0 && buf[j + 3] == 0) {
+                                int strRva = (int)(va + j);
+                                if (!found.Contains(strRva)) found.Add(strRva);
+                            }
+                        }
                         for (int j = 0; j + 7 <= buf.Length; ++j) {
                             if (buf[j] != 0x48 || buf[j + 1] != 0x8d || (buf[j + 2] & 0xc7) != 0x05) continue;
                             int disp = BitConverter.ToInt32(buf, j + 3);

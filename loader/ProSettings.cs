@@ -74,7 +74,7 @@ namespace Turismo7
             public ProOption(string token, string label, bool gt7Only = false)
             {
                 Key = "ps4_pro_" + token;
-                Token = token == "replay_blur" ? "replayblur" : token == "car_viewer60" ? "car_viewer60" : token;
+                Token = token == "replay_blur" ? "replayblur" : token;
                 Label = label;
                 Gt7Only = gt7Only;
             }
@@ -87,7 +87,6 @@ namespace Turismo7
             new ProOption("replays60", "Replays and photo mode at 60 FPS"),
             new ProOption("replay_blur", "Extra blur in replays and photo mode", true),
             new ProOption("garage60", "High-quality garage scenes at 60 FPS", true),
-            new ProOption("car_viewer60", "Garage Viewer environment transitions at 60 FPS (experimental)", true),
             new ProOption("lod", "Extend level-of-detail distance by 1.3×")
         };
 
@@ -119,8 +118,7 @@ namespace Turismo7
             if (game == GameKind.GTSport) env["SHADGT_PS4_PRO"] = tv1080 ? "1080" : pro ? "2160" : "0";
             string extras = null;
             if (mode == "custom" || mode == "full") {
-                var enabled = ProOptionsFor(game).Skip(1).Where(o => o.Token != "car_viewer60" &&
-                    (mode == "full" || Equals(setting(o.Key), true)));
+                var enabled = ProOptionsFor(game).Skip(1).Where(o => mode == "full" || Equals(setting(o.Key), true));
                 extras = string.Join(",", enabled.Select(o => o.Token));
                 if (extras.Length == 0) extras = "none";
             }
@@ -128,10 +126,6 @@ namespace Turismo7
             foreach (string prefix in new[] { "SHADGT_", "RYGT_" }) {
                 if (tv1080) env[prefix + "NEO_TV"] = "1080"; else env.Remove(prefix + "NEO_TV");
                 if (extras != null) env[prefix + "NEO_EXTRAS"] = extras; else env.Remove(prefix + "NEO_EXTRAS");
-                bool carViewer60 = game == GameKind.GT7 &&
-                    Equals(setting("ps4_pro_car_viewer60"), true);
-                if (carViewer60) env["SHADGT_GT7_CAR_VIEWER_60"] = "1";
-                else env.Remove("SHADGT_GT7_CAR_VIEWER_60");
             }
         }
 
@@ -214,12 +208,8 @@ namespace Turismo7
                 int p = proMode.SelectedIndex;
                 if (p == 4) return;
                 proApplying = true;
-                for (int i = 0; i < proBoxes.Length; i++) {
-                    bool experimentalViewer = proBoxes[i].Name == "ps4_pro_car_viewer60";
-                    bool garageSafeDefault = proBoxes[i].Name == "ps4_pro_garage60";
-                    proBoxes[i].Checked = (garageSafeDefault || experimentalViewer) ? false :
-                        (p == 3 || (p == 1 && i == 0) || (p == 2 && i != 0));
-                }
+                for (int i = 0; i < proBoxes.Length; i++)
+                    proBoxes[i].Checked = p == 3 || (p == 1 && i == 0) || (p == 2 && i != 0);
                 proApplying = false;
             };
             // The mode the boxes make: none PS4, the checkerboard alone 4K TV, the other effects 1080p TV, all options
@@ -227,17 +217,12 @@ namespace Turismo7
             Func<int> proModeOfBoxes = delegate
             {
                 int others = 0;
-                for (int i = 1; i < proBoxes.Length; i++) {
-                    if (proBoxes[i].Checked && proBoxes[i].Name != "ps4_pro_garage60" &&
-                        proBoxes[i].Name != "ps4_pro_car_viewer60") others++;
-                }
-                bool garage60 = target == GameKind.GT7 && proBoxes.Any(box => box.Name == "ps4_pro_garage60" && box.Checked);
-                bool carViewer60 = target == GameKind.GT7 && proBoxes.Any(box => box.Name == "ps4_pro_car_viewer60" && box.Checked);
+                for (int i = 1; i < proBoxes.Length; i++) if (proBoxes[i].Checked) others++;
                 bool checkerboard = proBoxes[0].Checked;
-                if (!checkerboard && others == 0 && !garage60 && !carViewer60) return 0;
-                if (checkerboard && others == 0 && !garage60 && !carViewer60) return 1;
-                if (!checkerboard && others == proBoxes.Length - 3 && !garage60 && !carViewer60) return 2;
-                if (checkerboard && others == proBoxes.Length - 3 && !garage60 && !carViewer60) return 3;
+                if (!checkerboard && others == 0) return 0;
+                if (checkerboard && others == 0) return 1;
+                if (!checkerboard && others == proBoxes.Length - 1) return 2;
+                if (checkerboard && others == proBoxes.Length - 1) return 3;
                 return 4;
             };
             foreach (var box in proBoxes)
