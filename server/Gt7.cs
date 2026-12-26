@@ -681,7 +681,24 @@ namespace Turismo7.Server
                 if (path == "/room/update_info" || path == "/room/update_ticket")
                 {
                     foreach (var field in body)
-                        if (field.Key != "room_id") room[field.Key] = field.Value;
+                    {
+                        // FIX-RT-322: search and detail use the entry, not the public room.
+                        if (field.Key == "room_id" || field.Key == "owner") continue;
+                        if (field.Key == "search_criteria" || field.Key == "app_data") {
+                            entry[field.Key] = field.Value;
+                            continue;
+                        }
+                        if (field.Key == "attributes") {
+                            var changes = field.Value as Dictionary<string, object>;
+                            if (changes == null) continue;
+                            var previous = Field(room, "attributes") as Dictionary<string, object>;
+                            var merged = previous == null ? new Dictionary<string, object>() : new Dictionary<string, object>(previous);
+                            foreach (var change in changes) merged[change.Key] = change.Value;
+                            room["attributes"] = merged;
+                            continue;
+                        }
+                        room[field.Key] = field.Value;
+                    }
                     room["last_updated"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
                     SaveRooms();
                 }
@@ -756,6 +773,8 @@ namespace Turismo7.Server
                     {
                         object value = condition.Key.StartsWith("search_criteria.", StringComparison.Ordinal)
                             ? Field(entry["search_criteria"], condition.Key.Substring("search_criteria.".Length))
+                            : condition.Key.StartsWith("attributes.", StringComparison.Ordinal)
+                            ? Field(room["attributes"], condition.Key.Substring("attributes.".Length))
                             : room.ContainsKey(condition.Key) ? room[condition.Key] : null;
                         // room_version's low 16 bits are the game's network version; the bits above
                         // differ between players of the same build (459858 = 0x70452 vs 1106 =
@@ -774,6 +793,7 @@ namespace Turismo7.Server
                     return true;
                 }).Select(entry => entry["room"]).ToList();
             }
+            log("GT7: lobby search matched " + found.Count + " room(s), filters: " + conditions.Count);
             return new Dictionary<string, object> {
                 { "matched_count", found.Count }, { "rooms", found.Skip(offset).Take(limit).ToArray() } };
         }

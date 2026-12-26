@@ -1,4 +1,4 @@
-// ryGT: ProgressRoot (projects/gt7sp/ui_kit/ProgressRoot.ad, v1.69) with an offline path for the
+// Turismo7: ProgressRoot (projects/gt7sp/ui_kit/ProgressRoot.ad, v1.69) with an offline path for the
 // Livery Editor's upload. GT Sport's servers are gone; the editor already writes the livery set
 // files (in callback_prepare, inside this progress dialog), and after the "upload" the caller copies
 // them into the livery cache under the returned id, which the garage loads from. Offline, the upload

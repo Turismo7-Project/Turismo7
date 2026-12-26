@@ -8,6 +8,13 @@
 - **Gráficos** — ajustes de sombras, texturas e reflexos, melhorias na compilação de shaders e correções de iluminação, câmeras e interface em 16:10.
 - **Periféricos e IA** — ajustes de realidade virtual, alto-falante do DualSense por USB e seleção de traçados da Sophy. A IA depende de arquivos compatíveis da própria cópia de PS5.
 
+- **Abertura do GT7 1.73** — o jogo volta a respeitar a opção de exibição do filme de abertura. A configuração do Music Rally permanece independente.
+- **Lobby experimental** — a busca usa os critérios atualizados da sala e preserva a privacidade quando o anfitrião altera apenas parte das opções.
+
+## Convite privado
+
+Usem a mesma versão do jogo. O anfitrião inicia a sessão em Online e envia um convite diferente a cada participante. O convidado usa uma instalação separada com um arquivo vazio chamado Turismo7-LAN-Guest.txt ao lado de Turismo7.exe. Em Conta, cole o convite e aguarde a confirmação. Mantenham os launchers abertos. No GT7, o anfitrião cria uma sala aberta em Multijogador → Lobby. O convidado atualiza a busca sem filtros. A conexão do convite não cria a sala automaticamente.
+
 ## Instalação
 
 Baixe o ZIP para Windows x64 e confira o SHA-256. Antes de atualizar, faça uma cópia dos salvamentos e das configurações. Extraia em uma pasta separada e abra Turismo7.exe. Use seus próprios arquivos do jogo e do sistema. O pacote não inclui jogo, firmware ou conteúdo adicional pago.

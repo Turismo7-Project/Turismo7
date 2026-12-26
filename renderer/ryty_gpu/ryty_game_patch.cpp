@@ -8474,24 +8474,19 @@ void InstallDebugSettingsTab(u8* base) {
     patch(0x277d40, {0xe8, 0x7f, 0x7d, 0x68, 0x03}, "1.73 Settings debug tab (IsDebugSettingAvailable)");
 }
 
-// FEAT-GT7-311: GT7 1.73 starts straight to the menus. Two checks in the boot script's native code,
-// each applied only where the bytes match (1.71 and other builds are untouched):
-// - The opening-movie option (eboot 0x2da5630: mov rax, [rax+0x18]; mov al, [rax+0x1c];
-//   mov [rbx], al) decides both the PlayStation Studios clip and the opening movie. It now always
-//   reads off (xor eax, eax; mov [rbx], al; nop). The short SIE logo still shows while the game
-//   loads, and Options > opening movie shows Off.
-// - A new save's first-start Music Rally flag (eboot 0x2db9cac: and ebx, 0x20; shr ebx, 5) now
-//   reads as done (and ebx, 0), so a new save goes from the display settings and the start menu
-//   to the World Map. Finishing the rally only clears this flag, so the save stays valid; a save
-//   made with it reaches the Music Rally once if the switch is later turned off.
-// SHADGT_GT7_SKIP_INTRO=0: off.
+// FIX-GT7-339: leave the opening movie under GT7's own control by default.
+// Preserve FEAT-GT7-311's first-start Music Rally behavior independently.
+// An explicit 1 requests the previous fast boot. 0 restores both original checks.
 void InstallGt7SkipIntro(u8* base) {
-    if (const char* env = std::getenv("SHADGT_GT7_SKIP_INTRO"); env && env[0] == '0') {
+    const char* env = std::getenv("SHADGT_GT7_SKIP_INTRO");
+    if (env && env[0] == '0') {
         return;
     }
-    Apply(base, Patch{0x2db5630, {0x48, 0x8b, 0x40, 0x18, 0x8a, 0x40, 0x1c, 0x88, 0x03},
-                      {0x48, 0x8b, 0x40, 0x18, 0x31, 0xc0, 0x88, 0x03, 0x90},
-                      "FEAT-GT7-311 1.73 skip the opening movies"});
+    if (env && env[0] == '1') {
+        Apply(base, Patch{0x2db5630, {0x48, 0x8b, 0x40, 0x18, 0x8a, 0x40, 0x1c, 0x88, 0x03},
+                          {0x48, 0x8b, 0x40, 0x18, 0x31, 0xc0, 0x88, 0x03, 0x90},
+                          "FEAT-GT7-311 1.73 skip the opening movies"});
+    }
     Apply(base, Patch{0x2dc9cac, {0x83, 0xe3, 0x20, 0xc1, 0xeb, 0x05, 0x89, 0xd8},
                       {0x83, 0xe3, 0x00, 0xc1, 0xeb, 0x05, 0x89, 0xd8},
                       "FEAT-GT7-311 1.73 skip the first-start Music Rally"});
