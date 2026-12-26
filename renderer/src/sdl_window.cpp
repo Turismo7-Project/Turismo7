@@ -113,7 +113,7 @@ WindowSDL::WindowSDL(s32 width_, s32 height_, Input::GameControllers* controller
                      std::string_view window_title)
     : width{width_}, height{height_}, controllers{*controllers_} {
 #ifdef RYTY_GPU
-    constexpr const char* AppName = "ryGT";
+    constexpr const char* AppName = "Turismo7"; // FIX-RT-317
 #else
     constexpr const char* AppName = "shadGT";
 #endif

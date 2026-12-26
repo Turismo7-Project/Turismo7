@@ -493,6 +493,14 @@ namespace Turismo7
                 box.TextChanged += delegate { check(); };
                 check();
                 dialog.Shown += delegate { box.Focus(); box.SelectAll(); };
+                // FIX-RT-317: the profile dialog is outside the settings page tree.
+                var launcher = owner as LoaderForm;
+                if (launcher != null) {
+                    dialog.Text = launcher.Translate(dialog.Text);
+                    label.Text = box.AccessibleName = launcher.Translate(label.Text);
+                    ok.Text = launcher.Translate(ok.Text);
+                    cancel.Text = launcher.Translate(cancel.Text);
+                }
                 if (dialog.ShowDialog(owner) != DialogResult.OK) return null;
                 string name = Clean(box.Text);
                 return name.Length > 0 ? name : null;

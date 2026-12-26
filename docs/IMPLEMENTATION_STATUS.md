@@ -1,5 +1,18 @@
 # Continuidade do Turismo7
 
+## FIX-RT-317 · Idiomas e identidade visual (26/12/2026)
+
+Base local 2.1.1-rc.10, descendente de v2.1.0. A [última publicação estável do RyGT](https://github.com/RyGT-Team/RyGT/releases/tag/rygt-2026-12-24)
+corresponde à integração já presente em v2.1.0 (main em 2bf2ac8e7). A comparação com
+[development](https://github.com/RyGT-Team/RyGT/compare/2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961...ee9531a85df1275b64bff465f433aea0346e6529)
+mostrou 57 commits adicionais. Eles ficaram fora desta correção.
+
+O inicializador reconstrói as abas ao trocar de idioma e acompanha alterações de texto
+e controles adicionados após a abertura. O teste em UnifiedLauncherTests verifica as
+12 abas de GT7 nos dois idiomas. A identificação de exibição foi ajustada em SimHub,
+AMD, SDL, Vulkan e no título das notas. Nomes técnicos de arquivos e variáveis,
+identificadores de protocolo e créditos foram mantidos para compatibilidade.
+
 ## Turismo7 2.1.0 — Integração upstream 24/12/2026 (branch `upstream-sync-2026-12-24`)
 
 FEAT-RT-306 · Preparação da versão `2.1.0` (`loader/Version.cs`, tag `v2.1.0`), com notas em

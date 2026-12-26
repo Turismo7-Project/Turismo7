@@ -748,6 +748,23 @@ namespace Turismo7
                 var activeRoute = (string)typeof(LoaderForm).GetField("lastPage", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                 Check(activeRoute == "Graphics" && tabs["Graphics"].Text == "Gráficos" && form.Translate("Borderless fullscreen") == "Tela cheia sem bordas",
                     "Switching to Brazilian Portuguese preserves the active page and translates display options");
+                // FIX-RT-317: exercise every GT7 tab and the persistent host in both directions.
+                var expected = new[] { "Instalação", "Tela", "Unidades", "Gráficos", "Shaders", "Controles", "Cockpit", "Conta", "Troféus", "Online", "Avançado", "Sobre" };
+                var routes = new[] { "Game", "Display", "Units", "Graphics", "Shaders", "Controls", "Rig", "Account", "Trophies", "Online", "Advanced", "About" };
+                for (int i = 0; i < routes.Length; ++i)
+                    Check(tabs[routes[i]].Text == expected[i], "Portuguese tab " + routes[i]);
+                typeof(LoaderForm).GetMethod("SelectLauncherLanguage", BindingFlags.NonPublic | BindingFlags.Instance)
+                    .Invoke(form, new object[] { LauncherText.English });
+                foreach (string route in routes)
+                    Check(tabs[route].Text == (route == "Game" ? "Installation" : route), "English tab " + route);
+                using (var panel = new System.Windows.Forms.Panel()) {
+                    LauncherText.Apply(panel, LauncherText.Portuguese);
+                    var label = new System.Windows.Forms.Label { Text = "Settings" };
+                    panel.Controls.Add(label);
+                    Check(label.Text == "Configurações", "New controls inherit Portuguese");
+                    label.Text = "Graphics";
+                    Check(label.Text == "Gráficos", "Dynamic captions stay localized");
+                }
                 // ryGT7's defaults are written into GT7's own config, as ryGT7's launcher did.
                 // GAME-004: GT7's config follows its own serial.
                 string config = File.ReadAllText(Path.Combine(gt7, "user", "custom_configs", "CUSA24769.json"));
