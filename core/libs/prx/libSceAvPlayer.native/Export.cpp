@@ -229,6 +229,9 @@ struct Decoder {
     };
     std::deque<Packet> videoPackets, audioPackets;
     bool readerDone = false, videoDone = false, audioDone = false;
+    // FIX-GT7-344: synchronized by mutex. Seek only on the demuxer thread.
+    std::uint64_t requestedTail = 0, tailStart = 0;
+    bool tailClock = false;
     std::uint64_t framesDecoded = 0;
     // Audio clock: the timestamp of the last audio block the title took, and when. Video is shown against it,
     // so pictures follow the sound the title is playing rather than wall time (the decoder can only run as far
@@ -528,6 +531,13 @@ std::uint64_t MediaTime(Player& p) {
     if (p.decoder != nullptr && p.playing && !p.paused) {
         Decoder* d = p.decoder;
         std::lock_guard lk(d->mutex);
+        if (d->tailStart && !d->tailClock) {
+            if (d->video.empty()) return p.bankedMs;
+            p.bankedMs = d->video.front().timestamp;
+            p.clockAnchor = now;
+            d->tailClock = true;
+            std::fprintf(stderr, "[T7] intro resumed at %llu ms\n", (unsigned long long)p.bankedMs);
+        }
         if (d->audioClock && now - d->audioAt < std::chrono::milliseconds(500)) {
             // The wall clock, kept within 80 ms of the audio clock. The title takes audio in bursts of 21 ms
             // blocks, so following the audio clock exactly made the video clock jump and frames come due in pairs.
@@ -842,7 +852,7 @@ bool DecodePacket(Decoder* d, AVCodecContext* codec, const AVPacket* packet, boo
             }
         }
         std::lock_guard lk(d->mutex);
-        if (!ok) {
+        if (!ok || out.timestamp < d->tailStart) {
             pool.push_back(buffer);
             continue;
         }
@@ -877,7 +887,7 @@ void StreamDecoder(Decoder* d, bool video) {
             avcodec_flush_buffers(codec);
             loop = item.loop;
         }
-        const std::uint64_t offset = static_cast<std::uint64_t>(item.loop) * d->durationMs;
+        const std::uint64_t offset = item.loop == UINT32_MAX ? 0 : static_cast<std::uint64_t>(item.loop) * d->durationMs;
         const bool keepGoing = DecodePacket(d, codec, item.packet, video, offset);
         if (item.packet == nullptr) break; // drained: the end
         av_packet_free(&item.packet);
@@ -899,9 +909,37 @@ void* APS5_VABI ReaderThread(void* arg) {
         {
             std::unique_lock lk(d->mutex);
             d->cv.wait(lk, [&] {
-                return d->stop || (d->videoPackets.size() < kMaxQueued && d->audioPackets.size() < kMaxQueued);
+                return d->stop || d->requestedTail || (d->videoPackets.size() < kMaxQueued && d->audioPackets.size() < kMaxQueued);
             });
             if (d->stop) break;
+        }
+        std::uint64_t target = 0;
+        {
+            std::lock_guard lk(d->mutex);
+            target = d->requestedTail;
+            d->requestedTail = 0;
+        }
+        if (target) {
+            const int status = av_seek_frame(d->format, d->videoIndex,
+                av_rescale_q(target, AVRational{1,1000}, d->format->streams[d->videoIndex]->time_base),
+                AVSEEK_FLAG_BACKWARD);
+            std::fprintf(stderr, "[T7] intro seek %llu ms, status %d\n", (unsigned long long)target, status);
+            if (status >= 0) {
+                std::lock_guard lk(d->mutex);
+                for (auto* packets : {&d->videoPackets, &d->audioPackets}) {
+                    for (auto& item : *packets) av_packet_free(&item.packet);
+                    packets->clear();
+                }
+                for (auto& frame : d->video) d->freeVideo.push_back(frame.data);
+                for (auto& frame : d->audio) d->freeAudio.push_back(frame.data);
+                d->video.clear();
+                d->audio.clear();
+                d->audioClock = false;
+                d->tailStart = target;
+                d->looping = false;
+                loop = UINT32_MAX; // flush both codecs on their own threads without adding a loop offset
+                d->cv.notify_all();
+            }
         }
         AVPacket* packet = av_packet_alloc();
         const int res = av_read_frame(d->format, packet);
@@ -1184,6 +1222,13 @@ bool DeliverDecodedFrame(Player& p, void*& data, std::uint64_t& timestamp) {
     Decoder* d = p.decoder;
     const std::uint64_t now = MediaTime(p);
     std::lock_guard lk(d->mutex);
+#ifdef _WIN32
+    if (p.intro.Requested() && !d->readerDone && !d->tailStart && !d->requestedTail &&
+        d->durationMs > now + 2200) {
+        d->requestedTail = d->durationMs - 1800;
+        d->cv.notify_all();
+    }
+#endif
     if (d->video.empty()) {
         ++d->statMissed;
         return false;

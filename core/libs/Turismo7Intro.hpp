@@ -1,6 +1,6 @@
 #pragma once
 // FIX-GT7-343: transmit only playback state between the two DLLs.
-// GT7 handles Circle and performs its own Pause/Stop transition.
+// FIX-GT7-344: request a seek in the reader thread, never stop the decoder from input.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -21,13 +21,19 @@ struct Signal {
 };
 inline Signal& Studio() { static Signal s(".Studio"); return s; }
 inline Signal& Movie() { static Signal s(".Movie"); return s; }
+inline Signal& Advance() { static Signal s(".Advance"); return s; }
 struct Playback {
+    bool Requested() const {
+        if (!event || !Advance().On()) return false;
+        ResetEvent(Advance().event);
+        return true;
+    }
     HANDLE event = nullptr;
     void Begin(const std::string& path) {
         End();
         if (path == "/movie/oped/psstudio.mp4") event = Studio().event;
         if (path == "/movie/oped/opening.mp4") event = Movie().event;
-        if (event) SetEvent(event);
+        if (event) { ResetEvent(Advance().event); SetEvent(event); }
     }
     void End() {
         if (event) ResetEvent(event);
@@ -39,7 +45,7 @@ struct Playback {
 struct Controls {
     int last = 0;
     unsigned held = 0;
-    ULONGLONG carryUntil = 0, pulseUntil = 0, ready = 0;
+    ULONGLONG carryUntil = 0, ready = 0;
     static constexpr unsigned circle = 0x2000, buttons = circle | 0x4000 | 8;
     unsigned Map(unsigned raw, int phase, unsigned keys, bool focused, ULONGLONG now) {
         const unsigned down = (raw & buttons) | keys;
@@ -47,7 +53,6 @@ struct Controls {
         held = down;
         if (phase != last) {
             last = phase;
-            pulseUntil = 0;
             ready = now + 650;
             if (phase == 1) carryUntil = 0;
         }
@@ -55,10 +60,11 @@ struct Controls {
         const bool follow = phase == 2 && now >= ready && now < carryUntil;
         if (pressed || follow) {
             carryUntil = phase == 1 ? now + 15000 : 0;
-            pulseUntil = now + 160;
-            std::fprintf(stderr, "[T7] intro %d: native Circle%s\n", phase, follow ? " (continued)" : "");
+
+            if (Advance().event) SetEvent(Advance().event);
+            std::fprintf(stderr, "[T7] intro %d: advance%s\n", phase, follow ? " (continued)" : "");
         }
-        return (raw & ~buttons) | (now < pulseUntil ? circle : 0u);
+        return raw & ~buttons;
     }
 };
 
