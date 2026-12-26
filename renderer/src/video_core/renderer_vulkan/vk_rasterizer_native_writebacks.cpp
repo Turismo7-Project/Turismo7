@@ -29,9 +29,37 @@ static bool DiagForcedOutOfMemory() {
     }
 }
 
-static bool GtsCpuWritebackNow(const Native::ImageEntry* entry) {
-    return gts_cpu_writeback_now.load(std::memory_order_relaxed) &&
-           entry->info.guest_address >= InplaceFrom();
+// FIX-GT7-338: Car Viewer can replace its background and release a CPU-visible
+// image between the submission fence and Present. Follow FIX-GTS-528 for GT7's
+// heap too. Keep frame batching for ordinary render targets and GT Sport's policy.
+static constexpr bool CpuWritebackDue(bool gt7, bool gts_now, VAddr address, VAddr from) {
+    return (gt7 || gts_now) && address >= from;
+}
+static_assert(CpuWritebackDue(true, false, 0xe41a7435f0ULL, 0xe000000000ULL));
+static_assert(CpuWritebackDue(true, false, 0xe419bcd4f8ULL, 0xe000000000ULL));
+static_assert(CpuWritebackDue(true, false, 0xe000000000ULL, 0xe000000000ULL));
+static_assert(!CpuWritebackDue(true, false, 0xdfffffffffULL, 0xe000000000ULL));
+static_assert(!CpuWritebackDue(false, false, 0xf100000000ULL, 0xf000000000ULL));
+static_assert(CpuWritebackDue(false, true, 0xf100000000ULL, 0xf000000000ULL));
+
+static bool CpuWritebackNow(const Native::ImageEntry* entry) {
+    static const bool gt7 = Common::IsGt7();
+    const auto address = entry->info.guest_address;
+    if (!CpuWritebackDue(gt7, gts_cpu_writeback_now.load(std::memory_order_relaxed),
+                         address, InplaceFrom())) {
+        return false;
+    }
+    if (gt7) {
+        static std::atomic<u32> logged{};
+        if (logged.load(std::memory_order_relaxed) < 12 &&
+            logged.fetch_add(1, std::memory_order_relaxed) < 12) {
+            LOG_WARNING(Render_Vulkan,
+                        "FIX-GT7-338: CPU image {:#x}+{:#x} ({}x{}) queued before fence",
+                        address, entry->info.guest_size, entry->info.size.width,
+                        entry->info.size.height);
+        }
+    }
+    return true;
 }
 
 // PERF-GT7-044: NAT-112 writes a small picture back to guest memory once a frame, when the frame
@@ -79,7 +107,7 @@ bool NativeRenderer::QueueWriteback(const Native::ImageEntry* entry) {
         return false;
     }
     NoteGpuWrite(frame, entry->info.guest_address, entry->info.guest_size); // PERF-GT7-885: from now on, not only once it goes back
-    if (each || entry->info.guest_size > 64_KB || GtsCpuWritebackNow(entry)) {
+    if (each || entry->info.guest_size > 64_KB || CpuWritebackNow(entry)) {
         if (std::ranges::find(writebacks, entry) == writebacks.end()) {
             writebacks.push_back(const_cast<Native::ImageEntry*>(entry));
         }
