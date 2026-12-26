@@ -11,11 +11,15 @@
 
 | Versão | Indicação | Arquivos |
 | --- | --- | --- |
-| **2.1.0 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-2.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.0) |
+| **2.2.0 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-2.2.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0) |
 
 [2.1.0 · GT7 1.73, rig e integração upstream](docs/RELEASE-2.1.0.md) ·
 [2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) ·
 [Turismo7 2.0.0 · Launcher, atualização e multiplayer experimental](docs/RELEASE-2.0.0.md)
+
+### [Turismo7 2.2.0](docs/RELEASE-2.2.0.md)
+
+Corrigimos a troca de cenário no Car Viewer. O launcher ganhou o fundo T7 e exibe as versões do jogo e do aplicativo em Configurações → Sobre.
 
 ### Novidades da versão 2.1.0
 

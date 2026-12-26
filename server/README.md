@@ -62,7 +62,7 @@ The settings live in the game's `<serial>.Turismo7.ini` next to its exe (`CUSA03
 | <serial>.Turismo7.ini | Environment | Default |
 | --- | --- | --- |
 | `online=1` | `RYGT_ONLINE` | off |
-| `online_id=Name` | `RYGT_ONLINE_ID` | `RyGTPlayer` |
+| `online_id=Name` | `RYGT_ONLINE_ID` | `Turismo7Player` |
 | `online_server=host:port` | `RYGT_ONLINE_SERVER` | `127.0.0.1:7890` |
 
 ## Server options

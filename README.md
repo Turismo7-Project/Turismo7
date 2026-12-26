@@ -13,16 +13,20 @@ Turismo7 runs a player-provided copy of Gran Turismo 7 (US CUSA24769 or Europe C
 update 1.71 or 1.73) on Windows x64. The game is not emulated: the converter turns the game's
 executable into `Gran Turismo 7.exe`, the game code runs directly on your CPU, and Turismo7's
 libraries stand in for the PS4 system. Graphics go through
-[shadGT](https://github.com/rygt-team/shadGT/tree/ryty-gpu)'s Vulkan renderer, built as the
+[shadGT](renderer/)'s Vulkan renderer, built as the
 game's video output library.
 
 | Version | Best for | Files |
 | --- | --- | --- |
-| **2.1.0 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-2.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.1.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.1.0) |
+| **2.2.0 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-2.2.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0) |
 
 [2.1.0 · GT7 1.73, rig and upstream integration](docs/RELEASE-2.1.0.md) ·
 [2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) ·
 [Turismo7 2.0.0 · Launcher, updates and experimental multiplayer](docs/RELEASE-2.0.0.md)
+
+### [Turismo7 2.2.0](docs/RELEASE-2.2.0.md)
+
+Car Viewer background changes are more stable. The launcher has a new T7 background and displays both versions in Settings → About.
 
 ### What’s new in 2.1.0
 
@@ -82,7 +86,7 @@ See the vendor references for [AMD FidelityFX](https://gpuopen.com/fidelityfx-su
 
 GT7 (US CUSA24769 or Europe CUSA24767, update 1.71 or 1.73) is set up and started by the same
 launcher, with its Offline mode patch (`patches\CUSA24769.xml`) and its online pages (Account,
-Online: RyGTServer and shadNet, see [server](server)).
+Online: Turismo7Server and shadNet, see [server](server)).
 
 - **AMD hardware:** Vulkan enumerated a Radeon RX 5500 XT with device API version 1.4.315. The historical AMD reference capture below provides measured frame pacing and graphics memory use.
 - **Launcher and setup:** the automated regression run passed 467 launcher checks and 103 setup checks. The render-scale suite also checked startup patches, dimensions, cleanup and rejection of conflicting changes.
@@ -189,7 +193,7 @@ then follow the [build guide](docs/BUILDING.md). The launcher itself is built wi
 `loader\build.cmd [output folder]` using the C# compiler that ships with Windows, and checked with
 `loader\test-launcher.cmd`. The renderer (`libSceVideoOut.prx`) comes from
 [shadGT, branch `ryty-gpu`](https://github.com/rygt-team/shadGT/tree/ryty-gpu), and the DLSS plugin
-(`dlss\ryGT_dlss.dll`) is a separate MIT-licensed component carrying NVIDIA's NGX loader under
+(`dlss\Turismo7DLSS.dll`) is a separate MIT-licensed component carrying NVIDIA's NGX loader under
 NVIDIA's licence; see [third-party notices](THIRD_PARTY_NOTICES.md) and [license](LICENSE).
 
 Turismo7 integrates upstream work from [RyGT](https://github.com/RyGT-Team/RyGT) and preserves the

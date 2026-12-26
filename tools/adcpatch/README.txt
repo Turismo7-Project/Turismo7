@@ -1,4 +1,4 @@
-adcpatch - rewrites GT Sport (v1.69) AdHoc scripts for RyGTS's offline features
+adcpatch - rewrites GT Sport (v1.69) AdHoc scripts for Turismo7's offline features
 
 Patched scripts go in <game folder>\patches\scripts\ (same file name as the game's); the renderer
 (GTS-005) serves them in place of the originals. Do not distribute the patched .ADC files: they are

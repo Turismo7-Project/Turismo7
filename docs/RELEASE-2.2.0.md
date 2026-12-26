@@ -14,4 +14,4 @@ Baixe o ZIP para Windows x64 e confira o SHA-256. Antes de atualizar, faça uma 
 
 As taxas acima de 60 fps em corridas offline continuam experimentais. O desempenho varia conforme o equipamento.
 
-Inclui contribuições do [RyGT](https://github.com/RyGT-Team/RyGT/commit/ee9531a85df1275b64bff465f433aea0346e6529). Consulte os créditos e as licenças incluídos no pacote.
+Consulte os créditos e as licenças em AUTHORS.md e THIRD_PARTY_NOTICES.md.

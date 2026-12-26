@@ -34,7 +34,7 @@ if (-not $data.games -or $data.games.Count -eq 0) {
     Write-Host 'The Adrenalin game list has no entries to copy the format from; add the game once in Adrenalin (Gaming > Add a game) instead.'
     exit 1
 }
-Copy-Item $db "$db.rygt-backup" -Force
+Copy-Item $db "$db.turismo7-backup" -Force
 
 $existing = $data.games | Where-Object { $_.exe_path -ieq $GameExe -or $_.title -eq $Title } | Select-Object -First 1
 if ($existing) {
@@ -67,4 +67,4 @@ $entry.hidden = 'FALSE'
 $json = $data | ConvertTo-Json -Depth 50
 [System.IO.File]::WriteAllText($db, $json, (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "$(if ($existing) { 'Updated' } else { 'Added' }) '$Title' -> $GameExe"
-Write-Host "Backup of the previous list: $db.rygt-backup"
+Write-Host "Backup of the previous list: $db.turismo7-backup"
