@@ -9,7 +9,7 @@
 - **Periféricos e IA** — ajustes de realidade virtual, alto-falante do DualSense por USB e seleção de traçados da Sophy. A IA depende de arquivos compatíveis da própria cópia de PS5.
 
 - **Discord** — com o Rich Presence ativado, Gran Turismo 7 mantém a imagem principal e a logo do Turismo7 aparece como ícone secundário.
-- **Abertura do GT7 1.73** — o jogo volta a respeitar a opção de exibição do filme de abertura. A configuração do Music Rally permanece independente.
+- **Abertura do GT7 1.73** — o jogo volta a respeitar a opção de exibição do filme de abertura. Para pular o filme, pressione X ou Options no controle, ou Enter ou Espaço no teclado. O Music Rally permanece independente.
 - **Lobby experimental** — a busca usa os critérios atualizados da sala e preserva a privacidade quando o anfitrião altera apenas parte das opções.
 
 ## Convite privado

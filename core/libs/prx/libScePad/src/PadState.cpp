@@ -7,6 +7,7 @@
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
+#include "Turismo7Intro.hpp"
 
 namespace {
     std::mutex stateMutex;
@@ -335,6 +336,9 @@ extern "C" void PadPublishInputSlot_nid_postfix(int slot, const PadInputState& i
         state.touchLeft == input.touchLeft && state.touchRight == input.touchRight &&
         state.hasMotion == input.hasMotion && state.accel == input.accel && state.gyro == input.gyro &&
         state.touch == input.touch && state.deviceKind == input.deviceKind) return;
+#ifdef _WIN32
+    Turismo7Intro::PadEdge(slot, state.buttons, input.buttons);
+#endif
     state = input;
     p.timestamp = sceKernelGetProcessTime();
 }

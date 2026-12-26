@@ -32,7 +32,7 @@ void RPC::init(const std::string&, const std::string&) {
 
 // FEAT-GT7-340: keep the game as the main image and use the launcher logo as its badge.
 constexpr const char* Turismo7Badge =
-    "https://raw.githubusercontent.com/Turismo7-Project/Turismo7/v2.1.0/site/logo.png";
+    "https://raw.githubusercontent.com/Turismo7-Project/Turismo7/1701648a0c161520e90ead5edb63a1ff4252be4b/turismo7.png";
 
 static void SetImage(DiscordRichPresence& rpc, bool gt7) {
     if (!gt7) {
