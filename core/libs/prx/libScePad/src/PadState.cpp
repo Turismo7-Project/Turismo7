@@ -139,6 +139,9 @@ PadData Pad::ReadState(int slot) {
     if (slot == 0) {
         // A wheel belongs to player 1; its buttons moving on their own are new input too.
         ApplyWheel(current);
+#ifdef _WIN32
+        current.buttons = Turismo7Intro::Read(current.buttons);
+#endif
         static PadInputState lastRead;
         if (current.buttons != lastRead.buttons || current.sticks != lastRead.sticks ||
             current.analogButtonsL2 != lastRead.analogButtonsL2 || current.analogButtonsR2 != lastRead.analogButtonsR2) {
@@ -336,9 +339,6 @@ extern "C" void PadPublishInputSlot_nid_postfix(int slot, const PadInputState& i
         state.touchLeft == input.touchLeft && state.touchRight == input.touchRight &&
         state.hasMotion == input.hasMotion && state.accel == input.accel && state.gyro == input.gyro &&
         state.touch == input.touch && state.deviceKind == input.deviceKind) return;
-#ifdef _WIN32
-    Turismo7Intro::PadEdge(slot, state.buttons, input.buttons);
-#endif
     state = input;
     p.timestamp = sceKernelGetProcessTime();
 }

@@ -1,5 +1,6 @@
 #pragma once
-// FIX-GT7-342: the input and movie libraries live in separate DLLs.
+// FIX-GT7-343: transmit only playback state between the two DLLs.
+// GT7 handles Circle and performs its own Pause/Stop transition.
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -9,52 +10,68 @@
 #include <string>
 
 namespace Turismo7Intro {
-inline bool Focused() {
-    DWORD pid = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
-    return pid == GetCurrentProcessId();
-}
-inline const char* EventName() {
-    static const auto name = std::string("Local\\Turismo7.Opening.") + std::to_string(GetCurrentProcessId());
-    return name.c_str();
-}
-inline void PadEdge(int slot, unsigned previous, unsigned current) {
-    constexpr unsigned skip = 0x4000u | 0x8u; // Cross, Options
-    if (slot != 0 || !(current & ~previous & skip) || !Focused()) return;
-    if (HANDLE event = OpenEventA(EVENT_MODIFY_STATE, FALSE, EventName())) {
-        SetEvent(event);
-        CloseHandle(event);
+struct Signal {
+    HANDLE event;
+    explicit Signal(const char* suffix) {
+        auto name = std::string("Local\\Turismo7.Intro.") + std::to_string(GetCurrentProcessId()) + suffix;
+        event = CreateEventA(nullptr, TRUE, FALSE, name.c_str());
     }
-}
-class Input {
+    ~Signal() { if (event) CloseHandle(event); }
+    bool On() const { return event && WaitForSingleObject(event, 0) == WAIT_OBJECT_0; }
+};
+inline Signal& Studio() { static Signal s(".Studio"); return s; }
+inline Signal& Movie() { static Signal s(".Movie"); return s; }
+struct Playback {
     HANDLE event = nullptr;
-    bool active = false;
-    unsigned held = 0;
-    static unsigned Keys() {
-        return ((GetAsyncKeyState(VK_RETURN) & 0x8000) ? 1u : 0u) |
-               ((GetAsyncKeyState(VK_SPACE) & 0x8000) ? 2u : 0u);
-    }
-public:
-    Input() = default;
-    Input(const Input&) = delete;
-    Input& operator=(const Input&) = delete;
-    ~Input() { if (event) CloseHandle(event); }
     void Begin(const std::string& path) {
-        if (event) CloseHandle(event);
-        active = path == "/movie/oped/opening.mp4";
-        event = active ? CreateEventA(nullptr, FALSE, FALSE, EventName()) : nullptr;
-        held = active ? Keys() : 0;
+        End();
+        if (path == "/movie/oped/psstudio.mp4") event = Studio().event;
+        if (path == "/movie/oped/opening.mp4") event = Movie().event;
+        if (event) SetEvent(event);
     }
-    bool Requested() {
-        if (!active) return false;
-        const unsigned keys = Keys();
-        const bool pressed = (keys & ~held) != 0;
-        held = keys;
-        const bool pad = event && WaitForSingleObject(event, 0) == WAIT_OBJECT_0;
-        if (!(pressed || pad) || !Focused()) return false;
-        active = false;
-        return true;
+    void End() {
+        if (event) ResetEvent(event);
+        event = nullptr;
+    }
+    ~Playback() { End(); }
+};
+
+struct Controls {
+    int last = 0;
+    unsigned held = 0;
+    ULONGLONG carryUntil = 0, pulseUntil = 0, ready = 0;
+    static constexpr unsigned circle = 0x2000, buttons = circle | 0x4000 | 8;
+    unsigned Map(unsigned raw, int phase, unsigned keys, bool focused, ULONGLONG now) {
+        const unsigned down = (raw & buttons) | keys;
+        const unsigned pressed = down & ~held;
+        held = down;
+        if (phase != last) {
+            last = phase;
+            pulseUntil = 0;
+            ready = now + 650;
+            if (phase == 1) carryUntil = 0;
+        }
+        if (!phase || !focused) return raw;
+        const bool follow = phase == 2 && now >= ready && now < carryUntil;
+        if (pressed || follow) {
+            carryUntil = phase == 1 ? now + 15000 : 0;
+            pulseUntil = now + 160;
+            std::fprintf(stderr, "[T7] intro %d: native Circle%s\n", phase, follow ? " (continued)" : "");
+        }
+        return (raw & ~buttons) | (now < pulseUntil ? circle : 0u);
     }
 };
+
+// Called under the player-one input lock, after wheel input is merged.
+inline unsigned Read(unsigned raw) {
+    static Controls controls;
+    const int phase = Movie().On() ? 2 : Studio().On() ? 1 : 0;
+    if (!phase) return controls.Map(raw, 0, 0, false, 0);
+    DWORD pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    const unsigned keys = ((GetAsyncKeyState(VK_RETURN) & 0x8000) ? 1u : 0u) |
+                          ((GetAsyncKeyState(VK_SPACE) & 0x8000) ? 2u : 0u);
+    return controls.Map(raw, phase, keys, pid == GetCurrentProcessId(), GetTickCount64());
+}
 }
 #endif
