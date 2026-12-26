@@ -456,6 +456,7 @@ PipelineCache::Result PipelineCache::GetProgramImpl(HwStage hw_stage, SwStage sw
             u32 flags = Shader::HasEmptyScopeBeforeElse(params.code) ? 1u : 0u;
             if (Shader::HasSdwaCompareDestination(params.code)) flags |= 32u;
             if (Shader::HasLegacyMad(params.code)) flags |= 16u;
+            if (Shader::HasHighUnsignedCompareConstant(params.code)) flags |= 8192u; // FIX-GT7-830
             return flags;
         }, [&] {
             return std::pair{Shader::HasLaneReads(params.code),
@@ -482,6 +483,13 @@ PipelineCache::Result PipelineCache::GetProgramImpl(HwStage hw_stage, SwStage sw
                                                       Shader::LaneReadUnbranchEnabled());
         }
       }
+        // FIX-SGT-509: stored without the barriers a group of fewer than 64 threads needs, too.
+        if (hw_stage == HwStage::Compute && profile.needs_lds_barriers &&
+            runtime_info.hw.cs.shared_memory_size != 0 &&
+            u64(runtime_info.hw.cs.workgroup_size[0]) * runtime_info.hw.cs.workgroup_size[1] *
+                    runtime_info.hw.cs.workgroup_size[2] < 64) {
+            needed_fixes |= 16384u;
+        }
         // NEO-GT7-007: PS4 Pro programs with SDWA compares or selections, stored before they
         // were translated (only Pro code has SDWA, so the base mode never looks). Stores are
         // never cleared for another build here (FIX-271), so the check stays on. Bit 4096: 2048

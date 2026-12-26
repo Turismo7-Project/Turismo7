@@ -418,89 +418,8 @@ namespace Turismo7
             graphics.Controls.Add(fpsNote);
             fpsLock.SelectedIndex = Array.IndexOf(RaceFrameRates, OfferedRaceFrameRate(ReadIntSetting("GPU", "race_fps_lock", 30)));
             fpsNote.Visible = RaceFrameRates[fpsLock.SelectedIndex] > 60;
-            // Texture sharpness (GPU.texture_lod_bias, the game gets it as RYGT_TEXTURE_LOD_BIAS):
-            // textures are read at finer detail levels than GT7 asks for. Two levels were far too
-            // strong in testing, so the list stops at one.
-            var sharpnessValues = new[] { "0", "-0.5", "-1" };
-            var sharpness = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            sharpness.Items.AddRange(new object[] { "Game default", "Sharper (half a level)", "Sharpest (one level)" });
-            graphics.Controls.Add(new SettingRow("Texture sharpness", sharpness) { NoLine = true });
-            // The setting's line goes under its hint.
-            var sharpnessHint = Hint("Sharper textures cost some GPU time and can shimmer in the distance.");
-            sharpnessHint.AutoSize = false;
-            sharpnessHint.MaximumSize = Size.Empty;
-            sharpnessHint.Dock = DockStyle.Fill;
-            sharpnessHint.Height = 28;
-            sharpnessHint.Margin = new Padding(0);
-            sharpnessHint.Paint += (sender, e) => { using (var line = new Pen(Dark.Line)) e.Graphics.DrawLine(line, 0, sharpnessHint.Height - 1, sharpnessHint.Width, sharpnessHint.Height - 1); };
-            graphics.Controls.Add(sharpnessHint);
-            sharpness.SelectedIndex = Math.Max(0, Array.IndexOf(sharpnessValues, ReadStringSetting("GPU", "texture_lod_bias", "0")));
-            sharpness.SelectedIndexChanged += delegate
-            {
-                try { WriteSetting("GPU", "texture_lod_bias", sharpnessValues[sharpness.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
-            };
-            // FEAT-SGT-476: shadow distance (GPU.shadow_range, the game gets it as SHADGT_GT7_SHADOW_RANGE):
-            // GT7's real-time shadows reach further before the coarse whole-circuit shadow map takes
-            // over. The Advanced page's SHADGT_GT7_SHADOW_RANGE wins, for other values.
-            var shadowValues = new[] { "1", "2", "4" };
-            var shadowRange = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            shadowRange.Items.AddRange(new object[] { "Game default", "Longer (2x)", "Longest (4x)" });
-            graphics.Controls.Add(new SettingRow("Shadow distance", shadowRange) { NoLine = true });
-            var shadowHint = Hint("Sharp shadows further from the car. Costs some GPU time.");
-            shadowHint.AutoSize = false;
-            shadowHint.MaximumSize = Size.Empty;
-            shadowHint.Dock = DockStyle.Fill;
-            shadowHint.Height = 28;
-            shadowHint.Margin = new Padding(0);
-            shadowHint.Paint += (sender, e) => { using (var line = new Pen(Dark.Line)) e.Graphics.DrawLine(line, 0, shadowHint.Height - 1, shadowHint.Width, shadowHint.Height - 1); };
-            graphics.Controls.Add(shadowHint);
-            shadowRange.SelectedIndex = Math.Max(0, Array.IndexOf(shadowValues, ReadStringSetting("GPU", "shadow_range", "1")));
-            shadowRange.SelectedIndexChanged += delegate
-            {
-                try { WriteSetting("GPU", "shadow_range", shadowValues[shadowRange.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
-            };
-            // FEAT-SGT-477: shadow resolution (GPU.shadow_map_size, the game gets it as
-            // SHADGT_GT7_SHADOW_MAP_SIZE): the real-time shadow cascades at 2048, 4096 or 8192 texels.
-            // Extreme (8192) takes about 1 GB of video memory for the shadows alone: an accent line says so.
-            var shadowSizes = new[] { "1024", "2048", "4096", "8192" };
-            var shadowSize = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            shadowSize.Items.AddRange(new object[] { "Game default (1024)", "High (2048)", "Ultra (4096)", "Extreme (8192)" });
-            graphics.Controls.Add(new SettingRow("Shadow resolution", shadowSize));
-            var shadowSizeWarning = noteLabel();
-            shadowSizeWarning.ForeColor = Dark.AccentText;
-            shadowSizeWarning.Text = "Very experimental: Extreme shadows may lower the frame rate and use about 1 GB more video " +
-                                     "memory. The game was never made for shadow maps this big, so it may crash or fail to " +
-                                     "load a race. If it does, pick Ultra.";
-            graphics.Controls.Add(shadowSizeWarning);
-            shadowSize.SelectedIndex = Math.Max(0, Array.IndexOf(shadowSizes, ReadStringSetting("GPU", "shadow_map_size", "1024")));
-            shadowSizeWarning.Visible = shadowSize.SelectedIndex == 3;
-            shadowSize.SelectedIndexChanged += delegate
-            {
-                shadowSizeWarning.Visible = shadowSize.SelectedIndex == 3;
-                try { WriteSetting("GPU", "shadow_map_size", shadowSizes[shadowSize.SelectedIndex]); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
-            };
-            // FEAT-GT7-322: spectators (GPU.no_spectators, the game gets it as SHADGT_GT7_NO_SPECTATORS=1):
-            // Off loads every track without its crowd.
-            var spectators = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
-            spectators.Items.AddRange(new object[] { "On (game default)", "Off (faster)" });
-            graphics.Controls.Add(new SettingRow("Spectators", spectators) { NoLine = true });
-            var spectatorsHint = Hint("Off removes all crowds. Improves the frame rate a lot on start/finish straights.");
-            spectatorsHint.AutoSize = false;
-            spectatorsHint.MaximumSize = Size.Empty;
-            spectatorsHint.Dock = DockStyle.Fill;
-            spectatorsHint.Height = 28;
-            spectatorsHint.Margin = new Padding(0);
-            spectatorsHint.Paint += (sender, e) => { using (var line = new Pen(Dark.Line)) e.Graphics.DrawLine(line, 0, spectatorsHint.Height - 1, spectatorsHint.Width, spectatorsHint.Height - 1); };
-            graphics.Controls.Add(spectatorsHint);
-            spectators.SelectedIndex = ReadSetting("GPU", "no_spectators", false) ? 1 : 0;
-            spectators.SelectedIndexChanged += delegate
-            {
-                try { WriteSetting("GPU", "no_spectators", spectators.SelectedIndex == 1); }
-                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
-            };
+            // Texture sharpness, shadows, reflections and spectators: the Picture card both games share.
+            AddPictureSettings(graphicsPage, GameKind.GT7);
             // Shader cache size (GPU.driver_cache_gb, GPU.driver_cache_unlimited; the game gets it as
             // RYGT_DRIVER_CACHE_MAX_MB): the renderer's saved GPU shader cache, like NVIDIA's own
             // setting. 0 turns it off; a bigger cache keeps more cars and tracks compiled, and is saved
@@ -537,6 +456,8 @@ namespace Turismo7
                 try { WriteSetting("GPU", "race_fps_lock", RaceFrameRates[fpsLock.SelectedIndex]); }
                 catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
             };
+
+            BuildVrDetail(graphicsPage); // FEAT-GT7-899
 
             // ---- Controls: the page both games share (BuildControlsPage, FEAT-RT-062).
             BuildControlsPage();
@@ -1497,6 +1418,29 @@ namespace Turismo7
         }
 
 
+        /// FEAT-GT7-334: the Game page's Power Pack switch: the renderer's FEAT-GT7-462, off unless switched on. It is
+        /// the Advanced page's entry (one value, shown in both places), so it is not one of SwitchWalker.LauncherManaged.
+        internal const string PowerPackName = "SHADGT_GT7_POWER_PACK";
+
+        /// As the game gets it: the last entry that is on counts, and the renderer takes a value that starts with 1.
+        internal static bool PowerPackOn(IEnumerable<EnvVar> env, string name)
+        {
+            var entry = env.LastOrDefault(e => e.Enabled && e.Name == name);
+            return entry != null && entry.Value.StartsWith("1", StringComparison.Ordinal);
+        }
+
+        void AddPowerPack(TableLayoutPanel page)
+        {
+            var section = Section(page, "Power Pack");
+            var row = Gt7Switch("Game", PowerPackName, "Open the Power Pack (if you own it)", PowerPackOn, null);
+            row.Enabled = RootReady(GameKind.GT7);
+            section.Controls.Add(row);
+            section.Controls.Add(Hint("Shows the Power Pack's ship on the world map from the start; without this GT7 waits for Menu Book 9. " +
+                                      "The game can't ask the PlayStation Store here whether you own the pack, so switch this on only if you do. " +
+                                      "Game updates 1.71 and 1.73. Applies at the next game start."));
+        }
+
+
         /// Whether the installed renderer (libs\libSceVideoOut.prx) names this switch, so reads it (FEAT-GT7-181):
         /// an option for a switch an older renderer does not have would do nothing.
         bool RendererReads(string name)
@@ -1710,7 +1654,7 @@ namespace Turismo7
                         // patches\CUSA24769.xml was added, changed or removed after Set up: GT7.exe is
                         // rebuilt with it first (the dealerships said "Failed to get sales list" otherwise).
                         SetStatus("GT7 files changed. Running Set up again...");
-                        Log("The GT7 executable, update or offline profile changed. Running Set up again.");
+                        Log("The GT7 dump, update or offline profile changed, or Set up has not finished. Running Set up again.");
                         setupLogPath = LogFiles.Prepare(root, "setup.log", info.TitleId);
                         RunSetupGt7();
                     }
@@ -1820,20 +1764,9 @@ namespace Turismo7
                     if (GpuSetting(root, "prepare_shaders") is bool && (bool)GpuSetting(root, "prepare_shaders") &&
                         !start.EnvironmentVariables.ContainsKey("SHADGT_PREPARE_SHADERS"))
                         start.EnvironmentVariables["SHADGT_PREPARE_SHADERS"] = "auto";
-                    // Texture sharpness from the Graphics page (detail levels added to every sampler's bias).
-                    ConfigureTextureDetail(start,root); // FIX-GT7-279, sets RYGT_TEXTURE_LOD_BIAS and SHADGT_TEXTURE_LOD_BIAS
-                    // FEAT-SGT-476: shadow distance from the Graphics page; the game default sets nothing.
-                    string shadowRange = GpuSetting(root, "shadow_range") as string;
-                    if (!string.IsNullOrEmpty(shadowRange) && shadowRange != "1")
-                        start.EnvironmentVariables["SHADGT_GT7_SHADOW_RANGE"] = shadowRange;
-                    // FEAT-SGT-477: shadow resolution from the Graphics page; the game default sets nothing.
-                    string shadowMapSize = GpuSetting(root, "shadow_map_size") as string;
-                    if (shadowMapSize == "2048" || shadowMapSize == "4096" || shadowMapSize == "8192")
-                        start.EnvironmentVariables["SHADGT_GT7_SHADOW_MAP_SIZE"] = shadowMapSize;
-                    // FEAT-GT7-322: no spectators, from the Graphics page; on sets nothing.
-                    object noSpectators = GpuSetting(root, "no_spectators");
-                    if (noSpectators is bool && (bool)noSpectators)
-                        start.EnvironmentVariables["SHADGT_GT7_NO_SPECTATORS"] = "1";
+                    // FEAT-RT-318: keep both Turismo7 texture bias aliases in sync with Picture settings.
+                    PictureSettings.Apply(GameKind.GT7, key => GpuSetting(root, key), start.EnvironmentVariables);
+                    ConfigureTextureDetail(start, root);
                     // FEAT-RT-032: the game language from the Display page (a PS4 language id). Never
                     // chosen: nothing is set, so an RTY_SYSTEM_LANGUAGE set by hand still applies.
                     string language = GameSetting(root, "General", "system_language") as string;

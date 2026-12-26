@@ -1058,6 +1058,8 @@ namespace Turismo7
         public int TickFrequency = 10, SmallChange = 1, LargeChange = 10;
         /// Shown after the value ("%").
         public string Suffix = "";
+        /// Shown instead of the number, when set.
+        public Func<int, string> Format;
         public event EventHandler ValueChanged;
 
         public Slider()
@@ -1129,7 +1131,7 @@ namespace Turismo7
                 g.FillRectangle(done, track.X, track.Y, x - track.X, track.Height);
             float knob = Focused ? 14 : 12;
             using (var fill = new SolidBrush(Enabled ? Color.White : Dark.Disabled)) g.FillEllipse(fill, x - knob / 2, track.Y + 1 - knob / 2, knob, knob);
-            TextRenderer.DrawText(g, value + Suffix, Dark.Caps(9f), new Rectangle(track.Right + 8, 0, Width - track.Right - 8, Height),
+            TextRenderer.DrawText(g, Format != null ? Format(value) : value + Suffix, Dark.Caps(9f), new Rectangle(track.Right + 8, 0, Width - track.Right - 8, Height),
                                   Enabled ? Dark.Text : Dark.Disabled, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
@@ -2829,6 +2831,7 @@ namespace Turismo7
             status.TextChanged += follow;
             gameStatus.Disposed += delegate { status.TextChanged -= follow; };
             AddPlayerSettings(gamePage); // FEAT-RT-154
+            if (target == GameKind.GT7) AddPowerPack(gamePage); // FEAT-GT7-334
             var logSection = Section(gamePage, "Set up log");
             var logBox = new Card(Dark.Field) { Dock = DockStyle.Fill, Height = 190, Radius = 3, Edge = Color.Empty, Padding = new Padding(10, 8, 4, 8), Margin = new Padding(0, 6, 0, 0) };
             logBox.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -2872,6 +2875,7 @@ namespace Turismo7
                 boxes[i].Enabled = ready;
                 boxes[i].Leave += delegate { CommitPaths(game); };
             }
+            if (game == GameKind.GT7) AddSophyFolder(files, ready);
             if (game == GameKind.GT7 && ready)
             {
                 // FEAT-GT7-315: which edition and update the selected folders hold, and what can be selected.
@@ -2890,7 +2894,6 @@ namespace Turismo7
                                         "1.73 is recommended if you have it. The launcher recognizes your version from the folders: base game and update " +
                                         "must be the same edition. Leave the update empty when your dump already includes it. Use a separate Turismo7 folder for each version, and run Set up after a change.")); // FIX-RT-315
             }
-            if (game == GameKind.GT7) AddSophyFolder(files, ready);
             string former = game == GameKind.GT7 ? state.FormerGt7Root() : null;
             if (!ready)
                 files.Controls.Add(Hint(game == GameKind.GT7
@@ -2908,6 +2911,21 @@ namespace Turismo7
         /// Sophy drives the computer cars; empty, the game's own drivers do.
         const string SophyFolderName = "SHADGT_GT7_SOPHY_DIR";
         static readonly string[] SophyFiles = { "eboot.bin", @"contents\0\8\PMRUT", @"contents\9\M\6JKA3" };
+
+        /// FEAT-GT7-333: the renderer's switch behind "Sophy only on official layouts": on unless it is 0.
+        const string SophyOfficialName = "SHADGT_GT7_SOPHY_OFFICIAL_TRACKS";
+
+        internal static bool SophyOfficialOnly(List<EnvVar> env)
+        {
+            EnvVar entry = env.Find(e => e.Name == SophyOfficialName);
+            return entry == null || !entry.Enabled || entry.Value != "0";
+        }
+
+        internal static void SetSophyOfficialOnly(List<EnvVar> env, bool on)
+        {
+            env.RemoveAll(e => e.Name == SophyOfficialName);
+            if (!on) env.Add(new EnvVar { Enabled = true, Name = SophyOfficialName, Value = "0" });
+        }
 
         static string SophyFolderState(string folder)
         {
@@ -2948,6 +2966,24 @@ namespace Turismo7
                                     "contents\\0\\8\\PMRUT and contents\\9\\M\\6JKA3 (laid out as in the PS5 game)."));
             state.Text = SophyFolderState(box.Text.Trim());
             files.Controls.Add(state);
+            var official = new ToggleRow { Name = "SophyOfficialTracks", Text = "Sophy only on official layouts",
+                                           Checked = SophyOfficialOnly(settings.Env), Enabled = ready, NoLine = true };
+            var pileups = Hint("Might cause erratic AI behaviour, expect pileups.");
+            pileups.Name = "SophyTracksWarning";
+            pileups.ForeColor = Dark.AccentText;
+            pileups.Visible = !official.Checked;
+            official.CheckedChanged += delegate
+            {
+                pileups.Visible = !official.Checked;
+                var s = SettingsOf(GameKind.GT7);
+                SetSophyOfficialOnly(s.Env, official.Checked);
+                try { s.Save(); }
+                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+            };
+            files.Controls.Add(official);
+            files.Controls.Add(pileups);
+            files.Controls.Add(Hint("Sophy knows ten layouts that GT7 never offers with her, such as High Speed Ring reversed, and can " +
+                                    "weave and spin there. On: the game's own drivers race you on those. Off: Sophy does."));
         }
 
         /// The Game page's paths into each game's settings (saved when they changed).

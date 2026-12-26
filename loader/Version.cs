@@ -10,9 +10,9 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        // FIX-RT-316: pre-release RC with GT7 1.73 offline country flag fallback fix.
-        public const string Value = "2.1.1";
-        public const string Prerelease = "rc.10";
+        // FEAT-RT-318: Turismo7 development integration.
+        public const string Value = "2.2.0";
+        public const string Prerelease = "rc.1";
         public const string Semantic = Value + "-" + Prerelease;
         public const string Banner = Product + " " + Semantic;
     }
