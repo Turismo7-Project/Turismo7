@@ -748,6 +748,13 @@ namespace Turismo7
                 var activeRoute = (string)typeof(LoaderForm).GetField("lastPage", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
                 Check(activeRoute == "Graphics" && tabs["Graphics"].Text == "Gráficos" && form.Translate("Borderless fullscreen") == "Tela cheia sem bordas",
                     "Switching to Brazilian Portuguese preserves the active page and translates display options");
+                // FIX-RT-320, FEAT-RT-319: keep edition details in About.
+                var editionLabel = form.Controls.Find("AboutEdition", true).Single();
+                Check(editionLabel.Text.Contains("GT7") && editionLabel.Text.Contains("CUSA24769"),
+                      "About identifies the selected GT7 edition");
+                var landing = form.Controls.OfType<HomeView>().Single();
+                Check(landing.Caption == "" && landing.Version == "", "Clean GT7 wallpaper");
+                Check(form.ShowIcon && form.Icon != null && form.ShowInTaskbar, "Launcher has a taskbar icon");
                 // FIX-RT-317: exercise every GT7 tab and the persistent host in both directions.
                 var expected = new[] { "Instalação", "Tela", "Unidades", "Gráficos", "Shaders", "Controles", "Cockpit", "Conta", "Troféus", "Online", "Avançado", "Sobre" };
                 var routes = new[] { "Game", "Display", "Units", "Graphics", "Shaders", "Controls", "Rig", "Account", "Trophies", "Online", "Advanced", "About" };

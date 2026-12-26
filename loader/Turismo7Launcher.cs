@@ -2376,6 +2376,17 @@ namespace Turismo7
         /// tile, RyGT #181): that game is shown first, and the launcher saves its settings as usual.
         internal LoaderForm(GameKind? game, string folder, bool transient)
         {
+            // FIX-RT-320: assign the embedded multi-size icon before any window handle is created.
+            using (var stream = typeof(LoaderForm).Assembly.GetManifestResourceStream("turismo7.ico"))
+            {
+                if (stream != null)
+                {
+                    using (var source = new Icon(stream, SystemInformation.IconSize))
+                        Icon = (Icon)source.Clone();
+                    var ownedIcon = Icon;
+                    Disposed += delegate { ownedIcon.Dispose(); };
+                }
+            }
             state = new LauncherState(launcherRoot);
             if (game.HasValue)
             {
@@ -2650,8 +2661,6 @@ namespace Turismo7
         {
             Text = info.WindowTitle;
             bool ready = RootReady(target);
-            // FIX-RT-010: the window takes the launcher's own icon for both games.
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             Image gameIcon = null;
             if (target == GameKind.GT7 && ready)
             {
@@ -2671,7 +2680,7 @@ namespace Turismo7
             home.PlayerLogo = null;
             if (target == GameKind.GT7)
             {
-                ShowGt7Version(ready);
+                home.Caption = home.Version = ""; // FEAT-RT-319: clear both overlays when switching to GT7.
                 try { home.PlayerLogo = gameIcon ?? Icon.ToBitmap(); } catch { }
             }
             else
@@ -2682,27 +2691,6 @@ namespace Turismo7
                                "  " + (char)183 + "  GT Sport 1.69 " + (char)183 + " CUSA03220";
             }
             if (fadePictures) home.ReplacePictures(LoadBackgrounds());
-            home.PerformLayout();
-            home.Invalidate(true);
-        }
-
-        /// The home view's caption and version line for GT7. FEAT-GT7-315: also after Set up and on the way back from
-        /// the settings, which can change the edition and update; the online ID beside them stays.
-        void ShowGt7Version(bool ready)
-        {
-            // FIX-RT-011: GT7's update from the game's param.sfo (01.71 -> UPDATE 1.71), else PS4.
-            // FIX-RT-147: the higher of VERSION and APP_VER, as Set up reads it.
-            // FEAT-GT7-315: with the title ID of the edition that is selected.
-            string update, edition = Gt7Edition(ready, out update);
-            home.Caption = Dark.Spaced(edition + "   " + (char)183 + "   " + (update != null ? "UPDATE " + update : "PS4"));
-            string release = ready ? Updater.InstalledVersion(root) : null;
-            home.Version = "Turismo7 " + LauncherVersion.Value + (release == null ? "" : " " + Updater.Display(release)) +
-                           "  " + (char)183 + "  GT7" + (update != null ? " " + update : "") + " " + (char)183 + " " + edition;
-        }
-
-        void RefreshGt7Version()
-        {
-            ShowGt7Version(RootReady(GameKind.GT7));
             home.PerformLayout();
             home.Invalidate(true);
         }
@@ -3124,11 +3112,26 @@ namespace Turismo7
             }
         }
 
+        // FEAT-RT-319: refresh edition and update on entry, including after setup.
+        Label aboutEdition;
+        string EditionSummary(bool ready)
+        {
+            if (target != GameKind.GT7) return "GT Sport 1.69  ·  " + info.TitleId;
+            string update;
+            string edition = Gt7Edition(ready, out update);
+            return "GT7  ·  " + (string.IsNullOrEmpty(update)
+                ? LocalText("Update unavailable", "Atualização não identificada")
+                : LocalText("Update ", "Atualização ") + update) + "  ·  " + edition;
+        }
+
         void BuildAboutPage(bool ready)
         {
             bool gt7 = target == GameKind.GT7;
             // FEAT-RT-170: product provenance comes from the package beside this executable.
-            var aboutPage = NewPage("About", "About", LauncherVersion.Banner + " · Windows x64 · " + info.Name + " (" + info.TitleId + ")");
+            var aboutPage = NewPage("About", "About", LauncherVersion.Banner + "  ·  Windows x64");
+            aboutEdition = new Label { Name = "AboutEdition", Text = EditionSummary(ready),
+                AutoSize = true, ForeColor = Dark.Text, Margin = new Padding(2, 0, 0, 8) };
+            aboutPage.Controls.Add(aboutEdition);
             var preferences = Section(aboutPage, "Launcher");
             var locale = new DarkComboBox { Name = "LauncherLanguage", Width = 246, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
             locale.Items.AddRange(new object[] { "English (US)", "Português (Brasil)" });
@@ -3279,6 +3282,8 @@ namespace Turismo7
         public void ShowSettings(string page, bool animate = true)
         {
             if (pagesStale) BuildPages();
+            if (page == "About" && aboutEdition != null)
+                aboutEdition.Text = EditionSummary(RootReady(target));
             if (page == "Graphics" && target == GameKind.GT7) RefreshQuality(LoadConfig());
             if (!pages.ContainsKey(page) || hiddenPages.Contains(page)) page = "Game";
             if(!settingsView.Visible)Cue("Select");
@@ -3652,7 +3657,6 @@ namespace Turismo7
                     busy = false;
                     RefreshState();
                     if (failure is OperationCanceledException) { status.Text = "Cancelled. Save unchanged."; return; }
-                    if (ok && target == game && game == GameKind.GT7) RefreshGt7Version();
                     if (ok) status.Text = "Set up finished. Press Play.";
                     else
                     {
@@ -3837,7 +3841,6 @@ namespace Turismo7
         {
             if (home.Visible) return;
             Cue("Back");
-            if (target == GameKind.GT7) RefreshGt7Version();
             Fade(settingsView, delegate { settingsView.Visible = false; home.Visible = true; }, home, animate);
         }
 
@@ -5235,8 +5238,15 @@ namespace Turismo7
             return game;
         }
 
+        // FIX-RT-320: use a stable shell identity across portable builds and updates.
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+        static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
+
         static int RunLauncher(string[] args)
         {
+            try { SetCurrentProcessExplicitAppUserModelID("Turismo7.Project.Launcher"); }
+            catch (EntryPointNotFoundException) { }
+            catch (DllNotFoundException) { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             // Portable: the tools' work folders (and anything else asking for a temporary folder) go
