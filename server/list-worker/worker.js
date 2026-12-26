@@ -1,5 +1,5 @@
 // FEAT-RT-259: isolated Turismo7 identity and server directory.
-// The public server list. RyGTServers that chose to be listed POST /announce every minute; the
+// The public server list. Turismo7Servers that chose to be listed POST /announce every minute; the
 // launcher reads GET /servers. A server's address is the one the announcement came from, so a
 // host can only list itself. Entries are kept in memory: hosts announce again after a restart.
 const EXPIRES_MS = 3 * 60 * 1000;
@@ -20,11 +20,11 @@ export default {
   },
 };
 
-// Accounts for every ryGT7 server. The launcher and the website send POST /account/register
+// Accounts for every Turismo7 server. The launcher and the website send POST /account/register
 // {"online", "email", "password"} and POST /account/check {"online", "password"}; the password is
 // a key made from what the player typed, never the text itself (OnlinePlay.AccountKey). The answer
 // carries a pass, signed with PASS_KEY (a P-256 private key, JWK), which proves the online ID to
-// any host: RyGTServer holds the public half (AccountPass).
+// any host: Turismo7Server holds the public half (AccountPass).
 const SITE = { "access-control-allow-origin": "http://127.0.0.1:17891", "access-control-allow-headers": "content-type" };
 const PASS_DAYS = 30;
 const LIMITS = { register: 10, check: 30, wrong: 10 };  // an hour, each visitor; wrong is each online ID
@@ -126,7 +126,7 @@ export class ServerList {
       const port = Number(body?.port);
       const name = String(body?.name ?? "").replace(/[^\x20-\x7e]/g, "").slice(0, 32).trim();
       const token = String(body?.token ?? "");
-      const game = body?.game ?? "GT7";  // RyGTServers from before this field are GT7
+      const game = body?.game ?? "GT7";  // Turismo7Servers from before this field are GT7
       if (!Number.isInteger(port) || port < 1 || port > 65535 || !name || !/^[0-9a-fA-F]{12}$/.test(token) || !["GT7", "GTS"].includes(game))
         return json({ error: "bad announcement" }, 400);
       const key = `${address}:${port}`;

@@ -1,5 +1,5 @@
-// ryGT: GrimDecal.requestDecalList (scripts/gt7sp/grim, v1.69) without GT Sport's servers. The decal
-// list ("My Decals" in the gallery) comes from SVG files instead: ryGT copies <game>\decals\*.svg to
+// Turismo7: GrimDecal.requestDecalList (scripts/gt7sp/grim, v1.69) without GT Sport's servers. The decal
+// list ("My Decals" in the gallery) comes from SVG files instead: Turismo7 copies <game>\decals\*.svg to
 // /APP_CACHE/decals as "<id>_<name>.svg", and each one is copied into the decal cache under that id,
 // where the gallery thumbnails and the Livery Editor load decals from. /APP_CACHE files are
 // encrypted by the game's file layer, so the plain SVG is read through /APP_CACHE_RAW.

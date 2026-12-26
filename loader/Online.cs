@@ -673,7 +673,7 @@ namespace Turismo7
             Rect(g,Dark.Line,24,492,792,1);
             LabelAt(g,L("Cloudflare Free   /   Account today","Cloudflare Free   /   Conta hoje"),strong,Dark.Text,24,502,390,26);
             if(usage==null){
-                LabelAt(g,L("Account usage requires host analytics setup. See the 2.0 guide.","Uso da conta disponível com a configuração do operador. Consulte o guia 2.0."),normal,Dark.DimText,24,540,790,32);return;
+                LabelAt(g,L("Account usage requires host analytics setup.","Uso da conta disponível com a configuração do operador."),normal,Dark.DimText,24,540,790,32);return;
             }
             var reset=DateTime.UtcNow.Date.AddDays(1).ToLocalTime();
             LabelAt(g,L("Resets at ","Renova às ")+reset.ToString("HH:mm")+L(" local time"," (hora local)"),normal,Dark.DimText,450,502,365,26,true);
@@ -1317,7 +1317,7 @@ namespace Turismo7
         void JoinLan(Action done)
         {
             if (preparingServer || guest!=null) return;
-            if (!GuestInstall) { MessageBox.Show(this,state.Language==LauncherText.Portuguese?"Use uma cópia separada com Turismo7-LAN-Guest.txt ao lado do Turismo7.exe. Consulte o guia 2.0.":"Use a separate copy with Turismo7-LAN-Guest.txt next to Turismo7.exe. See the 2.0 guide.");return; }
+            if (!GuestInstall) { MessageBox.Show(this,state.Language==LauncherText.Portuguese?"Use uma cópia separada com Turismo7-LAN-Guest.txt ao lado do Turismo7.exe.":"Use a separate copy with Turismo7-LAN-Guest.txt next to Turismo7.exe.");return; }
             LanGuest pending;
             try { pending=new LanGuest(joinCode.Text); }
             catch(ArgumentException ex){joinState.Text=ex.Message;return;}

@@ -81,7 +81,7 @@ namespace Turismo7
     static class Updater
     {
         // ---- Where the releases are.
-        const string Repository = "RyGT-Team/RyGT", Workflow = "ci-package-release.yml", Branch = "development";
+        const string Repository = "Turismo7-Project/Turismo7", Workflow = "ci-package-release.yml", Branch = "main";
         const string NightlyPrefix = "RyGT-ci-"; // FIX-RT-015: RyGTS-ci- before
         // The package artifact RyGT's runs upload: ci-<RyGT commit>-renderer-<renderer commit>. The renderer is
         // built from RyGT's renderer/ folder (FEAT-RT-058), so both are the run's commit; packages from before
