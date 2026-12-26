@@ -10,7 +10,7 @@ The original optional DLC, store rotation and debug groups are absent.
 
 The accompanying `Proper-Offline-Patch-README.txt` retains the upstream
 documentation and credits. Its console installation instructions do not
-apply to RyGT7: use the launcher's **Set up**, then **Play**.
+apply to Turismo7: use the launcher's **Set up**, then **Play**.
 
 Original work by High-Speed007 and PSVIETHOA,
 with testing by Dr.Yenyen.
@@ -69,7 +69,7 @@ bytes under its 70 entries are the same in both editions. Set up checks the Euro
 executable against its own fingerprints and accepts only the unmodified dump.
 
 Run **Set up** when switching game versions. The `Offline mode` patch applies to
-the working copy of `eboot.bin`. It leaves RyGT's [Online play](../loader/GT7-LAUNCHER.md#online)
+the working copy of `eboot.bin`. It leaves Turismo7's [Online play](../loader/GT7-LAUNCHER.md#online)
 setting alone. Switch Online play on or off before **Play** without running setup
 again. Hosting and joining on 1.73 still need live testing.
 

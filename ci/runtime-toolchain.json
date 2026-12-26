@@ -142,7 +142,7 @@
   "dlss_sdk": {
     "version": "NVIDIA DLSS SDK v310.9.16",
     "base_url": "https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689",
-    "note": "FEAT-GTS-287: headers and import library for building dlss/ryGT_dlss.dll; nothing from the SDK is packaged",
+    "note": "FEAT-GTS-287: headers and import library for building dlss/Turismo7DLSS.dll; nothing from the SDK is packaged",
     "files": [
       {
         "path": "include/nvsdk_ngx.h",

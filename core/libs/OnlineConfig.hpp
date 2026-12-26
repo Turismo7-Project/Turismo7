@@ -15,7 +15,7 @@
 //
 // The game's <serial>.RyGT.ini (next to GTSport.exe or GT7.exe; SettingsIni.hpp) keys, each overridable by an environment variable:
 //   online=1                       RYGT_ONLINE
-//   online_id=RyGTPlayer           RYGT_ONLINE_ID     (PSN online ID, 3-16 characters)
+//   online_id=Turismo7Player           RYGT_ONLINE_ID     (PSN online ID, 3-16 characters)
 //   online_server=127.0.0.1:7890   RYGT_ONLINE_SERVER (RyGTServer host[:port])
 //   online_address=26.12.34.56     RYGT_ONLINE_ADDRESS (this PC's address as other players reach
 //                                  it; by default the address on the network RyGTServer is on)
@@ -23,7 +23,7 @@ namespace RyGTOnline {
 
 struct Config {
     bool enabled = false;
-    std::string onlineId = "RyGTPlayer";
+    std::string onlineId = "Turismo7Player";
     std::string serverHost = "127.0.0.1";
     std::uint16_t serverPort = 7890;
     std::string address;  // online_address, empty when not set
