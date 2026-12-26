@@ -9,7 +9,10 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
-## 2.2.0 - 2026-12-26 (rc.1)
+## 2.2.0 - 2026-12-26
+
+- FIX-RT-320, FEAT-RT-319: Load the embedded launcher icon at startup, refresh GT7 version information in About and update the T7 wallpaper.
+- FIX-GT7-338: Submit small CPU-visible images before the fence when changing scenes in Car Viewer.
 
 - FEAT-RT-318: Integrate development ee9531a85 with Turismo7 profiles, branding and localization.
 * FEAT-RT-173: both games' Graphics pages have the same Picture card: texture sharpness, shadow resolution, wet road
