@@ -2185,7 +2185,7 @@ namespace Turismo7
 
         public ChangelogDialog(ReleaseInfo release)
         {
-            Text = release.Name.Length > 0 ? release.Name.Replace("RyGTS", LauncherVersion.Product).Replace("RyGT", LauncherVersion.Product) : "Changelog"; // FIX-RT-010: one name
+            Text = release.Name.Length > 0 ? System.Text.RegularExpressions.Regex.Replace(release.Name, @"(?i)\bRyGT[7S]?\b", LauncherVersion.Product) : "Changelog"; // FIX-RT-010: one name
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { } // the launcher's logo
             StartPosition = FormStartPosition.CenterParent;
             ShowInTaskbar = false;
@@ -2714,6 +2714,7 @@ namespace Turismo7
             importGt7Save = null;
             pagesStale = false;
             if (log != null) logCarry = log.Text;
+            LauncherText.DetachHost(pagesHost); // FIX-RT-317: the host survives language changes.
             pagesHost.SuspendLayout();
             settingsTabs.SuspendLayout();
             foreach (var old in pagesHost.Controls.Cast<Control>().ToList()) { pagesHost.Controls.Remove(old); old.Dispose(); }

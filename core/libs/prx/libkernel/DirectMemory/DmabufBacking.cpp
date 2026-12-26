@@ -68,7 +68,7 @@ Gpu& Init() {
         if (!vulkan) return fail("no vulkan-1.dll");
         const auto gipa = reinterpret_cast<PFN_vkGetInstanceProcAddr>(GetProcAddress(vulkan, "vkGetInstanceProcAddr"));
         const auto createInstance = reinterpret_cast<PFN_vkCreateInstance>(gipa(nullptr, "vkCreateInstance"));
-        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "RyGT direct memory", 1, nullptr, 0, VK_API_VERSION_1_2};
+        VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO, nullptr, "Turismo7 direct memory" /* FIX-RT-317 */, 1, nullptr, 0, VK_API_VERSION_1_2};
         VkInstanceCreateInfo instanceInfo{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, nullptr, 0, &app, 0, nullptr, 0, nullptr};
         if (!createInstance || createInstance(&instanceInfo, nullptr, &gpu.instance) != VK_SUCCESS) return fail("vkCreateInstance failed");
         const auto enumerate = reinterpret_cast<PFN_vkEnumeratePhysicalDevices>(gipa(gpu.instance, "vkEnumeratePhysicalDevices"));

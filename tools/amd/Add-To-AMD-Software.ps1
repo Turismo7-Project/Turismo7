@@ -1,6 +1,6 @@
 param(
     [string]$GameExe = '',
-    [string]$Title = 'Gran Turismo Sport (RyGT)'
+    [string]$Title = 'Gran Turismo Sport (Turismo7)'
 )
 $ErrorActionPreference = 'Stop'
 

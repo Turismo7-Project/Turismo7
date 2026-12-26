@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: GPL-2.0-only
+// SPDX-License-Identifier: GPL-2.0-only
 // FEAT-RT-261
 using System;
 using System.Collections.Generic;
@@ -19,24 +19,168 @@ namespace Turismo7
         public static string Translate(string locale, string text)
         {
             string translated;
-            return locale == Portuguese && !string.IsNullOrEmpty(text) && Brazilian.TryGetValue(text, out translated)
+            return Normalize(locale) == Portuguese && !string.IsNullOrEmpty(text) && Brazilian.TryGetValue(text, out translated)
                 ? translated : text;
         }
 
         public static void Apply(Control root, string locale)
         {
-            if (locale != Portuguese) return;
+            if (Normalize(locale) != Portuguese) return;
+            // FIX-RT-317: pages are rebuilt on language changes, but status labels can change later.
+            if (!string.IsNullOrEmpty(root.AccessibleName))
+                root.AccessibleName = Translate(locale, root.AccessibleName);
+            var grid = root as DataGridView;
+            if (grid != null)
+                foreach (DataGridViewColumn column in grid.Columns)
+                    column.HeaderText = Translate(locale, column.HeaderText);
+            root.ControlAdded -= TranslateChild;
+            root.ControlAdded += TranslateChild;
             if (root is Label || root is ButtonBase || root is GroupBox || root is TabPage)
             {
-                string translated = Translate(locale, root.Text);
-                if (translated != root.Text) root.Text = translated;
+                root.TextChanged -= TranslateCaption;
+                root.TextChanged += TranslateCaption;
+                TranslateCaption(root, EventArgs.Empty);
             }
             foreach (Control child in root.Controls) Apply(child, locale);
+        }
+
+        public static void DetachHost(Control host) { host.ControlAdded -= TranslateChild; }
+
+        static void TranslateChild(object sender, ControlEventArgs args)
+        {
+            Apply(args.Control, Portuguese);
+        }
+
+        static void TranslateCaption(object sender, EventArgs args)
+        {
+            var control = (Control)sender;
+            string translated = Translate(Portuguese, control.Text);
+            if (translated != control.Text) control.Text = translated;
         }
 
         static readonly Dictionary<string, string> Brazilian = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             { "Your own decrypted {0} dump, its update if it is separate, and your PS4 firmware's system modules and fonts. Set up prepares the game files for Play.", "Selecione sua cópia descriptografada de {0}, a atualização separada, se houver, e os módulos e fontes do firmware do PS4. A preparação configura os arquivos para jogar." },
+            { "Profile", "Perfil" },
+            { "Save profile", "Salvar perfil" },
+            { "Profile name", "Nome do perfil" },
+            { "Load profile", "Carregar perfil" },
+            { "Load", "Carregar" },
+            { "Save...", "Salvar..." },
+            { "No profiles yet: set some switches, then Save.", "Nenhum perfil salvo. Ajuste as opções e clique em Salvar." },
+            { "Show diagnostics and tracing", "Mostrar diagnóstico e rastreamento" },
+            { "Only changed", "Somente alterações" },
+            { "Refresh switches", "Atualizar opções" },
+            { "Switch", "Opção" },
+            { "Setting", "Valor" },
+            { "When not set", "Valor padrão" },
+            { "Above 60 fps is experimental and works in offline races. The race is then worked out anew for every picture, which needs a fast processor; with one that is too slow it goes on at 60. Menus, replays and online races stay at 60. The headset has a race rate of its own.", "Acima de 60 fps, o modo experimental funciona em corridas offline. Calcular a corrida a cada quadro exige um processador rápido. Se ele não acompanhar, o jogo mantém 60 fps. Menus, replays e corridas online ficam em 60 fps. O visor de RV tem uma taxa própria." },
+            { "Back to Game", "Voltar ao jogo" },
+            { "Back up now", "Criar cópia agora" },
+            { "Back up your whole save folder. Restoring a backup also keeps a copy of your current progress.", "Faça uma cópia de toda a pasta de salvamentos. Ao restaurar uma cópia, o Turismo7 também guarda seu progresso atual." },
+            { "Backups", "Cópias de segurança" },
+            { "Base game (US or Europe)", "Jogo base (EUA ou Europa)" },
+            { "Behind the menus, the game loads every car and track once so dealerships and races compile no shaders later. Pauses during races. A race may hang while it loads.", "Nos menus, o jogo carrega cada carro e pista uma vez para evitar compilar shaders nas concessionárias e nas corridas. O processo pausa durante as corridas. O carregamento de uma corrida pode travar." },
+            { "Choose folder...", "Escolher pasta..." },
+            { "Choose save", "Escolher salvamento" },
+            { "Compile batching (when pausing)", "Compilação em lotes (ao pausar)" },
+            { "Country / region (flag)", "País ou região (bandeira)" },
+            { "Empty: the game's own drivers race you.", "Deixe em branco para correr contra os pilotos do próprio jogo." },
+            { "For native 4K, choose PS4 Pro, 1080p TV, set upscaling to Off and choose 3840 × 2160 under Display → Render resolution.", "Para 4K nativo, escolha PS4 Pro com TV 1080p, desative a ampliação de imagem e selecione 3840 × 2160 em Tela → Resolução de renderização." },
+            { "For the pedal's own effects: ABS, revs, traction control, wheel lock and G forces, as its profile in Tuner sets them. Keep Tuner running. Don't let SimHub drive the pedal's effects at the same time. Without engine rumble Tuner does not get the engine's revs from GT7, so shift lights that Tuner drives stay dark. Game updates 1.71 and 1.73.", "O perfil do Tuner controla os efeitos do pedal, incluindo ABS, rotação, controle de tração, travamento das rodas e força G. Mantenha o Tuner aberto e desative o controle do pedal no SimHub. Sem a vibração do motor, o Tuner não recebe a rotação e as luzes de troca de marcha ficam apagadas. Compatível com 1.71 e 1.73." },
+            { "Gran Turismo Sophy from your own PS5 copy of GT7 1.71: a folder with eboot.bin, contents\\0\\8\\PMRUT and contents\\9\\M\\6JKA3 (laid out as in the PS5 game).", "Gran Turismo Sophy da sua cópia de GT7 1.71 para PS5. Selecione a pasta com eboot.bin, contents\\0\\8\\PMRUT e contents\\9\\M\\6JKA3 na estrutura original do PS5." },
+            { "GT7 saves", "Salvamentos do GT7" },
+            { "GT7 sends Qubic Manager what the console sends; its Gran Turismo 7 profile finds the game on this PC by itself. Qubic Manager can't see GT7 start, so its profile has to be switched on: with this, or by hand. Qubic Manager was not found on this PC. While that profile is on, the belts work in every race, with this switch on or off.", "O GT7 envia os mesmos dados do console ao Qubic Manager. O perfil Gran Turismo 7 encontra o jogo neste PC, mas precisa ser ativado aqui ou manualmente. Qubic Manager não encontrado neste PC. Com o perfil ativo, os cintos funcionam em todas as corridas, mesmo com esta opção desligada." },
+            { "Interface brightness (nits)", "Brilho da interface (nits)" },
+            { "Joins the steps in the game's force. Higher is smoother but a little later: 50% adds about a hundredth of a second.", "Suaviza as variações de força do jogo. Valores maiores aumentam a suavidade e o atraso. Em 50%, o atraso adicional é de cerca de 10 ms." },
+            { "Logs (stdout.log, stderr.log, setup.log)", "Registros (stdout.log, stderr.log, setup.log)" },
+            { "Not hosting.", "Nenhuma sessão hospedada." },
+            { "Not signed in. You can play offline without an account.", "Você não entrou na conta. É possível jogar offline sem uma conta." },
+            { "Off removes all crowds. Improves the frame rate a lot on start/finish straights.", "Desative para remover o público e melhorar a taxa de quadros nas retas de largada e chegada." },
+            { "Once, in Cockpit, on its Gran Turismo 7 page: turn on the effects you want; at first only wheel slip is on. With this switch the launcher sets GT7's device IP in Cockpit to this PC if it is empty, presses Cockpit's Force Active button for GT7, and lets go when the game ends, if the launcher is still open then. If a new Cockpit version no longer takes it, press Force Active there yourself.", "Na página Gran Turismo 7 do Cockpit, ative os efeitos desejados. Inicialmente, só a patinagem está ativa. Se o IP estiver vazio, o Turismo7 usa o deste PC e aciona Force Active para o GT7. Ao sair do jogo, o Turismo7 desativa essa função se ainda estiver aberto. Se uma nova versão do Cockpit não responder, acione Force Active manualmente." },
+            { "Open custom trophy images and sounds folder", "Abrir pasta de imagens e sons personalizados dos troféus" },
+            { "Prepare shaders with a new shader store (experimental)", "Preparar shaders com um novo cache (experimental)" },
+            { "Preview", "Prévia" },
+            { "Put the extracted trophy files in user\\trophy\\<npCommId> (for GT7, NPWR followed by 5 digits, _ and 2 digits): Xml\\TROPCONF.XML, Xml\\TROP.XML and the Icons folder. Without them the game runs without trophies.", "Coloque os arquivos extraídos em user\\trophy\\<npCommId> (no GT7, NPWR seguido de 5 dígitos, _ e 2 dígitos). Inclua Xml\\TROPCONF.XML, Xml\\TROP.XML e a pasta Icons. Sem esses arquivos, o jogo funciona sem troféus." },
+            { "Roll back save...", "Restaurar salvamento anterior..." },
+            { "Save location", "Local dos salvamentos" },
+            { "Select the folder of your own Gran Turismo 7 dump.", "Selecione a pasta da sua cópia de Gran Turismo 7." },
+            { "Server address (optional)", "Endereço do servidor (opcional)" },
+            { "Shadow distance", "Distância das sombras" },
+            { "Shadow resolution", "Resolução das sombras" },
+            { "Sharp shadows further from the car. Costs some GPU time.", "Mantém as sombras nítidas mais longe do carro. Exige mais processamento da GPU." },
+            { "Show details", "Mostrar detalhes" },
+            { "Smoothing", "Suavização" },
+            { "Sophy AI folder (optional)", "Pasta da IA Sophy (opcional)" },
+            { "Spectators", "Espectadores" },
+            { "System memory (RAM)", "Memória do sistema (RAM)" },
+            { "The country your flag shows, for both games in this folder. Offline, GT7 shows it from the next start; Default keeps GT7's globe offline (United States online).", "A bandeira representa o país nos dois jogos desta pasta. No GT7 offline, ela aparece na próxima inicialização. A opção Padrão mantém o globo offline e os Estados Unidos online." },
+            { "The launcher has its own cups, sounds and font. Files you put in this folder replace them; its README.txt lists the names, sizes and formats. Changes apply the next time you play.", "O Turismo7 inclui taças, sons e fonte. Os arquivos desta pasta substituem os originais. Consulte nomes, tamanhos e formatos no README.txt. As alterações valem na próxima partida." },
+            { "The name GT7 gets as your PS4 user name. Leave it empty to set it back to default. Online, your account's online ID is used instead.", "Nome de usuário do PS4 informado ao GT7. Deixe em branco para restaurar o padrão. No modo online, o jogo usa o ID da conta." },
+            { "The white of the game's menus and race HUD on an HDR display. 250 is the game's own; lower it if they glare beside the scenery. Applies at the next game start.", "Brilho do branco nos menus e no painel da corrida em HDR. O padrão é 250. Reduza se a interface estiver clara demais em relação ao cenário. A alteração vale na próxima inicialização." },
+            { "Turn on HDR in Windows first; these settings apply at the next game start. 1000 suits most HDR displays: set your display's real peak if bright areas lose their detail or look dull. 0 takes the peak Windows reports for the display.", "Ative o HDR no Windows antes de iniciar o jogo. As alterações valem na próxima inicialização. Para a maioria das telas HDR, use 1000. Se as áreas claras perderem detalhes ou parecerem apagadas, informe o pico real da tela. Use 0 para aceitar o valor do Windows." },
+            { "Update 1.71 or 1.73 (if separate)", "Atualização 1.71 ou 1.73 (se estiver separada)" },
+            { "Use default folder", "Usar pasta padrão" },
+            { "Very experimental: Extreme shadows may lower the frame rate and use about 1 GB more video memory. The game was never made for shadow maps this big, so it may crash or fail to load a race. If it does, pick Ultra.", "Experimental. Sombras no nível Extremo podem reduzir a taxa de quadros e consumir cerca de 1 GB extra de memória de vídeo. O jogo pode travar ou não carregar uma corrida com mapas de sombras tão grandes. Nesse caso, escolha Ultra." },
+            { "Video memory (VRAM)", "Memória de vídeo (VRAM)" },
+            { "Vulkan device", "Dispositivo Vulkan" },
+            { "What a trophy pop-up looks like and sounds like", "Prévia da imagem e do som da notificação de troféu" },
+            { "Your own cup pictures, sounds and font", "Imagens de taças, sons e fonte personalizados" },
+            { "GT7 sends Qubic Manager what the console sends; its Gran Turismo 7 profile finds the game on this PC by itself. Qubic Manager can't see GT7 start, so its profile has to be switched on: with this, or by hand. While that profile is on, the belts work in every race, with this switch on or off.", "O GT7 envia os mesmos dados do console ao Qubic Manager. O perfil Gran Turismo 7 encontra o jogo neste PC, mas precisa ser ativado aqui ou manualmente. Com o perfil ativo, os cintos funcionam em todas as corridas, mesmo com esta opção desligada." },
+            { "Add DLSS files...", "Adicionar arquivos do DLSS..." },
+            { "Download NVIDIA DLSS and Streamline (about 340 MB)", "Baixar NVIDIA DLSS e Streamline (cerca de 340 MB)" },
+            { "Download XeSS (77 MB)", "Baixar XeSS (77 MB)" },
+            { "Downloading...", "Baixando..." },
+            { "Enhancements", "Melhorias" },
+            { "Game verification/rebuild failed; see the log. The game was not started.", "Falha ao verificar ou reconstruir o jogo. Consulte o registro. O jogo não foi iniciado." },
+            { "GT Sport is starting. Logs: logs\\stdout.log and logs\\stderr.log.", "Iniciando o GT Sport. Consulte logs\\stdout.log e logs\\stderr.log." },
+            { "Internal resolution: up to 1920 x 1080.\nAt 4K output, DLSS corresponds to Performance mode.", "Resolução interna de até 1920 x 1080.\nNa saída 4K, o DLSS equivale ao modo Desempenho." },
+            { "Libraries", "Bibliotecas" },
+            { "Output resolution", "Resolução de saída" },
+            { "Reinstall AMD FSR 4", "Reinstalar AMD FSR 4" },
+            { "Reinstall XeSS", "Reinstalar XeSS" },
+            { "Renderer", "Renderizador" },
+            { "Sharpening", "Nitidez" },
+            { "Upscaler", "Ampliação de imagem" },
+            { "Connecting to Turismo7...", "Conectando ao Turismo7..." },
+            { "List my server in the local Turismo7 directory", "Mostrar meu servidor na lista local do Turismo7" },
+            { "Sign in to Turismo7 or play offline.", "Entre no Turismo7 ou jogue offline." },
+            { "Starting...", "Iniciando..." },
+            { "Other environment variables", "Outras variáveis de ambiente" },
+            { "Checking your save...", "Verificando seu salvamento..." },
+            { "1.71 save found", "Salvamento da versão 1.71 encontrado" },
+            { "To play 1.73, choose a fresh 1.73 save as a template. Your 1.71 save will be backed up first.", "Para jogar na versão 1.73, escolha um salvamento novo dessa versão como modelo. Primeiro será criada uma cópia do salvamento da versão 1.71." },
+            { "Convert to 1.73...", "Converter para 1.73..." },
+            { "1.71 and 1.73 saves found", "Salvamentos das versões 1.71 e 1.73 encontrados" },
+            { "Choose which garage to use in 1.73. Both original saves will be backed up.", "Escolha a garagem a usar na versão 1.73. Serão feitas cópias dos dois salvamentos originais." },
+            { "Choose save...", "Escolher salvamento..." },
+            { "Two 1.73 saves found", "Dois salvamentos da versão 1.73 encontrados" },
+            { "Compare gt7save.bin and gt7s173.bin in Show details, then choose one garage.", "Em Mostrar detalhes, compare gt7save.bin e gt7s173.bin e escolha uma garagem." },
+            { "1.73 save found under an older name", "Salvamento da versão 1.73 encontrado com nome antigo" },
+            { "Use gt7s173.bin with this launcher. A backup is made before renaming the files.", "Use gt7s173.bin com o Turismo7. Uma cópia será feita antes de renomear os arquivos." },
+            { "Migrate 1.73 save...", "Migrar salvamento da versão 1.73..." },
+            { "1.73 save ready", "Salvamento da versão 1.73 pronto" },
+            { "gt7save.bin already uses the current format. No conversion needed.", "gt7save.bin já usa o formato atual. Não é necessário converter." },
+            { "No GT7 save found", "Nenhum salvamento do GT7 encontrado" },
+            { "Start the game to create a save, or set up 1.73 and import a save from another Turismo7 folder.", "Inicie o jogo para criar um salvamento ou prepare a versão 1.73 e importe um salvamento de outra pasta do Turismo7." },
+            { "Import save...", "Importar salvamento..." },
+            { "Unrecognized save", "Salvamento não reconhecido" },
+            { "Keep a backup and check the files before restoring an earlier save.", "Guarde uma cópia e confira os arquivos antes de restaurar um salvamento anterior." },
+            { "Close GT7 and wait for setup to finish, then select Refresh.", "Feche o GT7, aguarde a conclusão da preparação e clique em Atualizar." },
+            { "Cannot check the save folder", "Não foi possível verificar a pasta de salvamentos" },
+            { "Hide details", "Ocultar detalhes" },
+            { "Checking files and media...", "Verificando arquivos e mídia..." },
+            { "Rig", "Cockpit" },
+            { "Belt tensioners, motion, haptic seats, wind, shakers and pedals: GT7's data for the programs that run them. The first time, start with the effects low and a hand near the emergency stop. Changes apply at the next game start.", "Dados do GT7 para cintos, plataformas de movimento, bancos táteis, ventiladores, transdutores e pedais. Na primeira vez, use efeitos fracos e mantenha a mão perto da parada de emergência. As alterações valem na próxima inicialização." },
+            { "Belt tensioner and motion: Qubic Manager", "Tensor de cinto e movimento com Qubic Manager" },
+            { "Switch Qubic Manager to Gran Turismo 7 when the game starts", "Ativar o perfil do Gran Turismo 7 no Qubic Manager ao iniciar o jogo" },
+            { "Haptic seat: Sensit Cockpit", "Banco tátil com Sensit Cockpit" },
+            { "Switch Sensit Cockpit to Gran Turismo 7 when the game starts (experimental)", "Ativar o perfil do Gran Turismo 7 no Sensit Cockpit ao iniciar o jogo (experimental)" },
+            { "Wind, shakers and dashboards: SimHub", "Ventiladores, transdutores e painéis com SimHub" },
+            { "Send the car's data to SimHub", "Enviar dados do carro ao SimHub" },
+            { "Send the car's data to Simucube Tuner", "Enviar dados do carro ao Simucube Tuner" },
+            { "No engine rumble on the pedal in GT7", "Desativar a vibração do motor no pedal no GT7" },
+            { "Experimental renderer switches for testing and diagnosis. They can break rendering, slow the game or write large logs; hover a switch for what it does. Saved as you change them; used the next time the game starts.", "Opções experimentais para testes e diagnóstico. Podem causar falhas gráficas, lentidão ou registros grandes. Passe o mouse sobre cada opção para ver sua função. As alterações são salvas automaticamente e aplicadas ao reiniciar o jogo." },
             { "Torque unit", "Unidade de torque" },
             { "Power unit", "Unidade de potência" },
             { "Could not save the unit.", "Não foi possível salvar a unidade." },
