@@ -382,8 +382,8 @@ def assemble(commit, flavor, channel, suffix):
             'See Turismo7-BuildManifest.json and SHA256SUMS.txt for provenance and integrity.\n', encoding='utf-8')
     (stage / 'BUILD_INFO.txt').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
     build_manifest = dict(product='Turismo7', version=version, platform='Windows x64',
-        # FEAT-RT-306: upstream revision integrated in this release.
-        upstream_commit='2bf2ac8e75066add8ee6f7b8b539c3a13fcf4961',
+        # FEAT-RT-318: last upstream revision merged into Turismo7 2.2.0.
+        upstream_commit='ee9531a85df1275b64bff465f433aea0346e6529',
         renderer_commit=expected, built_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
         workflow=os.environ.get('GITHUB_WORKFLOW'), run_id=os.environ.get('GITHUB_RUN_ID'), **provenance)
     manifest_text = json.dumps(build_manifest, indent=2) + '\n'
