@@ -9,6 +9,24 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 2.2.0 - 2026-12-26 (rc.1)
+
+- FEAT-RT-318: Integrate development ee9531a85 with Turismo7 profiles, branding and localization.
+* FEAT-RT-173: both games' Graphics pages have the same Picture card: texture sharpness, shadow resolution, wet road
+  reflections, car reflections and spectators, and in GT7 shadow distance. New are lower steps for weak graphics cards
+  (shadows 512, car reflections 64 and 128, wet road reflections off or at half size, in GT7 shadows at half the distance),
+  and in GT Sport everything but wet road reflections off, which was a checkbox. Each game keeps its own values.
+* FEAT-GT7-334: GT7's Game page has a Power Pack switch, for players who own the pack: its ship is on the world map from
+  the start. Off by default. It is the Advanced page's `SHADGT_GT7_POWER_PACK`, so one switched on there shows as on.
+* FEAT-SGT-513: GT7's Graphics page has a Car reflections option: Game default (256), High (512) and Ultra (1024),
+  for sharper reflections on the cars and in rear-view mirrors in PS4 Pro mode; it warns that Ultra is expensive (SHADGT_GT7_CUBE_PIXELS).
+* FEAT-SGT-511: GT7's Graphics page has a Wet road reflections option: Game default and 4x to 64x. The lights of
+  far lamps on a wet road no longer come and go as the car moves; from 16x the reflections are sharper too
+  (SHADGT_GT7_WET_MIRROR_SMOOTH).
+* FEAT-GT7-899: GT7's Graphics page has a VR headset section: car detail (3.4 by default) and scenery detail.
+* FIX-GT7-330: Play keeps a GT7 1.73 executable that a mod has edited. It ran Set up again and replaced the mod
+  every time. A changed dump, update or offline profile still runs Set up again, which removes such a mod.
+
 ## 2.1.1 - 2026-12-26 (rc.10)
 
 - FIX-RT-316 · The launcher now finds GT7's offline `"UN\0"` country fallback block in executable sections (1.71 and 1.73) and patches it with the country selected in the Game page, so the chosen flag appears in races, results and helmet instead of a globe.

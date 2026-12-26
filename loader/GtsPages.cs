@@ -377,10 +377,6 @@ namespace Turismo7
             graphics.Controls.SetChildIndex(nvidiaDownload, graphics.Controls.GetChildIndex(addDlss) + 1);
             framegen.CheckedChanged += delegate { if (framegen.Checked && dlssg.Checked) dlssg.Checked = false; };
             dlssg.CheckedChanged += delegate { if (dlssg.Checked && framegen.Checked) framegen.Checked = false; };
-            // GTS-007: in the rain the game renders the scene a second time for the wet track's
-            // reflection (about a quarter of a rainy frame's draws). Off: about +30% fps in rain.
-            var wet = AddOption(graphics, "Wet-road reflections in the rain (off: much faster in rain)", "GPU",
-                                "wet_reflections", true);
             // GTS-008: the rear-view mirror is redrawn every second frame (its picture is kept).
             var mirror = AddOption(graphics, "Rear-view mirror at half rate (a little faster)", "GPU",
                                    "mirror_half_rate", false);
@@ -558,6 +554,7 @@ namespace Turismo7
             frames.SelectedIndexChanged += delegate { updateAntiLag(); };
             updateAntiLag();
 
+            AddPictureSettings(graphicsPage, GameKind.GTSport); // FEAT-RT-173: as in GT7
             var sharpenCard = Section(graphicsPage, "Sharpening");
             // FSR's attenuation is 0 (sharpest) to 2 in thousandths; 0% turns the pass off.
             int attenuation = ReadIntSetting("GPU", "rcas_attenuation", 250);
@@ -580,11 +577,28 @@ namespace Turismo7
             librariesCard.Controls.Add(Hint(Translate("Turismo7 does not include these libraries; the buttons fetch each vendor's own files from its GitHub page."))); // FIX-RT-315
 
             var performanceCard = Section(graphicsPage, "Performance");
-            foreach (var box in new[] { wet, mirror })
+            mirror.Margin = new Padding(0);
+            performanceCard.Controls.Add(mirror);
+            // Race frame rate (GPU.race_frame_rate, the game gets it as SHADGT_RACE_RATE): 60 is the game's own.
+            // FEAT-GTS-536: above it an offline race is worked out anew for every picture, and an accent line
+            // says what that needs.
+            var raceRate = new DarkComboBox { Name = "RaceFrameRate", DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
+            raceRate.Items.AddRange(GtsRaceFrameRates.Select(rate => (object)(rate + " fps")).ToArray());
+            performanceCard.Controls.Add(new SettingRow("Race frame rate", raceRate));
+            var raceRateNote = Hint("Above 60 fps is experimental and works in offline races. The race is then worked out anew for every " +
+                                    "picture, which needs a fast processor; with one that is too slow it goes on at 60. Menus, replays " +
+                                    "and online races stay at 60.");
+            raceRateNote.Name = "RaceFrameRateNote";
+            raceRateNote.ForeColor = Dark.AccentText;
+            performanceCard.Controls.Add(raceRateNote);
+            raceRate.SelectedIndex = Array.IndexOf(GtsRaceFrameRates, OfferedGtsRaceFrameRate(ReadIntSetting("GPU", "race_frame_rate", 60)));
+            raceRateNote.Visible = raceRate.SelectedIndex > 0;
+            raceRate.SelectedIndexChanged += delegate
             {
-                box.Margin = new Padding(0);
-                performanceCard.Controls.Add(box);
-            }
+                raceRateNote.Visible = raceRate.SelectedIndex > 0;
+                try { WriteSetting("GPU", "race_frame_rate", GtsRaceFrameRates[raceRate.SelectedIndex]); }
+                catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
+            };
 
             // The direct renderer (shaders read game memory in place; Tokyo rain 42.7 fps vs 32.1)
             // is the only renderer since 2026-10-16; the old renderer's stored shaders stand in
@@ -608,6 +622,17 @@ namespace Turismo7
             // Controller ports, Button bindings, Steering wheel and HD rumble & adaptive triggers windows
             // (ControlsForm and WheelForm stay for --snapshot-bindings and --snapshot-wheel).
             BuildControlsPage();
+        }
+
+
+        /// The race frame rates offered for GT Sport (GPU.race_frame_rate), the game's own first. Keep in step with
+        /// recomplauncher.json.
+        internal static readonly int[] GtsRaceFrameRates = { 60, 90, 120, 144, 240 };
+
+        /// A saved race frame rate, 60 unless it is one of those offered.
+        internal static int OfferedGtsRaceFrameRate(int saved)
+        {
+            return Array.IndexOf(GtsRaceFrameRates, saved) >= 0 ? saved : 60;
         }
 
 
@@ -1179,8 +1204,9 @@ namespace Turismo7
                                    !ReadSetting("GPU", "framegen_enabled", false) &&
                                    !ReadSetting("GPU", "dlssg_enabled", false);
                     StartGameGts(root, settings.HddStreaming, experimentalSceneSize, antiLag,
-                              ReadSetting("GPU", "shader_pretranslate", false), CustomEnvironment.Copy(settings.Env),
-                              ReportStartFailure);
+                              ReadSetting("GPU", "shader_pretranslate", false),
+                              OfferedGtsRaceFrameRate(ReadIntSetting("GPU", "race_frame_rate", 60)),
+                              CustomEnvironment.Copy(settings.Env), ReportStartFailure);
                     status.Text = "GT Sport is starting. Logs: logs\\stdout.log and logs\\stderr.log.";
                 }));
             });
@@ -1191,8 +1217,8 @@ namespace Turismo7
 
         /// Starts GTSport.exe once, with session log rotation; after a GPU device loss it is not started
         /// again (FIX-GTS-491), the setup log says so.
-        static void StartGameGts(string root, bool hddStreaming, Size? sceneSize, bool antiLag, bool shaderPretranslate, List<EnvVar> customEnv,
-                                 Action<string> failed)
+        static void StartGameGts(string root, bool hddStreaming, Size? sceneSize, bool antiLag, bool shaderPretranslate, int raceFrameRate,
+                                 List<EnvVar> customEnv, Action<string> failed)
         {
             string exe = GameInfo.GTSport.ExePath(root); // FEAT-RT-082
             // Preserve GT Sport metadata while migrating the launcher publisher field from older installs.
@@ -1226,6 +1252,10 @@ namespace Turismo7
                     start.EnvironmentVariables["SHADGT_GAME"] = "gts";
                     start.EnvironmentVariables["RYGT_HDD_STREAMING"] = hddStreaming ? "1" : "0";
                     start.EnvironmentVariables["SHADGT_ANTI_LAG"] = antiLag ? "1" : "0"; // PERF-210
+                    start.EnvironmentVariables["SHADGT_RACE_RATE"] = raceFrameRate.ToString(); // FEAT-GTS-536
+                    // FEAT-RT-173: the Graphics page's Picture card; the game's own way sets nothing.
+                    var picture = ReadGpuSettings(root, GameInfo.GTSport);
+                    PictureSettings.Apply(GameKind.GTSport, key => picture.ContainsKey(key) ? picture[key] : null, start.EnvironmentVariables);
                     // FIX-RT-028: shader objects are always off (the launcher's option is gone); the Advanced
                     // page, applied below, can still turn them on for a test.
                     start.EnvironmentVariables["SHADGT_SHADER_OBJECT"] = "0";

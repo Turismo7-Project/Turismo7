@@ -490,6 +490,20 @@ static bool SamplerJunkFilterOn() {
     return on;
 }
 
+// FIX-SGT-512 (SHADGT_LEVEL0_SHRINKS=0: as before): the shader names the level it reads (IMAGE_SAMPLE_L), and the S#
+// takes the nearest texel when enlarging but the average when shrinking. At level 0 exactly Vulkan enlarges. GT7 makes
+// the smaller levels of its reflections with such an S#, each from the level above: every step averaged four texels but
+// the first, which kept one of them. In the mirror of a wet road three quarters of the far lamps' light were lost, and
+// which quarter stayed changed with every movement. Its enlarging filter becomes the shrinking one.
+[[gnu::noinline]] static u64 EnlargesAsItShrinks(const AmdGpu::Sampler& sharp, bool is_depth, bool explicit_lod) noexcept {
+    static const bool on = [] {
+        const char* env = std::getenv("SHADGT_LEVEL0_SHRINKS");
+        return !(env && env[0] == '0');
+    }();
+    return on && explicit_lod && !is_depth && sharp.xy_mag_filter.Value() == AmdGpu::Filter::Point &&
+           sharp.xy_min_filter.Value() == AmdGpu::Filter::Bilinear;
+}
+
 vk::Sampler NativeRenderer::SamplerFor(const AmdGpu::Sampler& original,
                                        AmdGpu::BorderColorBuffer border, bool is_depth,
                                        bool explicit_lod) {
@@ -509,6 +523,8 @@ vk::Sampler NativeRenderer::SamplerFor(const AmdGpu::Sampler& original,
     if (is_depth && (DiagnosticPassOptions(frame).first & 1)) {
         sharp.depth_compare_func.Assign(AmdGpu::DepthCompare::Always);
     }
+    static_assert(u32(AmdGpu::Filter::Point) == 0 && u32(AmdGpu::Filter::Bilinear) == 1);
+    sharp.raw1 |= EnlargesAsItShrinks(sharp, is_depth, explicit_lod) << 20; // FIX-SGT-512: xy_mag_filter
     // PERF-GT7-015 (C): the samplers this thread looked up last, by raw S#, without the lock and
     // the hash map (a draw binds ~4). FIX-GTS-503: for the sampler epoch they were looked up in
     // only: the first use in a new epoch goes through MakeSampler, which marks the sampler used.
@@ -597,7 +613,6 @@ u32 NativeRenderer::SamplerLimit() const {
 constexpr size_t SamplersAPass = 256;
 
 void NativeRenderer::RecycleSamplers() {
-    DrainBinder(); // FEAT-SGT-022: no set the binder keeps names a sampler dropped here
     // FIX-GTS-503 (sampler_mutex held; shadgt7's FIX-GT7-174/177, never pushed there). A sampler
     // per state, never destroyed, reached NVIDIA's 4000 within a long session, and FIX-GT7-002's
     // stand-in, the last sampler made, then served every new state to the end: Spa's trees as
@@ -609,6 +624,7 @@ void NativeRenderer::RecycleSamplers() {
     if (now - sampler_epoch_start < std::chrono::seconds{2}) {
         return;
     }
+    DrainBinder(); // FEAT-SGT-022: no set the binder keeps names a sampler dropped here
     const u64 epoch = sampler_epoch.load(std::memory_order_relaxed);
     const u64 tick = r.scheduler.CurrentTick() + 1;
     // SamplersAPass at most: the first pass of a session finds everything the table took to fill,
@@ -622,7 +638,10 @@ void NativeRenderer::RecycleSamplers() {
             // (PERF-GTS-375: the recorder takes the note before its next lookup).
             Native::DeadHandles::Note(static_cast<VkSampler>(it->second.sampler->Handle()));
             gone.push_back(&it->second);
-            retired_samplers.emplace_back(tick, std::move(it->second.sampler));
+            {
+                std::scoped_lock retired_lock{retired_samplers_mutex};
+                retired_samplers.emplace_back(tick, std::move(it->second.sampler));
+            }
             it = samplers.erase(it);
         } else {
             ++it;
@@ -649,6 +668,7 @@ void NativeRenderer::RecycleSamplers() {
 void NativeRenderer::DestroyRetiredSamplers() {
     // sampler_mutex held. SamplersAPass at most a call, as the drops.
     const u64 done = r.scheduler.GetWorkSemaphore()->KnownGpuTick();
+    std::scoped_lock retired_lock{retired_samplers_mutex};
     for (u32 n = 0; n < SamplersAPass && !retired_samplers.empty() &&
                     retired_samplers.front().first <= done;
          ++n) {
@@ -833,7 +853,8 @@ vk::Sampler NativeRenderer::MakeSampler(const AmdGpu::Sampler& sharp,
         state.lod_bias.Assign(u64(s64(std::round(bias * 256.0f))) & 0x3fff);
     }
 #ifdef RYGT_VR_DEV
-    if (std::getenv("SHADGT_VR_DEV_TELL_SAMPLERS")) {
+    static const bool tell_samplers = std::getenv("SHADGT_VR_DEV_TELL_SAMPLERS") != nullptr;
+    if (tell_samplers) {
         static std::unordered_map<u64, u32> told;
         if (told.size() < 200 && told.emplace(XXH3_64bits(&state, sizeof(state)), 0).second)
             std::fprintf(stderr, "[sampler] bias %.2f aniso %g mag %u min %u mip %u lod %.1f-%.1f compare %u\n", state.LodBias(), state.MaxAniso(),

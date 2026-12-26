@@ -1518,8 +1518,81 @@ namespace Turismo7
             Check(CustomEnvironment.Describe(new List<EnvVar>()) == null, "No line without custom variables");
         }
 
-        /// FEAT-GT7-317: GT7's race frame rates: the Graphics page's list and what it saves, what the renderer gets
-        /// for each, and RecompLauncher's list (recomplauncher.json), which has to offer the same.
+        /// FEAT-RT-173: the Picture card of both games: what is offered, what each choice saves, and what the game is started with.
+        static void PictureChecks(string root)
+        {
+            foreach (GameKind game in new[] { GameKind.GT7, GameKind.GTSport })
+            {
+                bool gt7 = game == GameKind.GT7;
+                string own = gt7 ? "SHADGT_GT7_" : "SHADGT_GTS_", folder = Folder(root, "picture-" + game), config = GameInfo.Of(game).ConfigPath(folder);
+                Put(Path.Combine(folder, gt7 ? "GT7.exe" : "GTSport.exe"), "MZ");
+                Put(config, "{\"GPU\":{\"wet_reflections\":true}}");
+                Func<Dictionary<string, string>> started = delegate
+                {
+                    var found = new System.Collections.Specialized.StringDictionary();
+                    var gpu = (Dictionary<string, object>)new System.Web.Script.Serialization.JavaScriptSerializer()
+                        .Deserialize<Dictionary<string, object>>(File.ReadAllText(config))["GPU"];
+                    PictureSettings.Apply(game, key => gpu.ContainsKey(key) ? gpu[key] : null, found);
+                    return found.Keys.Cast<string>().ToDictionary(key => key.ToUpperInvariant(), key => found[key]);
+                };
+                // List, item, the switch and its value; no switch: the game's own.
+                var expected = new List<string[]> {
+                    new[] { "TextureSharpness", "0", null, null }, new[] { "TextureSharpness", "2", "RYGT_TEXTURE_LOD_BIAS", "-1" },
+                    new[] { "ShadowResolution", "0", own + "SHADOW_MAP_SIZE", "512" }, new[] { "ShadowResolution", "1", null, null },
+                    new[] { "ShadowResolution", "4", own + "SHADOW_MAP_SIZE", "8192" },
+                    new[] { "WetRoadReflections", "0", "SHADGT_WET_REFLECTIONS", "0" }, new[] { "WetRoadReflections", "1", own + "WET_MIRROR_STEPS", "-1" },
+                    new[] { "WetRoadReflections", "2", null, null }, new[] { "WetRoadReflections", "3", own + "WET_MIRROR_SMOOTH", "4" },
+                    new[] { "WetRoadReflections", "6", own + "WET_MIRROR_SMOOTH", "32" },
+                    new[] { "CarReflections", "0", own + "CUBE_PIXELS", "64" }, new[] { "CarReflections", "2", null, null },
+                    new[] { "CarReflections", "4", own + "CUBE_PIXELS", "1024" },
+                    new[] { "Spectators", "0", own + "NO_SPECTATORS", "1" }, new[] { "Spectators", "1", null, null } };
+                if (gt7)
+                {
+                    expected.Add(new[] { "WetRoadReflections", "7", own + "WET_MIRROR_SMOOTH", "64" });
+                    expected.Add(new[] { "ShadowDistance", "0", own + "SHADOW_RANGE", "far=0.5,split=0.5" });
+                    expected.Add(new[] { "ShadowDistance", "3", own + "SHADOW_RANGE", "4" });
+                }
+                using (var form = new LoaderForm(game, folder))
+                {
+                    var pages = (Dictionary<string, System.Windows.Forms.Panel>)typeof(LoaderForm)
+                        .GetField("pages", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                    Func<string, System.Windows.Forms.ComboBox> list = name => (System.Windows.Forms.ComboBox)pages["Graphics"].Controls.Find(name, true).SingleOrDefault();
+                    foreach (var setting in PictureSettings.For(game))
+                    {
+                        Check(setting.Saved == null || setting.Saved.Length == setting.Items.Length, game + ", " + setting.Label + ": a saved value for each item");
+                        Check(list(setting.Name) != null && list(setting.Name).SelectedIndex == setting.Default, game + ", " + setting.Label + ": the game's own unless chosen");
+                    }
+                    Check((list("ShadowDistance") != null) == gt7, game + ": shadow distance only in GT7");
+                    Check(started().Count == 0, game + ": nothing is set for the game's own way");
+                    foreach (var row in expected)
+                    {
+                        list(row[0]).SelectedIndex = int.Parse(row[1]);
+                        var set = started();
+                        Check(row[2] == null ? set.Count == 0 : set.Count == 1 && set.ContainsKey(row[2]) && set[row[2]] == row[3],
+                              game + ", " + row[0] + ", " + list(row[0]).SelectedItem + ": what the game is started with");
+                        using (var again = new LoaderForm(game, folder))
+                        {
+                            var pagesAgain = (Dictionary<string, System.Windows.Forms.Panel>)typeof(LoaderForm)
+                                .GetField("pages", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(again);
+                            Check(((System.Windows.Forms.ComboBox)pagesAgain["Graphics"].Controls.Find(row[0], true).Single()).SelectedIndex == int.Parse(row[1]),
+                                  game + ", " + row[0] + ", " + list(row[0]).SelectedItem + ": selected again");
+                        }
+                        list(row[0]).SelectedIndex = PictureSettings.For(game).Single(s => s.Name == row[0]).Default;
+                    }
+                }
+                // Values nobody offers, and those an older launcher saved.
+                foreach (string saved in new[] { "\"128x\"", "8", "true", "null" })
+                {
+                    Put(config, "{\"GPU\":{\"wet_mirror_smooth\":" + saved + ",\"cube_pixels\":" + saved + ",\"shadow_map_size\":" + saved + "}}");
+                    Check(started().Count == 0, game + ": the game's own for the saved value " + saved);
+                }
+                Put(config, "{\"GPU\":{\"wet_reflections\":false,\"wet_mirror_smooth\":\"16\"}}");
+                Check(started().Count == 1 && started()["SHADGT_WET_REFLECTIONS"] == "0", game + ": wet road reflections off wins over their quality");
+            }
+        }
+
+        /// FEAT-GT7-317, FEAT-GTS-536: both games' race frame rates: the Graphics page's list and what it saves, what
+        /// the renderer gets for each, and RecompLauncher's list (recomplauncher.json), which has to offer the same.
         static void RaceFrameRateChecks(string root, string recompLauncher)
         {
             foreach (object saved in new object[] { null, "120", true, 0, 45, 100, 1000, 120.0 })
@@ -1547,12 +1620,40 @@ namespace Turismo7
                           rate + " fps: the lock and the race's steps");
                 }
             }
+            foreach (int saved in new[] { 0, 30, 45, 100, 1000 })
+                Check(LoaderForm.OfferedGtsRaceFrameRate(saved) == 60, "GT Sport's race frame rate is 60 unless another is offered: " + saved);
+            folder = Folder(root, "race-frame-rate-gts");
+            config = GameInfo.GTSport.ConfigPath(folder);
+            Put(Path.Combine(folder, "GTSport.exe"), "MZ");
+            Put(config, "{\"GPU\":{\"race_frame_rate\":120}}");
+            using (var form = new LoaderForm(GameKind.GTSport, folder))
+            {
+                var pages = (Dictionary<string, System.Windows.Forms.Panel>)typeof(LoaderForm)
+                    .GetField("pages", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                var list = (System.Windows.Forms.ComboBox)pages["Graphics"].Controls.Find("RaceFrameRate", true).Single();
+                Check(list.Items.Cast<string>().SequenceEqual(new[] { "60 fps", "90 fps", "120 fps", "144 fps", "240 fps" }),
+                      "GT Sport's race frame rates offered");
+                Check((string)list.SelectedItem == "120 fps", "GT Sport's saved race frame rate is selected");
+                for (int i = 0; i < list.Items.Count; ++i)
+                {
+                    int rate = LoaderForm.GtsRaceFrameRates[i];
+                    list.SelectedIndex = i;
+                    Check(File.ReadAllText(config).Contains("\"race_frame_rate\":" + rate), list.SelectedItem + " is saved as " + rate + " for GT Sport");
+                    Check(LoaderForm.OfferedGtsRaceFrameRate(rate) == rate, "GT Sport's saved " + rate + " is kept");
+                }
+            }
             if (recompLauncher == null) return;
             var settings = (object[])((Dictionary<string, object>)new System.Web.Script.Serialization.JavaScriptSerializer { MaxJsonLength = int.MaxValue }
                 .DeserializeObject(File.ReadAllText(recompLauncher)))["settings"];
-            var choices = (object[])settings.Cast<Dictionary<string, object>>().Single(setting => (string)setting["id"] == "gt7_race_fps")["choices"];
-            Check(choices.Select(choice => (string)((Dictionary<string, object>)((Dictionary<string, object>)choice)["set"])["GPU/race_fps_lock"])
-                  .SequenceEqual(LoaderForm.RaceFrameRates.Select(rate => rate.ToString())), "RecompLauncher offers the same race frame rates");
+            Func<string, string, IEnumerable<string>> offered = (id, key) =>
+                ((object[])settings.Cast<Dictionary<string, object>>().Single(setting => (string)setting["id"] == id)["choices"])
+                .Select(choice => (string)((Dictionary<string, object>)((Dictionary<string, object>)choice)["set"])[key]);
+            Check(offered("gt7_race_fps", "GPU/race_fps_lock").SequenceEqual(LoaderForm.RaceFrameRates.Select(rate => rate.ToString())),
+                  "RecompLauncher offers the same race frame rates");
+            // FEAT-RT-318: Turismo7 ships a GT7-only external manifest. Validate GTS when supplied.
+            if (settings.Cast<Dictionary<string, object>>().Any(setting => (string)setting["id"] == "gts_race_fps"))
+                Check(offered("gts_race_fps", "GPU/race_frame_rate").SequenceEqual(LoaderForm.GtsRaceFrameRates.Select(rate => rate.ToString())),
+                  "RecompLauncher offers the same race frame rates for GT Sport");
         }
 
         /// The Controls page's feel sliders (FEAT-RT-062), by key.
@@ -1639,6 +1740,99 @@ namespace Turismo7
                     foreach (System.Windows.Forms.DataGridViewCell cell in row.Cells) names.Add(Convert.ToString(cell.Value));
             foreach (System.Windows.Forms.Control child in of.Controls) names.AddRange(GridNames(child));
             return names;
+        }
+
+        static void SophyTrackChecks() // FEAT-GT7-333
+        {
+            const string name = "SHADGT_GT7_SOPHY_OFFICIAL_TRACKS";
+            var env = new List<EnvVar> { new EnvVar { Enabled = true, Name = "RYGT_KEPT", Value = "1" } };
+            Check(LoaderForm.SophyOfficialOnly(env), "Sophy only on official layouts: on by default");
+            LoaderForm.SetSophyOfficialOnly(env, false);
+            Check(env.Count == 2 && env[1].Name == name && env[1].Enabled && env[1].Value == "0" && !LoaderForm.SophyOfficialOnly(env),
+                  "Sophy only on official layouts: off is the renderer's 0");
+            env[1].Enabled = false;
+            Check(LoaderForm.SophyOfficialOnly(env), "Sophy only on official layouts: a variable that is off does not count");
+            LoaderForm.SetSophyOfficialOnly(env, true);
+            Check(env.Count == 1 && env[0].Name == "RYGT_KEPT", "Sophy only on official layouts: on leaves no variable, others stay");
+        }
+
+        static void VrDetailChecks() // FEAT-GT7-899
+        {
+            var env = new List<EnvVar> { new EnvVar { Enabled = true, Name = "RYGT_A", Value = "1" }, new EnvVar { Enabled = false, Name = VrDetail.Cars, Value = "2" },
+                                         new EnvVar { Enabled = true, Name = "RYGT_B", Value = "1" } };
+            Check(VrDetail.Read(env, VrDetail.Cars, VrDetail.CarsDefault) == 3.4, "VR car detail: 3.4 while its variable is off");
+            var before = System.Threading.Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                System.Threading.Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+                VrDetail.Write(env, VrDetail.Cars, 22 / 10.0);
+                Check(env.Count == 3 && env[1].Name == VrDetail.Cars && env[1].Enabled && env[1].Value == "2.2", "VR car detail: written with a point, in its old place");
+                Check(VrDetail.Read(env, VrDetail.Cars, VrDetail.CarsDefault) == 2.2, "VR car detail: read again");
+                VrDetail.Write(env, VrDetail.Cars, 34 / 10.0);
+                Check(env[1].Value == "3.4", "VR car detail: the default is written out");
+            }
+            finally { System.Threading.Thread.CurrentThread.CurrentCulture = before; }
+            env[1].Value = "abc";
+            Check(VrDetail.Read(env, VrDetail.Cars, VrDetail.CarsDefault) == 3.4, "VR car detail: no number is the default");
+            VrDetail.Write(env, VrDetail.Scenery, 0);
+            Check(env.Count == 4 && env[3].Value == "0.0" && VrDetail.Read(env, VrDetail.Scenery, VrDetail.SceneryDefault) == 0, "VR scenery detail: the game's own");
+            Check(VrDetail.SceneryValues.Length == VrDetail.SceneryNames.Length && VrDetail.SceneryValues[1] == VrDetail.SceneryDefault, "VR scenery detail: names and values go together");
+        }
+
+        /// FEAT-GT7-334: the Game page's Power Pack switch: off at first, for GT7 only, one value with the Advanced page's
+        /// entry, and what the game is started with.
+        static void PowerPackChecks(string root)
+        {
+            const string name = "SHADGT_GT7_POWER_PACK";
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            string folder = Folder(root, "power-pack"), ini = GameInfo.GT7.IniPath(folder);
+            Put(Path.Combine(folder, "GT7.exe"), "MZ");
+            Put(Path.Combine(folder, "GTSport.exe"), "MZ");
+            Func<LoaderForm, Dictionary<string, System.Windows.Forms.Panel>> pagesOf = form =>
+                (Dictionary<string, System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages", flags).GetValue(form);
+            Func<LoaderForm, System.Windows.Forms.CheckBox> find = form =>
+                (System.Windows.Forms.CheckBox)pagesOf(form)["Game"].Controls.Find(name, true).SingleOrDefault();
+            // What StartGameGt7 gives the game from the saved settings.
+            Func<string> started = delegate
+            {
+                var start = new System.Diagnostics.ProcessStartInfo();
+                start.EnvironmentVariables.Remove(name);
+                typeof(LoaderForm).GetMethod("ConfigureDisplayLaunch", BindingFlags.NonPublic | BindingFlags.Static)
+                    .Invoke(null, new object[] { start, folder, GameInfo.GT7, new Settings(ini).Env });
+                return start.EnvironmentVariables[name];
+            };
+            using (var form = new LoaderForm(GameKind.GTSport, folder))
+                Check(find(form) == null, "GT Sport's Game page has no Power Pack switch");
+            using (var form = new LoaderForm(GameKind.GT7, folder))
+            {
+                var row = find(form);
+                Check(row != null && row.Enabled && !row.Checked && started() == null, "The Power Pack is off until switched on");
+                row.Checked = true;
+                Check(File.ReadAllLines(ini).Count(line => line == "env=1|" + name + "=1") == 1 && started() == "1", "Switched on: saved, and the game gets 1");
+            }
+            using (var form = new LoaderForm(GameKind.GT7, folder))
+            {
+                var row = find(form);
+                Check(row.Checked, "The saved Power Pack switch is shown on");
+                row.Checked = false;
+                Check(!File.ReadAllText(ini).Contains(name) && started() == null, "Switched off: its entry is gone, the game gets nothing");
+
+                // The Advanced page changed the same entry while the launcher was open.
+                var settings = (Settings)typeof(LoaderForm).GetMethod("SettingsOf", flags).Invoke(form, new object[] { GameKind.GT7 });
+                settings.Env.Add(new EnvVar { Enabled = true, Name = "RYGT_KEPT", Value = "2" });
+                settings.Env.Add(new EnvVar { Enabled = true, Name = name, Value = "1" });
+                form.ShowSettings("Display", false);
+                form.ShowSettings("Game", false);
+                typeof(System.Windows.Forms.Control).GetMethod("OnVisibleChanged", flags).Invoke(pagesOf(form)["Game"], new object[] { EventArgs.Empty });
+                Check(row.Checked, "Switched on in Advanced: the Game page shows it");
+                row.Checked = false;
+                Check(settings.Env.Count == 1 && settings.Env[0].Name == "RYGT_KEPT" && File.ReadAllText(ini).Contains("RYGT_KEPT=2"), "The other variables stay");
+            }
+            Func<string, bool, EnvVar> entry = (value, enabled) => new EnvVar { Enabled = enabled, Name = name, Value = value };
+            Check(!LoaderForm.PowerPackOn(new[] { entry("1", false) }, name) && !LoaderForm.PowerPackOn(new[] { entry("0", true) }, name) &&
+                  !LoaderForm.PowerPackOn(new[] { entry("", true) }, name) && !LoaderForm.PowerPackOn(new[] { entry("1", true), entry("0", true) }, name) &&
+                  LoaderForm.PowerPackOn(new[] { entry("0", true), entry("1", true), entry("0", false) }, name),
+                  "Power Pack: on as the game would take the entries");
         }
 
         static void RigChecks(string root) // FEAT-GT7-793
@@ -2164,7 +2358,10 @@ namespace Turismo7
                 WheelSettingsChecks(root);
                 WheelBindingChecks(root);
                 SimucubeChecks(root);
+                PowerPackChecks(root);
                 RigChecks(root);
+                VrDetailChecks();
+                SophyTrackChecks();
                 AccentChecks();
                 FontChecks();
                 FormChecks(root);
@@ -2178,6 +2375,7 @@ namespace Turismo7
                 DumpChecks(root);
                 CustomEnvironmentLogChecks();
                 RaceFrameRateChecks(root, args.Length > 0 ? args[0] : null);
+                PictureChecks(root);
                 PlayerProfileChecks(root);
             }
             catch (Exception e) { Console.Error.WriteLine("FAIL: " + e); return 1; }
