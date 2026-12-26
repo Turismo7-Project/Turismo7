@@ -31,6 +31,7 @@
 #include <windows.h>
 #endif
 #include "GameSerial.hpp"
+#include "Turismo7Intro.hpp"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -286,6 +287,9 @@ struct Player {
     bool stopFired = false;
     bool looping = false;
     bool noStorage = false;
+#ifdef _WIN32
+    Turismo7Intro::Input intro;
+#endif
     bool skipped = false; // the opening movie, turned off in the launcher: ends at once
     std::int32_t numFramebuffers = 0;
     // Media clock: bankedMs is the media time reached at clockAnchor; a cleared anchor means stopped.
@@ -1101,10 +1105,23 @@ bool StreamExhausted(Player& p) {
 }
 
 // Returns true when this call ends the stream, so the caller fires STOP outside the lock.
-bool EndStream(Player* p) {
+bool EndStream(Player* p, bool inputOnly = false) {
     std::lock_guard g(p->lock);
     if (!p->playing || p->paused || p->stopFired) return false;
-    if (!StreamExhausted(*p)) return false;
+    bool skip = false;
+#ifdef _WIN32
+    // FIX-GT7-342: use the normal STOP notification and decoder cleanup.
+    skip = p->framesDelivered > 0 && p->intro.Requested();
+#endif
+    if (!skip && (inputOnly || !StreamExhausted(*p))) return false;
+    if (skip) {
+        std::fprintf(stderr, "[AVP] GT7 opening skipped by player\n");
+        if (auto* d = p->decoder) {
+            std::lock_guard lk(d->mutex);
+            d->stop = true;
+            d->cv.notify_all();
+        }
+    }
     std::fprintf(stderr, "[AVP] end of stream: clock at %llu ms\n", static_cast<unsigned long long>(MediaTime(*p)));
     std::fflush(stderr);
     HaltClock(*p);
@@ -1206,6 +1223,10 @@ bool DeliverDecodedFrame(Player& p, void*& data, std::uint64_t& timestamp) {
 
 Bool PollVideo(Player* p, void* frame_info, bool extended) {
     if (frame_info == nullptr) return 0;
+    if (EndStream(p, true)) {
+        FireAsync(p, kEventStop);
+        return 0;
+    }
     {
         std::lock_guard g(p->lock);
         void* data = nullptr;
@@ -1388,6 +1409,9 @@ int AddSourceCommon(Player* p, const char* path) {
     {
         std::lock_guard g(p->lock);
         p->path = path;
+#ifdef _WIN32
+        p->intro.Begin(p->path);
+#endif
         p->decoder = d;
         p->skipped = skip;
         p->haveSource = true;
