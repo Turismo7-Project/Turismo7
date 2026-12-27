@@ -124,8 +124,8 @@ void CompileNoticeUI::Draw() {
     const auto& io = ImGui::GetIO();
     const float scale = std::max(1.0f, io.DisplaySize.y / 1080.0f);
     const float margin = 24.0f * scale;
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - margin, io.DisplaySize.y - margin),
-                            ImGuiCond_Always, ImVec2(1.0f, 1.0f));
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x - margin, margin),
+                            ImGuiCond_Always, ImVec2(1.0f, 0.0f));
     ImGui::SetNextWindowBgAlpha(0.6f);
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoInputs |
                                    ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing |

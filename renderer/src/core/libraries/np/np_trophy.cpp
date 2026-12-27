@@ -205,6 +205,7 @@ struct TrophyContext {
     u32 service_label;
     u32 user_id;
     bool registered = false;
+    bool missing_files = false;
     std::filesystem::path trophy_xml_path; // resolved once at CreateContext
     std::filesystem::path xml_dir;         // .../Xml/
     std::filesystem::path xml_save_file;   // The actual file for tracking progress per-user.
@@ -841,6 +842,10 @@ s32 PS4_SYSV_ABI sceNpTrophyGetTrophyUnlockState(OrbisNpTrophyContext context,
     const auto& trophy_file = ctx.xml_save_file;
 
     ORBIS_NP_TROPHY_FLAG_ZERO(flags);
+    if (ctx.missing_files) {
+        *count = 0;
+        return ORBIS_OK;
+    }
 
     pugi::xml_document doc;
     pugi::xml_parse_result result = doc.load_file(trophy_file.native().c_str());
@@ -929,7 +934,14 @@ int PS4_SYSV_ABI sceNpTrophyRegisterContext(OrbisNpTrophyContext context,
         ctx.trophy_xml_path = GetTrophyXmlPath(ctx.xml_dir, EmulatorSettings.GetConsoleLanguage());
 
         if (!std::filesystem::exists(ctx.trophy_xml_path)) {
-            LOG_ERROR(Lib_NpTrophy, "Could not find trophy files.");
+#ifdef RYTY_NP_LIBRARY
+            // PrepareTrophies already reported a missing extraction. Keep real progress
+            // accessible and never create a synthetic trophy set from a TRP.
+            ctx.missing_files = !std::filesystem::exists(ctx.xml_save_file) &&
+                                !std::filesystem::exists(ctx.xml_dir / "TROPCONF.XML");
+            if (!ctx.missing_files)
+#endif
+                LOG_ERROR(Lib_NpTrophy, "Could not find trophy files.");
             // Stub success here to prevent issues specific to missing a trophy key.
         }
     } else {
@@ -941,6 +953,7 @@ int PS4_SYSV_ABI sceNpTrophyRegisterContext(OrbisNpTrophyContext context,
     ctx.registered = true;
     LOG_INFO(Lib_NpTrophy, "Context {} registered", context);
 
+    if (ctx.missing_files) return ORBIS_OK;
     // Sync with shadNet
     {
         const auto save_file = ctx.xml_save_file;
@@ -989,6 +1002,7 @@ int PS4_SYSV_ABI sceNpTrophyUnlockTrophy(OrbisNpTrophyContext context, OrbisNpTr
     const auto& ctx = contexts_internal[contextkey];
     if (!ctx.registered)
         return ORBIS_NP_TROPHY_ERROR_NOT_REGISTERED;
+    if (ctx.missing_files) return ORBIS_OK;
     const auto& xml_dir = ctx.xml_dir;
     const auto& trophy_file = ctx.trophy_xml_path;
 

@@ -2863,7 +2863,23 @@ namespace Turismo7
                 boxes[i].Enabled = ready;
                 boxes[i].Leave += delegate { CommitPaths(game); };
             }
-            if (game == GameKind.GT7) AddSophyFolder(files, ready);
+            if (game == GameKind.GT7)
+            {
+                var config = SettingsOf(game);
+                var debug = new ToggleRow {
+                    Name = "Gt7DebugSettings", Text = Translate("GT7 1.73 · Debug menu"),
+                    Checked = DebugSettingsEnabled(config.Env), Enabled = ready
+                };
+                debug.CheckedChanged += delegate {
+                    SetDebugSettings(config.Env, debug.Checked);
+                    try { config.Save(); }
+                    catch (Exception error) { MessageBox.Show(this, error.Message); }
+
+                };
+                files.Controls.Add(debug);
+                files.Controls.Add(Hint(Translate("Off by default. Restart GT7 to show or hide the Debug tab in the game settings.")));
+                AddSophyFolder(files, ready);
+            }
             if (game == GameKind.GT7 && ready)
             {
                 // FEAT-GT7-315: which edition and update the selected folders hold, and what can be selected.
@@ -2925,6 +2941,18 @@ namespace Turismo7
                 if (!there) return "Not found in this folder: " + file + ". Sophy stays off.";
             }
             return "All three files are there: Sophy drives the computer cars on the tracks it knows.";
+        }
+
+        internal static bool DebugSettingsEnabled(List<EnvVar> vars)
+        {
+            var row = vars.LastOrDefault(v => string.Equals(v.Name, "SHADGT_DEBUG_SETTINGS", StringComparison.OrdinalIgnoreCase));
+            return row != null && row.Enabled && row.Value == "1";
+        }
+
+        internal static void SetDebugSettings(List<EnvVar> vars, bool enabled)
+        {
+            vars.RemoveAll(v => string.Equals(v.Name, "SHADGT_DEBUG_SETTINGS", StringComparison.OrdinalIgnoreCase));
+            vars.Add(new EnvVar { Enabled = true, Name = "SHADGT_DEBUG_SETTINGS", Value = enabled ? "1" : "0" });
         }
 
         void AddSophyFolder(TableLayoutPanel files, bool ready)

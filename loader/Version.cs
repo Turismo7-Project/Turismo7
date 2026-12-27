@@ -12,7 +12,7 @@ namespace Turismo7
         public const string Product = "Turismo7";
         // Isolated 2.2.1 test build.
         public const string Value = "2.2.1";
-        public const string Semantic = Value + "-rc.1";
+        public const string Semantic = Value + "-rc.2";
         public const string Banner = Product + " " + Semantic;
     }
 }

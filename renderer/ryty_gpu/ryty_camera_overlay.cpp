@@ -149,7 +149,7 @@ void EditRaceFov(Store &store, RaceFovStatus status, float scale) {
     ImGui::TextWrapped("The game is still starting: the value applies once it has.");
     break;
   case RaceFovStatus::Unavailable:
-    ImGui::TextWrapped("Not available: RYGT_GT7_FOV=0 is set, or this GT7 "
+    ImGui::TextWrapped("Not available: field of view controls are disabled, or this GT7 "
                        "version is not supported.");
     break;
   case RaceFovStatus::NoRuntime:
@@ -252,7 +252,7 @@ void DrawOverlay() {
       {ImGuiCol_TabHovered, RGB(75, 75, 80)}};
   for (auto [id, color] : colors)
     ImGui::PushStyleColor(id, color);
-  const char *title = "Camera Settings###RytyCameraSettings";
+  const char *title = "Turismo7 | Camera Manager###RytyCameraSettings";
   const auto *previous = ImGui::FindWindowByName(title);
   const auto *saved = ImGui::FindWindowSettingsByID(ImHashStr(title));
   const bool reset = reset_layout.exchange(false) ||
@@ -307,9 +307,24 @@ void DrawOverlay() {
       const auto p = ImGui::GetWindowPos(), d = ImGui::GetIO().MouseDelta;
       ImGui::SetWindowPos({p.x + d.x, p.y + d.y});
     }
-    ImGui::GetWindowDrawList()->AddText({heading.x, heading.y + 5 * scale},
-                                        IM_COL32(240, 96, 96, 255),
-                                        "CAMERA SETTINGS");
+    auto* header = ImGui::GetWindowDrawList();
+    const float y = heading.y + (ImGui::GetFrameHeight() - ImGui::GetTextLineHeight()) * .5f;
+    const float mark = ImGui::CalcTextSize("TURISMO").x;
+    const float word = ImGui::CalcTextSize("TURISMO7").x;
+    const float edge = ImGui::GetItemRectMax().x;
+    header->PushClipRect(heading, ImGui::GetItemRectMax(), true);
+    header->AddRectFilled(heading, {heading.x + 4 * scale, heading.y + ImGui::GetFrameHeight()},
+                          IM_COL32(255, 113, 28, 255));
+    header->AddText({heading.x + 13 * scale, y}, IM_COL32(249, 249, 250, 255), "TURISMO");
+    header->AddText({heading.x + 13 * scale + mark, y}, IM_COL32(171, 177, 186, 255), "7");
+    const float divider = heading.x + word + 28 * scale;
+    header->AddLine({divider, y}, {divider, y + ImGui::GetTextLineHeight()},
+                    IM_COL32(94, 98, 106, 255));
+    header->AddText({divider + 14 * scale, y}, IM_COL32(221, 224, 230, 255), "CAMERA MANAGER");
+    if (edge - divider > ImGui::CalcTextSize("CAMERA MANAGER    F4").x + 40 * scale)
+      header->AddText({edge - ImGui::CalcTextSize("F4").x - 10 * scale, y},
+                      IM_COL32(255, 145, 61, 255), "F4");
+    header->PopClipRect();
     ImGui::SameLine();
     if (ImGui::Button("Appearance"))
       ImGui::OpenPopup("CameraAppearance");

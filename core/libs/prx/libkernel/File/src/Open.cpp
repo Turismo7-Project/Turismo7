@@ -278,11 +278,21 @@ int APS5_VABI sceKernelOpen(const char* path, int flags, std::uint16_t mode) {
     }
 #endif
 #ifdef _WIN32
-    // GT7 probes this cache index with pread on the same descriptor used for writing.
-    // Keep normal write-only semantics for all other files and fall back if read access is denied.
-    const bool mapping = (flags & SCE_KERNEL_O_ACCMODE) == SCE_KERNEL_O_WRONLY &&
-        native.filename() == L"filemapping.json" && native.parent_path().filename() == L"generic" &&
-        native.parent_path().parent_path().filename() == L"APP_DATA";
+    // GT7 probes these files with pread on its writer. Do not widen access
+    // for other saves or add path work to normal read-only asset opens.
+    const bool mapping = (flags & SCE_KERNEL_O_ACCMODE) == SCE_KERNEL_O_WRONLY && [&] {
+        const auto file = native.filename();
+        const auto parent = native.parent_path();
+        const auto dir = parent.filename();
+        if (dir == L"APP_DATA")
+            return file == L"CacheInfo.json" || file == L"replay_thumbnail.jpg";
+        const auto group = parent.parent_path().filename();
+        if (group == L"APP_DATA")
+            return (dir == L"generic" && file == L"filemapping.json") ||
+                   (dir == L"replay" && file == L"replay_a.dat");
+        return group == L"_sd" && ((dir == L"LIVERYIV" && file == L"LIVERYIV.dat") ||
+                                   (dir == L"DRFILEIV" && file == L"DRFILEIV.dat"));
+    }();
     int fd = mapping ? NativeOpen(native, (nativeFlags & ~_O_WRONLY) | _O_RDWR, mode) : -1;
     if (!mapping || (fd < 0 && errno == EACCES)) fd = NativeOpen(native, nativeFlags, mode);
 #else

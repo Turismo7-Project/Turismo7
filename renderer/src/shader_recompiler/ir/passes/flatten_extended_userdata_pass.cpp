@@ -813,6 +813,27 @@ static bool CanComputeOffset(PassInfo& pass_info, const IR::Value& value) {
     return true;
 }
 
+// A shift at the root does not identify the failing operand. Report the first
+// blocked dependency without changing generated instructions or cache keys.
+static std::string OffsetBlocker(PassInfo& pass, const IR::Value& value, unsigned depth = 0) {
+    if (value.IsImmediate()) return {};
+    if (depth >= 24) return "depth limit";
+    auto* inst = value.Inst();
+    const auto op = inst->GetOpcode();
+    if (op == IR::Opcode::GetUserData) return {};
+    const auto name = magic_enum::enum_name(op);
+    if (op == IR::Opcode::ReadConst || op == IR::Opcode::ReadConstBuffer) {
+        if (GetFlatbufOffset(pass.DeduplicateInstruction(inst))) return {};
+        return fmt::format("{} (index producer not available)", name);
+    }
+    if (!IsAllowedOffsetInstruction(inst)) return fmt::format("{} (unsupported)", name);
+    for (size_t i = 0; i < inst->NumArgs(); ++i) {
+        auto why = OffsetBlocker(pass, inst->Arg(i), depth + 1);
+        if (!why.empty()) return fmt::format("{}[{}] -> {}", name, i, why);
+    }
+    return {};
+}
+
 static void VisitPointer(const IR::Value& off_dw, IR::Inst* subtree, PassInfo& pass_info,
                          Xbyak::CodeGenerator& c) {
     if (subtree->GetOpcode() == IR::Opcode::ReadConst && subtree->Flags<u16>() == 0 ||
@@ -947,6 +968,11 @@ static void GenerateSrtProgram(Info& info, PassInfo& pass_info, FindGuards&& fin
             }
         }
         if (unresolved != 0) {
+            if (info.pgm_hash == 0x40d317f7 || info.pgm_hash == 0xcc0cbf1a) {
+                const auto why = OffsetBlocker(pass_info, first_offset);
+                LOG_WARNING(Render_Recompiler, "Turismo7 shader {:#x}: {}", info.pgm_hash,
+                            why.empty() ? "offset ready but parent table unreachable" : why);
+            }
             const auto* offset_source = first_offset.TryInst();
             LOG_ERROR(Render_Recompiler,
                       "Failed to compute offset for SRT walker: shader {:#x}, {} unresolved loads "
