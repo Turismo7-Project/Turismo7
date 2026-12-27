@@ -2166,10 +2166,14 @@ namespace Turismo7
             try { ZipUpdater.Install(install, zip, checksum, text => { if (text == "Installing BUILD_INFO.txt") throw new IOException("test interruption"); }); }
             catch (IOException error) { recovered = error.Message == "test interruption"; }
             Check(recovered && File.ReadAllText(kernel) == "original" && !File.Exists(Path.Combine(install, files[3])), "Failed update restores replaced and added files");
+            string history = Path.Combine("user", "savedata", "Turismo7-Backups", "previous", "snapshot.sha256");
+            Put(Path.Combine(install, history), "preserve");
             ZipUpdater.Install(install, zip, checksum, delegate { });
             var previous = ZipUpdater.Previous(install);
             Check(previous != null && File.ReadAllText(kernel) == "new", "ZIP installs its verified runtime");
             Check(File.ReadAllText(Path.Combine(previous.Item1, "player-data", files[6])) == "21:9", "ZIP backs up configuration");
+            Check(File.Exists(Path.Combine(install, history)) &&
+                  !File.Exists(Path.Combine(previous.Item1, "player-data", history)), "Do not nest existing save snapshots");
             Put(save, "after");
             ZipUpdater.RollBack(install, delegate { });
             Check(File.ReadAllText(save) == "after" && File.ReadAllText(config) == "21:9", "Rollback keeps current progress and profile");

@@ -135,6 +135,11 @@ namespace Turismo7
 
         static void CopyUserPath(string sourceRoot, string backupRoot, string name)
         {
+            // Existing snapshots are already independent and never replaced by an update.
+            // Nesting them in player-data exceeds MAX_PATH for GT7 livery thumbnails.
+            if (string.Equals(name, "user/savedata/Turismo7-Backups", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "user/savedata/RyGT-Backups", StringComparison.OrdinalIgnoreCase))
+                return;
             string source = SafePath(sourceRoot, name);
             string destination = SafePath(backupRoot, name);
             if (File.Exists(source))
