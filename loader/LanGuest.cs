@@ -161,6 +161,15 @@ namespace Turismo7
                 }
             }catch{Dispose();throw;}
         }
+        // A transient failure of the control channel must not consume a second invite.
+        internal bool CheckSession()
+        {
+            if (Alive()) return true;
+            if (direct && !raceReady) return false;
+            System.Threading.Thread.Sleep(350);
+            lock (active) { if (closed) return false; }
+            return Alive();
+        }
         internal bool Alive()
         {
             if(direct && !raceReady)return false;

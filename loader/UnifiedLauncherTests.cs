@@ -2382,6 +2382,10 @@ namespace Turismo7
                 DumpChecks(root);
                 CustomEnvironmentLogChecks();
                 RaceFrameRateChecks(root, args.Length > 0 ? args[0] : null);
+                Check(LoaderForm.ShaderStepPercent("pending 7 of 10 missed 2") == 70 &&
+                      LoaderForm.ShaderStepPercent("done") == 100 &&
+                      LoaderForm.ShaderStepPercent("pending 3 of 0") == -1 &&
+                      LoaderForm.ShaderStepPercent("pending") == -1, "Shader preparation status");
                 PictureChecks(root);
                 PlayerProfileChecks(root);
             }

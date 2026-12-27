@@ -585,6 +585,10 @@ namespace Turismo7
                 "Gran Turismo 7's trophies, read from trophy files you already extracted from your own game.");
 
             var filesSection = Section(page, "Trophy files");
+            if (!string.IsNullOrEmpty(settings.Game) &&
+                File.Exists(Path.Combine(settings.Game, "sce_sys", "trophy", "trophy00.trp")) &&
+                !File.Exists(Path.Combine(TrophyStore.TrophyDir(root), "NPWR27618_00", "Xml", "TROPCONF.XML")))
+                filesSection.Controls.Add(Hint(Translate("trophy00.trp found. This build needs extracted trophy files in NPWR27618_00. You can play without trophies.")));
             filesSection.Controls.Add(Hint("Put the extracted trophy files in user\\trophy\\<npCommId> (for GT7, NPWR followed by 5 digits, _ and 2 digits): " +
                                            "Xml\\TROPCONF.XML, Xml\\TROP.XML and the Icons folder. Without them the game runs without trophies."));
             filesSection.Controls.Add(OpenRow("The trophy folder", OpenTrophyFolder, "Open trophy folder"));
@@ -658,7 +662,7 @@ namespace Turismo7
             trophiesLoaded = true;
             int generation = ++trophyGeneration;
             ClearTrophyList();
-            trophySummary.Text = "Loading trophies\u2026";
+            trophySummary.Text = Translate("Loading trophies...");
             string where = root;
             var layers = TrophyLayers();
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
@@ -698,8 +702,9 @@ namespace Turismo7
             trophyList.SuspendLayout();
             if (error != null)
             {
-                trophySummary.Text = "No trophy files";
-                trophyList.Controls.Add(Hint(error.Message));
+                trophySummary.Text = Translate("No trophy files");
+                trophyList.Controls.Add(Hint(error is FileNotFoundException
+                    ? Translate("Missing XML. The TRP package alone cannot enable trophies.") : error.Message));
                 trophyList.ResumeLayout();
                 return;
             }

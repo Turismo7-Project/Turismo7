@@ -895,6 +895,35 @@ namespace Turismo7
                 }
             };
             play.Controls.Add(routes);
+            var probe = new Button { Name = "CheckConnection", Text = Translate("Test connection"), AutoSize = true };
+            var result = Hint(Translate("Checks the server or private session. Room visibility must be checked in GT7."));
+            play.Controls.Add(probe);
+            play.Controls.Add(result);
+            probe.Click += async delegate {
+                probe.Enabled = false;
+                var session = guest;
+                result.Text = Translate("Testing connection...");
+                try {
+                    string endpoint = OnlinePlay.SelectedServer(OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_server"), acceptedServer);
+                    int colon = endpoint.LastIndexOf(':'), port;
+                    if (session != null) {
+                        bool alive = await System.Threading.Tasks.Task.Run(() => session.CheckSession());
+                        if (result.IsDisposed || guest != session) return;
+                        var path = session.PathUdp;
+                        result.Text = alive ? Translate("Private session active") + (path != null && path.Active ? " (UDP)" : " (TLS)")
+                            : Translate("Session unavailable. Ask the host for a new invite.");
+                    } else if (GuestInstall) {
+                        result.Text = Translate("Paste a new invite under Account.");
+                    } else if (colon > 0 && int.TryParse(endpoint.Substring(colon + 1), out port) && port > 0 && port <= 65535) {
+                        string address = endpoint.Substring(0, colon);
+                        int ms = await System.Threading.Tasks.Task.Run(() => OnlinePlay.Ping(address, port));
+                        if (!result.IsDisposed) result.Text = (endpoint == OnlinePlay.LocalServer ? Translate("Local server") : Translate("Remote server"))
+                            + " · " + (ms < 0 ? Translate("No UDP reply. Check hosting and the firewall.") : ms + " ms");
+                    } else result.Text = Translate("Invalid server address.");
+                } catch (Exception) {
+                    if (!result.IsDisposed) result.Text = Translate("Connection test failed.");
+                } finally { if (!probe.IsDisposed) probe.Enabled = true; }
+            };
             if (GuestInstall) { host.Visible = false; servers.Visible = false; }
             ShowInviteCode();
             RefreshOnline();
@@ -1618,13 +1647,22 @@ namespace Turismo7
 
         /// Play: needs an account (see the Account page), starts this PC's server if the game uses it, and warns
         /// when a friend's server cannot be reached (GT7 takes ages to load without one).
-        void PlayWithServer()
+        async void PlayWithServer()
         {
             if (preparingServer) return;
             if (!OnlinePlay.Enabled(root)) { GoOffline(); PlayGt7(); return; }
             if (GuestInstall) {
-                if(guest==null || !guest.Alive()){
-                    SetStatus("Paste a new invite under Account.");
+                var session = guest;
+                bool connected = false;
+                if (session != null) {
+                    preparingServer = true;
+                    try { connected = await System.Threading.Tasks.Task.Run(() => session.CheckSession()); }
+                    catch (Exception) { connected = false; }
+                    finally { preparingServer = false; }
+                    if (IsDisposed || Disposing || session != guest) return;
+                }
+                if (!connected) {
+                    SetStatus(Translate("Paste a new invite under Account."));
                     if(guest!=null){guest.Dispose();guest=null;}
                     ShowSettings("Account");RefreshOnline();return;
                 }

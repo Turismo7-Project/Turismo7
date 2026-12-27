@@ -2993,9 +2993,61 @@ namespace Turismo7
         }
 
         /// Shaders: when they are built (both games), and GT Sport's shader storage and options.
+        internal static int ShaderStepPercent(string line)
+        {
+            if (line == "done") return 100;
+            var parts = (line ?? "").Split(' ');
+            int step, total;
+            if (parts.Length < 4 || parts[0] != "pending" || parts[2] != "of" ||
+                !int.TryParse(parts[1], out step) || !int.TryParse(parts[3], out total) ||
+                total <= 0 || step < 0 || step > total) return -1;
+            return (int)(100L * step / total);
+        }
+
+        void ShaderProgress(TableLayoutPanel page)
+        {
+            var box = Section(page, "Shader preparation");
+            var label = Hint("");
+            var bar = new ProgressBar { Width = 320, Height = 12, Visible = false };
+            box.Controls.Add(label);
+            box.Controls.Add(bar);
+            var timer = new System.Windows.Forms.Timer { Interval = 2000 };
+            Action read = delegate {
+                int value = -1;
+                bool pending = false;
+                try {
+                    string folder = Path.Combine(root, "shaders");
+                    if (Directory.Exists(folder)) {
+                        var file = Directory.GetDirectories(folder, "CUSA24769*")
+                            .Select(dir => Path.Combine(dir, "rygt-prepare.txt"))
+                            .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                        if (file != null && new FileInfo(file).Length <= 16384) {
+                            string line = File.ReadAllText(file).Trim();
+                            value = ShaderStepPercent(line);
+                            pending = line.StartsWith("pending", StringComparison.Ordinal);
+                        }
+                    }
+                } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                bar.Visible = value >= 0;
+                if (value >= 0) bar.Value = value;
+                label.Text = pending ? Translate("Preparation pending") + (value >= 0 ? " · " + value + "%" : "")
+                    : value == 100 ? Translate("Preparation completed")
+                    : Translate("No preparation data yet. Progress appears when the game reports its steps.");
+            };
+            timer.Tick += delegate { read(); };
+            page.VisibleChanged += delegate {
+                if (page.IsDisposed || page.Disposing) return;
+                timer.Enabled = page.Visible;
+                if (page.Visible) read();
+            };
+            page.Disposed += delegate { timer.Dispose(); };
+            if (page.Visible) { read(); timer.Start(); }
+        }
+
         void BuildShadersPage(TableLayoutPanel shadersPage)
         {
             bool gts = target == GameKind.GTSport;
+            if (!gts) ShaderProgress(shadersPage);
             TableLayoutPanel shaders;
             if (gts)
             {
@@ -3520,7 +3572,11 @@ namespace Turismo7
             Action refresh = delegate
             {
                 rollback.Enabled = false;
-                try { rollback.Enabled = ZipUpdater.Previous(launcherRoot) != null; }
+                try {
+                    rollback.Enabled = ZipUpdater.Previous(launcherRoot) != null;
+                    if (progress.Text.Length == 0)
+                        progress.Text = Translate(rollback.Enabled ? "A previous version is available." : "Rollback becomes available after a ZIP update.");
+                }
                 catch (Exception error) { progress.Text = error.Message; }
             };
             refresh();
@@ -5682,7 +5738,7 @@ namespace Turismo7
 
         void SetStatusText(string text)
         {
-            status.Text = text;
+            status.Text = Translate(text);
         }
 
 
