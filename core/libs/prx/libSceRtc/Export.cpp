@@ -215,7 +215,7 @@ void followHostClock(RyGTOnline::Config config) {
                 everSynced = true;
             }
         } else if (!everSynced) {
-            std::fprintf(stderr, "[online] network clock: RyGTServer at %s:%u did not answer; using this PC's clock\n",
+            std::fprintf(stderr, "[online] network clock: Turismo7 server at %s:%u did not answer; using this PC's clock\n",
                 config.serverHost.c_str(), static_cast<unsigned>(config.serverPort));
         }
         networkClockReady = true;

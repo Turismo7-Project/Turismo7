@@ -250,7 +250,7 @@ int SendRaw(const void* data, u32 len, u32 dest_addr, u16 dest_port) {
 
 bool ResolveByOnlineId(std::string_view online_id, u32* out_addr, u16* out_port) {
     const bool found = LookupPeer("online=" + UrlEncode(online_id), nullptr, out_addr, out_port);
-    LOG_INFO(Lib_NpSignaling, "RyGTServer lookup of '{}': {}", online_id, found ? "found" : "not registered");
+    LOG_INFO(Lib_NpSignaling, "Turismo7 server lookup of '{}': {}", online_id, found ? "found" : "not registered");
     return found;
 }
 
@@ -344,17 +344,17 @@ void InstallSignaling() {
     // No STUN through shadNet: RyGTServer hands out addresses (see the top of this file).
     Stubs::SetMatching2Enabled(false);
     Stubs::SetMmServerEndpoint(0, 0);
-    LOG_INFO(Lib_NpSignaling, "peers resolved through RyGTServer at {}", ServerAddress());
+    LOG_INFO(Lib_NpSignaling, "peers resolved through Turismo7 server at {}", ServerAddress());
 }
 
 void RegisterPlayer(std::string_view online_id, u64 account_id) {
     const std::string path = "/rygt/p2p/register?online=" + UrlEncode(online_id) +
                              "&account=" + std::to_string(account_id) + "&port=" + std::to_string(P2PPort());
     if (HttpGet(path, nullptr)) {
-        LOG_INFO(Lib_NpSignaling, "registered '{}' (account {}) with RyGTServer, P2P port {}", online_id, account_id,
+        LOG_INFO(Lib_NpSignaling, "registered '{}' (account {}) with Turismo7 server, P2P port {}", online_id, account_id,
                  P2PPort());
     } else {
-        LOG_WARNING(Lib_NpSignaling, "could not register '{}' with RyGTServer at {}", online_id, ServerAddress());
+        LOG_WARNING(Lib_NpSignaling, "could not register '{}' with Turismo7 server at {}", online_id, ServerAddress());
     }
 }
 

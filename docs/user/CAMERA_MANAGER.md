@@ -42,8 +42,8 @@ or the race field of view, to the game's.
 
 The menu says so when a tab is not available. Driving Cameras needs a GT7
 version the renderer knows: `logs/CUSA24769/camera-validation.log` says what it
-checked. All Race Cameras is off when `RYGT_GT7_FOV=0` is set on the launcher's
-Advanced page, when the GT7 version is not one the runtime knows, or when
+checked. All Race Cameras is off when disabled in Advanced settings,
+when the GT7 version is not one the runtime knows, or when
 `libScePad.prx` is older than the renderer.
 
 The sections below describe GT Sport's menu.

@@ -441,7 +441,7 @@ constexpr int BatchOpMapDirect = 0;
 constexpr int BatchOpUnmap = 1;
 constexpr int BatchMapFixed = 0x10;
 
-// PERF-GT7-090: RYGT_BATCHMAP_MERGE=1 maps each run of consecutive fixed direct mappings with
+// PERF-GT7-090: merge mode=1 maps each run of consecutive fixed direct mappings with
 // contiguous addresses and one protection in one call (one native view per part, as before) and
 // unmaps each run of contiguous unmaps in one call; =2 also puts physically contiguous parts of a
 // run in one native view. 0: one entry at a time, as before.
@@ -453,7 +453,7 @@ int BatchMergeMode() {
         // at once gave its recorder 30 to 80 ms stalls at Autopolis (PERF-GTS-268, RYGT_BATCH_MAP_MERGE).
         const int chosen = value ? std::atoi(value) : (RunningGt7() ? 2 : 0);
         if (chosen > 0) {
-            std::fprintf(stderr, "[batchmap] PERF-GT7-090: RYGT_BATCHMAP_MERGE=%d, runs of a batch in one call%s\n", chosen,
+            std::fprintf(stderr, "[batchmap] PERF-GT7-090: merge mode=%d, runs of a batch in one call%s\n", chosen,
                 chosen >= 2 ? ", physically contiguous parts in one view" : ", one view per part");
         }
         return chosen;

@@ -5,8 +5,13 @@
 #include "core/libraries/error_codes.h"
 #include "core/libraries/libs.h"
 #include "screenshot.h"
+#include <atomic>
 
 namespace Libraries::ScreenShot {
+
+// Guest permission only. Host capture shortcuts remain independent.
+static std::atomic_bool disabled{false};
+static std::atomic_bool notifications_disabled{false};
 
 int PS4_SYSV_ABI _Z5dummyv() {
     LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
@@ -19,22 +24,22 @@ int PS4_SYSV_ABI sceScreenShotCapture() {
 }
 
 int PS4_SYSV_ABI sceScreenShotDisable() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
+    disabled.store(true);
     return ORBIS_OK;
 }
 
 int PS4_SYSV_ABI sceScreenShotDisableNotification() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
+    notifications_disabled.store(true);
     return ORBIS_OK;
 }
 
 int PS4_SYSV_ABI sceScreenShotEnable() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
+    disabled.store(false);
     return ORBIS_OK;
 }
 
 int PS4_SYSV_ABI sceScreenShotEnableNotification() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
+    notifications_disabled.store(false);
     return ORBIS_OK;
 }
 
@@ -49,13 +54,11 @@ int PS4_SYSV_ABI sceScreenShotGetDrcParam() {
 }
 
 int PS4_SYSV_ABI sceScreenShotIsDisabled() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
-    return ORBIS_OK;
+    return disabled.load() ? 1 : 0;
 }
 
 int PS4_SYSV_ABI sceScreenShotIsVshScreenCaptureDisabled() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
-    return ORBIS_OK;
+    return disabled.load() ? 1 : 0;
 }
 
 int PS4_SYSV_ABI sceScreenShotSetOverlayImage() {
@@ -64,7 +67,11 @@ int PS4_SYSV_ABI sceScreenShotSetOverlayImage() {
 }
 
 int PS4_SYSV_ABI sceScreenShotSetOverlayImageWithOrigin() {
-    LOG_ERROR(Lib_Screenshot, "(STUBBED) called");
+    if (disabled.load()) return ORBIS_OK;
+    static std::atomic_flag reported = ATOMIC_FLAG_INIT;
+    if (!reported.test_and_set()) {
+        LOG_WARNING(Lib_Screenshot, "Guest screenshot overlays are unavailable on this host");
+    }
     return ORBIS_OK;
 }
 

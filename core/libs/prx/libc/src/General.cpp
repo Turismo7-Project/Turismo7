@@ -70,7 +70,7 @@ Libc::AppOverlay& App0() {
         const auto& root = Directories().root;
         const auto top = Libc::App0Top(root, Libc::RunningGameSerial());
         // The launcher looks for RYGT_APP0_PER_GAME/1 in libc.prx before it sets up app0\<serial>.
-        std::fprintf(stderr, "[app0] RYGT_APP0_PER_GAME/1: /app0 is %s\n", top.lexically_relative(root).generic_string().c_str());
+        std::fprintf(stderr, "[app0] %.0s/app0 is %s\n", "RYGT_APP0_PER_GAME/1", top.lexically_relative(root).generic_string().c_str());
         return Libc::AppOverlay(top, Libc::ConfiguredApp0Layers(root, Libc::RunningGameSerial()));
     }();
     return overlay;

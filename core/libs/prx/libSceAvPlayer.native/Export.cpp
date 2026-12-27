@@ -354,7 +354,7 @@ bool AvpSmoothClock() {
     static const bool on = [] {
         const char* env = std::getenv("RYGT_AVP_SMOOTH_CLOCK");
         const bool v = !(env && env[0] == '0');
-        std::fprintf(stderr, "[AVP] PRT-AVSYNC: smooth clock %s (RYGT_AVP_SMOOTH_CLOCK)\n", v ? "on" : "off");
+        std::fprintf(stderr, "[AVP] PRT-AVSYNC: smooth clock %s\n", v ? "on" : "off");
         return v;
     }();
     return on;
@@ -365,7 +365,7 @@ std::uint32_t AvpHold() {
         const char* env = std::getenv("RYGT_AVP_HOLD");
         const int v = env ? std::atoi(env) : 3;
         const auto r = static_cast<std::uint32_t>(std::clamp(v, 0, 8));
-        std::fprintf(stderr, "[AVP] PRT-AVTEX: frame hold %u (RYGT_AVP_HOLD)\n", r);
+        std::fprintf(stderr, "[AVP] PRT-AVTEX: frame hold %u\n", r);
         return r;
     }();
     return n;
@@ -374,7 +374,7 @@ bool AvpInvalidate() {
     static const bool on = [] {
         const char* env = std::getenv("RYGT_AVP_INVALIDATE");
         const bool v = !(env && env[0] == '0');
-        std::fprintf(stderr, "[AVP] PRT-AVTEX: invalidate before write %s (RYGT_AVP_INVALIDATE)\n", v ? "on" : "off");
+        std::fprintf(stderr, "[AVP] PRT-AVTEX: invalidate before write %s\n", v ? "on" : "off");
         return v;
     }();
     return on;
@@ -384,7 +384,7 @@ std::uint32_t AvpFadeInMs() {
         const char* env = std::getenv("RYGT_AVP_AUDIO_FADEIN_MS");
         const int v = env ? std::atoi(env) : 20;
         const auto r = static_cast<std::uint32_t>(std::clamp(v, 0, 200));
-        std::fprintf(stderr, "[AVP] PRT-AVFADE: audio fade-in %u ms (RYGT_AVP_AUDIO_FADEIN_MS)\n", r);
+        std::fprintf(stderr, "[AVP] PRT-AVFADE: audio fade-in %u ms\n", r);
         return r;
     }();
     return n;
@@ -401,7 +401,7 @@ std::uint32_t AvpPrefillMs() {
         const char* env = std::getenv("RYGT_AVP_PREFILL_MS");
         const int v = env ? std::atoi(env) : 100;
         const auto r = static_cast<std::uint32_t>(std::clamp(v, 0, 400));
-        std::fprintf(stderr, "[AVP] PRT-AVAUDIO: audio prefill %u ms (RYGT_AVP_PREFILL_MS)\n", r);
+        std::fprintf(stderr, "[AVP] PRT-AVAUDIO: audio prefill %u ms\n", r);
         return r;
     }();
     return n;

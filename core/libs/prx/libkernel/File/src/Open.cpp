@@ -176,7 +176,7 @@ std::int64_t ReadIntoGuest(void* buffer, std::size_t bytes, const GuestRead& rea
     // second prepare before the host buffer.
     static const int mode = [] {
         const char* value = std::getenv("RYGT_STAGED_GUEST_READS");
-        return value ? std::atoi(value) : 0;
+        return value ? std::atoi(value) : 2;
     }();
     if (mode == 1) {
         static thread_local GuestReadBuffer storage;
@@ -242,8 +242,8 @@ std::int64_t ReadIntoGuest(void* buffer, std::size_t bytes, const GuestRead& rea
     }
     static std::atomic<unsigned> logged{0};
     if (logged.fetch_add(1) < 10) {
-        std::fprintf(stderr, "[file] read into %p (%zu bytes) failed (errno %d); read again through a host buffer\n",
-                     buffer, bytes, error);
+        std::fprintf(stderr, "[file] recovered read into %p (%zu bytes requested, errno %d) through host buffer: %lld bytes\n",
+                     buffer, bytes, error, static_cast<long long>(retried));
     }
     PrepareGuestWrite(buffer, static_cast<std::size_t>(retried));
     {

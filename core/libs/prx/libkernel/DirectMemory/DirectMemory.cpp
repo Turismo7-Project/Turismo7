@@ -1172,7 +1172,7 @@ bool DeferUnmapEnabled() {
     static const bool enabled = [] {
         const char* value = std::getenv("RYGT_DEFER_UNMAP");
         const bool on = !(value && value[0] == '0'); // PERF-GT7-095: on unless set to 0
-        if (on) std::fprintf(stderr, "[memory] PERF-GT7-092: native views of batch unmaps are removed later (RYGT_DEFER_UNMAP=0 turns it off)\n");
+        if (on) std::fprintf(stderr, "[memory] PERF-GT7-092: native views of batch unmaps are removed later\n");
         return on;
     }();
     return enabled;

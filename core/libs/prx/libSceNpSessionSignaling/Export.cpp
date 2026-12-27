@@ -356,7 +356,7 @@ void OwnAddresses(uint32_t* local, uint32_t* mapped) {
         char a[INET_ADDRSTRLEN] = {}, b[INET_ADDRSTRLEN] = {};
         inet_ntop(AF_INET, &cached_local, a, sizeof(a));
         inet_ntop(AF_INET, &cached_mapped, b, sizeof(b));
-        Log("this PC is %s locally, %s as RyGTServer sees it", a, b);
+        Log("this PC is %s locally, %s as the Turismo7 server sees it", a, b);
     });
     *local = cached_local;
     *mapped = cached_mapped;
@@ -368,7 +368,7 @@ extern "C" {
 
 int APS5_VABI sceNpSessionSignalingInitialize(void* param) {
     (void)param;
-    Log("initialized; RyGTServer at %s, this player '%s'", IniValue("online_server").c_str(), IniValue("online_id").c_str());
+    Log("Turismo7 initialized; server %s", IniValue("online_server").empty() ? "not configured" : "configured");
     return 0;
 }
 

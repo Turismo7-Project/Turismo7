@@ -972,7 +972,7 @@ void game_log_line(const char* format, ...) {
     std::vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
     std::lock_guard<std::mutex> lk(g_game_log_mutex);
-    std::fprintf(g_game_log, "[rygt] %s\n", text);
+    std::fprintf(g_game_log, "[Turismo7] %s\n", text);
     std::fflush(g_game_log);
 }
 
@@ -1353,7 +1353,7 @@ void skip_offline_retry_waits() {
             ++skipped;
         }
         if (skipped != 0)
-            std::fprintf(stderr, "[patch] PERF-GT7-261: without RyGT online, GT7's failed requests are made again at once (%d of %d places)\n",
+            std::fprintf(stderr, "[patch] PERF-GT7-261: Turismo7 offline mode: immediate GT7 request retries (%d of %d places)\n",
                 skipped, static_cast<int>(std::size(kRetryWaits) / 2));
     });
 }

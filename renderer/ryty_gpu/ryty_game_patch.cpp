@@ -11036,7 +11036,7 @@ static void InstallGt7RetryWaits(u8* module) {
         FlushInstructionCache(GetCurrentProcess(), code, 2);
         ++done;
     }
-    std::fprintf(stderr, "[patch] FEAT-GT7-824: without RyGT online, GT7's failed requests are made again at once (%u of %zu places)\n",
+    std::fprintf(stderr, "[patch] FEAT-GT7-824: Turismo7 offline mode: immediate GT7 request retries (%u of %zu places)\n",
                  done, std::size(kWaits));
 }
 
