@@ -628,9 +628,14 @@ namespace Turismo7.Server
 
         void SaveRooms()
         {
-            var list = rooms.Values.Select(entry => entry.Where(f => f.Key != "seen").ToDictionary(f => f.Key, f => f.Value)).ToList();
+            var list = rooms.Values.Select(entry => {
+                var row = new Dictionary<string, object>(entry);
+                row["seen"] = ((DateTime)entry["seen"]).ToString("O", CultureInfo.InvariantCulture);
+                return row;
+            }).ToList();
             try { File.WriteAllText(RoomsFile, json.Serialize(list)); }
             catch (IOException e) { log("GT7: could not save rooms: " + e.Message); }
+            catch (UnauthorizedAccessException e) { log("GT7: could not save rooms: " + e.Message); }
         }
 
         void LoadRooms()
@@ -644,10 +649,16 @@ namespace Turismo7.Server
                     var room = entry == null ? null : entry["room"] as Dictionary<string, object>;
                     if (room == null) continue;
                     long id = Convert.ToInt64(room["room_id"], CultureInfo.InvariantCulture);
-                    room["room_id"] = id;
-                    entry["seen"] = DateTime.UtcNow;
-                    rooms[id] = entry;
+                    if (id <= 0 || id == long.MaxValue) continue;
                     nextRoomId = Math.Max(nextRoomId, id + 1);
+                    room["room_id"] = id;
+                    DateTime seen = File.GetLastWriteTimeUtc(RoomsFile);
+                    if (entry.ContainsKey("seen") && !DateTime.TryParseExact(entry["seen"] as string, "O",
+                        CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out seen)) continue;
+                    if (seen.Kind != DateTimeKind.Utc || seen > DateTime.UtcNow ||
+                        DateTime.UtcNow - seen > TimeSpan.FromSeconds(90)) continue;
+                    entry["seen"] = seen;
+                    rooms[id] = entry;
                 }
                 if (rooms.Count > 0) log("GT7: " + rooms.Count + " room(s) kept from before the restart");
             }
@@ -684,7 +695,7 @@ namespace Turismo7.Server
                     {
                         // FIX-RT-322: search and detail use the entry, not the public room.
                         if (field.Key == "room_id" || field.Key == "owner") continue;
-                        if (field.Key == "search_criteria" || field.Key == "app_data") {
+                        if (field.Key == "search_criteria" || field.Key == "app_data" || field.Key == "np_session_id") {
                             entry[field.Key] = field.Value;
                             continue;
                         }
@@ -700,9 +711,9 @@ namespace Turismo7.Server
                         room[field.Key] = field.Value;
                     }
                     room["last_updated"] = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-                    SaveRooms();
                 }
                 entry["seen"] = DateTime.UtcNow;
+                SaveRooms();
             }
         }
 
@@ -717,6 +728,7 @@ namespace Turismo7.Server
             lock(rooms){
                 Dictionary<string,object> entry;
                 if(!rooms.TryGetValue(Convert.ToInt64(roomId,CultureInfo.InvariantCulture),out entry))return null;
+                if (DateTime.UtcNow - (DateTime)entry["seen"] > TimeSpan.FromSeconds(90)) return null;
                 room=new Dictionary<string,object>((Dictionary<string,object>)entry["room"]);
                 data=entry["app_data"] ?? new Dictionary<string,object>();
                 session=Field(entry,"np_session_id") as string;

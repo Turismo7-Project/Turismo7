@@ -10,9 +10,9 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        // FEAT-RT-318: Turismo7 2.2.0.
-        public const string Value = "2.2.0";
-        public const string Semantic = Value; // FIX-RT-320: stable release
+        // Isolated 2.2.1 test build.
+        public const string Value = "2.2.1";
+        public const string Semantic = Value + "-test.1";
         public const string Banner = Product + " " + Semantic;
     }
 }

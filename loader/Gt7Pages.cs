@@ -1649,6 +1649,8 @@ namespace Turismo7
                 bool cancelled = false;
                 try
                 {
+                    string snapshot = SaveImport173.BackupBeforePlay(root);
+                    if (snapshot != null) Log("Turismo7 backup OK: " + snapshot);
                     if (OfflinePatchChanged())
                     {
                         // patches\CUSA24769.xml was added, changed or removed after Set up: GT7.exe is

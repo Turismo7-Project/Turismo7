@@ -453,8 +453,8 @@ namespace Turismo7
             string nested = LinkDirectory(slot, "alias", "_sd");
             try { Reject(() => Saves.Change(parent, Kind.Legacy173, null), "Migrated a nested link"); }
             finally { Directory.Delete(nested); }
-            Directory.Move(Path.Combine(storage, "RyGT-Backups"), Path.Combine(storage, "kept"));
-            string redirected = LinkDirectory(storage, "RyGT-Backups", "kept");
+            Directory.Move(Path.Combine(storage, "Turismo7-Backups"), Path.Combine(storage, "kept"));
+            string redirected = LinkDirectory(storage, "Turismo7-Backups", "kept");
             try { Reject(() => Saves.Change(parent, Kind.Legacy173, null), "Wrote to a redirected backup"); }
             finally { Directory.Delete(redirected); }
             Check(!Directory.EnumerateDirectories(storage, GameLayout.TitleId + ".copy-*").Any(), "Rejected migration left a staged copy");
@@ -584,6 +584,9 @@ namespace Turismo7
             string other = Path.Combine(root, "other", GameLayout.TitleId);
             Reject(() => Saves.Change(install, Kind.Old171, template, expectedSlot: other), "Stale folder accepted for conversion");
             Check(!Directory.Exists(Saves.Archive(slot)), "Stale prompt changed storage");
+            string automatic = Saves.BackupBeforePlay(install);
+            Check(automatic != null && Directory.Exists(Saves.Snapshot(automatic)), "Automatic save verified");
+            Check(Saves.BackupBeforePlay(install) == automatic, "Unchanged save reuses verified backup");
             string manual = Saves.Backup(install);
             Reject(() => Saves.Change(install, Kind.Old171, null, manual, expectedSlot: other), "Stale folder accepted for restore");
             Check(File.ReadAllBytes(progress).SequenceEqual(a), "Stale restore changed progress");

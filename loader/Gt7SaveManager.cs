@@ -117,7 +117,7 @@ namespace Turismo7
             }
             internal static string Archive(string slot)
             {
-                return Path.Combine(Path.GetDirectoryName(slot), "RyGT-Backups", GameLayout.TitleId);
+                return Path.Combine(Path.GetDirectoryName(slot), "Turismo7-Backups", GameLayout.TitleId);
             }
             static string NewBackup(string slot, SaveKind kind)
             {
@@ -148,6 +148,34 @@ namespace Turismo7
                     f.Flush(true);
                 }
             }
+            // Called on the launch worker before setup or migration can touch the slot.
+            internal static string BackupBeforePlay(string root)
+            {
+                Stopped();
+                string slot = Slot(root);
+                if (!Directory.Exists(slot)) return null;
+                var kind = ArchiveKind(slot);
+                if (kind == SaveKind.Empty) return null;
+                string archive = Archive(slot);
+                if (Directory.Exists(archive))
+                {
+                    CheckPath(archive, Path.GetDirectoryName(slot));
+                    string latest = Directory.GetDirectories(archive).OrderByDescending(p => p, StringComparer.Ordinal).FirstOrDefault();
+                    if (latest != null)
+                    {
+                        try
+                        {
+                            Snapshot(latest, slot);
+                            if (Seal(slot) == File.ReadAllText(Path.Combine(latest, "snapshot.sha256")).Trim())
+                                return latest;
+                        }
+                        catch (InvalidDataException) { } // Preserve damaged snapshots and make a fresh copy.
+                        catch (IOException) { }
+                    }
+                }
+                return CopyBackup(slot, slot, kind);
+            }
+
             internal static string Backup(string root)
             {
                 Stopped();

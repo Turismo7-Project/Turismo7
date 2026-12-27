@@ -46,6 +46,25 @@ class LobbyTest {
             Expect("reopened",1,track);
             instance=Activator.CreateInstance(server,dir,new Action<string>(Console.WriteLine),null);
             Expect("reload",1,track);
+            // FIX-RT-323: an expired room must not reappear after restarting the host.
+            var map=(System.Collections.Generic.Dictionary<long,D>)server.GetField("rooms",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(instance);
+            long id=System.Linq.Enumerable.First(map.Keys);
+            map[id]["seen"]=DateTime.UtcNow.AddMinutes(-3);
+            Call("SaveRooms");
+            instance=Activator.CreateInstance(server,dir,new Action<string>(Console.WriteLine),null);
+            Expect("expired on restart",0);
+            Call("CreateRoom",new D{{"name","Second"},{"np_session_id","old"}},host);
+            map=(System.Collections.Generic.Dictionary<long,D>)server.GetField("rooms",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(instance);
+            long second=System.Linq.Enumerable.First(map.Keys);
+            if(second<=id)throw new Exception("room id reused");
+            Call("UpdateRoom","/room/update_info",new D{{"np_session_id","current"}},host);
+            if((string)map[second]["np_session_id"]!="current")throw new Exception("stale session");
+            map[second]["seen"]=DateTime.UtcNow.AddMinutes(-3);
+            if(Call("RoomDetail",second)!=null)throw new Exception("expired room detail");
+            Expect("expired in search",0);
+            Call("CreateRoom",new D{{"name","Third"}},host);
+            Call("UpdateRoom","/room/heartbeat",new D(),host);
+            Expect("live heartbeat",1);
             Call("DeleteRooms",host);
             Expect("deleted",0);
             Console.WriteLine("PASS: "+checks+" lobby checks");

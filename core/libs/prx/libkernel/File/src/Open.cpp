@@ -277,7 +277,17 @@ int APS5_VABI sceKernelOpen(const char* path, int flags, std::uint16_t mode) {
         nativeFlags |= _O_SEQUENTIAL;
     }
 #endif
+#ifdef _WIN32
+    // GT7 probes this cache index with pread on the same descriptor used for writing.
+    // Keep normal write-only semantics for all other files and fall back if read access is denied.
+    const bool mapping = (flags & SCE_KERNEL_O_ACCMODE) == SCE_KERNEL_O_WRONLY &&
+        native.filename() == L"filemapping.json" && native.parent_path().filename() == L"generic" &&
+        native.parent_path().parent_path().filename() == L"APP_DATA";
+    int fd = mapping ? NativeOpen(native, (nativeFlags & ~_O_WRONLY) | _O_RDWR, mode) : -1;
+    if (!mapping || (fd < 0 && errno == EACCES)) fd = NativeOpen(native, nativeFlags, mode);
+#else
     int fd = NativeOpen(native, nativeFlags, mode);
+#endif
 #ifdef _WIN32
     if (fd < 0 && errno != ENOENT) {
         std::error_code error;
