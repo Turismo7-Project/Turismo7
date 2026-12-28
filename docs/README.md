@@ -4,6 +4,8 @@
 
 **Projeto e contribuição**<br>[Início em português](../README.pt-BR.md) · [English](../README.md) · [Última release](https://github.com/Turismo7-Project/Turismo7/releases/latest)<br>[Compilar e empacotar](BUILDING.md) · [Notas da versão 1.1.2](RELEASE-1.1.2.md) · [Integração com o upstream](UPSTREAM_INTEGRATION.md) · [Contribuição](../CONTRIBUTING.md)
 
+[Identidade Turismo7](IDENTIDADE.md) — rota, paleta, composição e voz.
+
 ## Referência técnica da base
 
 * [Building](user/BUILDING.md) - dependencies, presets and build targets.
