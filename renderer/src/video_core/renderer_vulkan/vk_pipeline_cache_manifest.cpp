@@ -160,7 +160,7 @@ void PipelineCache::CheckDriverBase() {
     }
     generation = contents.current;
     if (contents.current != was && verdict == DriverBase::Verdict::Gone) {
-        SetPrecompileReason("NVIDIA's shader cache was emptied: all shaders are built once more");
+        SetPrecompileReason(T7Progress::Text("Cache NVIDIA limpo", "NVIDIA cache cleared"));
     }
     LOG_WARNING(Render_Vulkan, "[cache] FIX-GT7-897: {}{}{}{}; {} taken, {} refused, generation {} (was {}), {:.0f} ms",
                 said, kept ? " (" : "", kept ? kept : "", kept ? ")" : "", taken, refused, contents.current, was,

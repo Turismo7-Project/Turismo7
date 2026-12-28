@@ -1,3 +1,4 @@
+#include "imgui/compile_notice_layer.h"
 #include "ryty_gpu/turismo7_shader_progress.h"
 // Entry for the renderer library (libSceVideoOut.prx, which also exports libSceGnmDriver): opens
 // the window on its own thread, then registers shadGT's Gnm driver and video output.
@@ -309,11 +310,20 @@ static void DrawProgressBar(const Vulkan::PrecompileProgress& progress, Progress
     }
     auto* draw = ImGui::GetForegroundDrawList();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    const float width = std::clamp(viewport->Size.x * 0.36f, 240.0f, 720.0f);
+    const float label_w = std::max(ImGui::CalcTextSize(text).x, detail ? ImGui::CalcTextSize(detail).x : 0.f);
+    const float width = std::min(viewport->Size.x * 0.92f,
+                                std::max(label_w, std::clamp(viewport->Size.x * 0.36f, 240.0f, 720.0f)));
     const float bar_height = 6.0f;
     const ImVec2 bar_min{viewport->Pos.x + (viewport->Size.x - width) * 0.5f,
                          viewport->Pos.y + viewport->Size.y * height_fraction};
     const ImVec2 bar_max{bar_min.x + width, bar_min.y + bar_height};
+    const float mark_h = std::clamp(viewport->Size.y * 0.052f, 30.f, 76.f);
+    const float mark_y = bar_min.y - ImGui::GetFontSize() - mark_h - 15.f;
+    const float bottom = bar_max.y + (detail && *detail ? ImGui::GetFontSize() + 15.f : 10.f);
+    draw->AddRectFilled({bar_min.x - 14.f, mark_y - 9.f}, {bar_max.x + 14.f, bottom},
+                        IM_COL32(9, 12, 19, a(185)), 10.f);
+    ImGui::CompileNotice::DrawWordmark(draw, bar_min.x + width * 0.5f - 1.5f * mark_h,
+                                      mark_y, mark_h, a(255));
     draw->AddRectFilled(bar_min, bar_max, IM_COL32(25, 80, 190, a(70)), bar_height * 0.5f);
     if (fraction > 0.0f) {
         draw->AddRectFilled(bar_min, {bar_min.x + width * fraction, bar_max.y},
@@ -396,8 +406,8 @@ void DrawPrecompileProgress() {
     } else if (compile.active) {
         shown = compile;
         detail = held ? LongBuildText(compile) : nullptr;
-        doing = translated ? Text("Etapa 2/2: compilando pipelines", "Step 2/2: building pipelines")
-                           : Text("Compilando pipelines", "Building pipelines");
+        doing = translated ? Text("Compilando shaders (2/2)", "Compiling shaders (2/2)")
+                           : Text("Compilando shaders", "Compiling shaders");
     } else if (held) {
         shown = {1, 0, true};
         doing = translated ? Text("Etapa 2/2: preparando pipelines", "Step 2/2: preparing pipelines")
@@ -432,7 +442,8 @@ void DrawPrepareProgress() {
     const float spin_radius = title_size.y * 0.45f;
     const float spin_width = spin_radius * 3.0f;
     const float width = std::max(spin_width + title_size.x, detail_size.x) + 2.0f * pad;
-    const float height = title_size.y + (detail.empty() ? 0.0f : detail_size.y + pad * 0.3f) + 2.0f * pad +
+    const float mark_h = title_px * 1.75f;
+    const float height = mark_h + pad * 0.5f + title_size.y + (detail.empty() ? 0.0f : detail_size.y + pad * 0.3f) + 2.0f * pad +
                          (bar_height > 0.0f ? bar_height + pad * 0.6f : 0.0f);
     // In the bottom-left corner: PERF-100's compile notice it sat above is gone (FIX-SGT-411's
     // notice is bottom right).
@@ -441,6 +452,8 @@ void DrawPrepareProgress() {
     const ImVec2 box_max{box_min.x + width, box_min.y + height};
     draw->AddRectFilled(box_min, box_max, IM_COL32(15, 15, 20, 190), pad * 0.5f);
     float y = box_min.y + pad;
+    ImGui::CompileNotice::DrawWordmark(draw, box_min.x + pad, y, mark_h, 255);
+    y += mark_h + pad * 0.5f;
     {
         const ImVec2 center{box_min.x + pad + spin_radius, y + title_size.y * 0.5f};
         const float turn = paused ? 0.0f : static_cast<float>(std::fmod(ImGui::GetTime(), 1.0)) * 6.2831853f;

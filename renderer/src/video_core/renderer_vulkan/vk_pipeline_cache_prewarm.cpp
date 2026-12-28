@@ -272,7 +272,7 @@ void PipelineCache::LoadPrecompiled() {
         if (!in) {
             LOG_WARNING(Render_Vulkan, "FIX-SGT-255: no precompile record yet ({}): every stored "
                                        "pipeline is built", path.filename().string());
-            SetPrecompileReason("First start with this version, graphics driver or these settings: all shaders are checked or built once");
+            SetPrecompileReason(T7Progress::Text("Primeira verificação de shaders", "First shader check"));
             return;
         }
         LOG_WARNING(Render_Vulkan, "FIX-SGT-440: no record of this store's own yet; the one before "
@@ -283,7 +283,7 @@ void PipelineCache::LoadPrecompiled() {
     if (!record) {
         LOG_WARNING(Render_Vulkan, "FIX-SGT-255: precompile record unreadable; every stored "
                                    "pipeline is built");
-        SetPrecompileReason("The list of the shaders already built is damaged: all are built once more");
+        SetPrecompileReason(T7Progress::Text("Reconstruindo lista de shaders", "Rebuilding shader list"));
         return;
     }
     const u64 now_holding = DriverCacheHolding(instance, instance.GetDevice(), *pipeline_cache);
@@ -292,8 +292,8 @@ void PipelineCache::LoadPrecompiled() {
         LOG_WARNING(Render_Vulkan, "FIX-SGT-255: precompile record not used ({}; cache {} of {}); "
                                    "every stored pipeline is built", why, now_holding, record->holding);
         SetPrecompileReason(record->fingerprint == precompiled_fingerprint
-                                ? "Stored shaders were lost: all are built once more"
-                                : "The graphics driver or the settings changed: all shaders are built once");
+                                ? T7Progress::Text("Recriando shaders ausentes", "Restoring missing shaders")
+                                : T7Progress::Text("Driver ou ajustes alterados", "Driver or settings changed"));
         return;
     }
     if (std::getenv("TURISMO7_SHADER_MODE") &&
@@ -301,7 +301,7 @@ void PipelineCache::LoadPrecompiled() {
         LOG_WARNING(Render_Vulkan, "Turismo7: cache coverage uncertain, preparing stored pipelines");
         return;
     }
-    SetPrecompileReason("Shaders that are new or not built yet are built once");
+    SetPrecompileReason(T7Progress::Text("Novos shaders", "New shaders"));
     std::scoped_lock lk{precompiled_mutex};
     precompiled.reserve(record->names.size());
     precompiled.insert(record->names.begin(), record->names.end());

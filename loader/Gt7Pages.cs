@@ -2040,7 +2040,9 @@ namespace Turismo7
                     }
                     AppendSetupLog(root, GameInfo.GT7.TitleId, "T7-SHADER mode=" + start.EnvironmentVariables["TURISMO7_SHADER_MODE"] +
                         " prewarm=" + start.EnvironmentVariables["SHADGT_PREWARM"]);
-                    start.EnvironmentVariables["TURISMO7_LANGUAGE"] = state.Language;
+                    string shaderLanguage=LauncherText.Normalize(state.Language);
+                    start.EnvironmentVariables["TURISMO7_LANGUAGE"] = shaderLanguage;
+                    AppendSetupLog(root,GameInfo.GT7.TitleId,"T7-SHADER language="+shaderLanguage);
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.
                     string customLine = CustomEnvironment.Describe(customEnv);

@@ -9,6 +9,8 @@
 #include <cstdlib>
 
 #include <imgui.h>
+#include "imgui/imgui_texture.h"
+#include "ryty_gpu/turismo7_shader_progress.h"
 
 #include "common/perf_monitor.h"
 #include "common/types.h"
@@ -18,6 +20,32 @@
 #include "video_core/renderer_vulkan/compile_pack.h"
 
 namespace ImGui::CompileNotice {
+
+// Same transparent artwork as the launcher. Decode once on the existing ImGui
+// worker, and never hold a logo reference past renderer shutdown.
+static RefCountedTexture wordmark;
+static bool requested = false;
+void DrawWordmark(ImDrawList* draw, float x, float y, float height, int opacity) {
+    if (!requested) {
+        requested = true;
+#if defined(__clang__) && __clang_major__ >= 19
+        static constexpr unsigned char png[] = {
+#embed "../../../assets/turismo7/wordmark.png"
+        };
+        wordmark = RefCountedTexture::DecodePngTexture(std::vector<u8>(png, png + sizeof(png)));
+#else
+        wordmark = RefCountedTexture::DecodePngFile("launcher/turismo7-shaders.png");
+#endif
+    }
+    const auto art = wordmark.GetTexture();
+    if (art.im_id && art.height) {
+        draw->AddImage(art.im_id, {x, y}, {x + height * art.width / art.height, y + height},
+                       {0, 0}, {1, 1}, IM_COL32(255, 255, 255, opacity));
+    } else {
+        draw->AddText(ImGui::GetFont(), height * 0.56f, {x, y + 0.2f * height},
+                      IM_COL32(245, 245, 250, opacity), "Turismo7");
+    }
+}
 
 namespace {
 
@@ -111,14 +139,14 @@ void CompileNoticeUI::Draw() {
     }
     char text[96];
     if (!compiling) {
-        std::snprintf(text, sizeof(text), "Compiling shader pack  %u / %u",
+        std::snprintf(text, sizeof(text), T7Progress::Text("Compilando pacote de shaders  %u / %u", "Compiling shader pack  %u / %u"),
                       Vulkan::CompilePack::g_done.load(std::memory_order_relaxed),
                       Vulkan::CompilePack::g_total.load(std::memory_order_relaxed));
     } else if (jobs != 0) {
-        std::snprintf(text, sizeof(text), "Compiling shaders (%u)%s", jobs, seconds);
+        std::snprintf(text, sizeof(text), T7Progress::Text("Compilando shaders (%u)%s", "Compiling shaders (%u)%s"), jobs, seconds);
     } else {
         // Between a translation and its pipeline build (NewShaderWorkRecent's last second).
-        std::snprintf(text, sizeof(text), "Compiling shaders%s", seconds);
+        std::snprintf(text, sizeof(text), T7Progress::Text("Compilando shaders%s", "Compiling shaders%s"), seconds);
     }
 
     const auto& io = ImGui::GetIO();
@@ -133,6 +161,10 @@ void CompileNoticeUI::Draw() {
                                    ImGuiWindowFlags_AlwaysAutoResize;
     if (ImGui::Begin("##compile_notice", nullptr, flags)) {
         ImGui::SetWindowFontScale(scale);
+        const auto mark = ImGui::GetCursorScreenPos();
+        const float mark_h = ImGui::GetTextLineHeight() * 1.65f;
+        DrawWordmark(ImGui::GetWindowDrawList(), mark.x, mark.y, mark_h, 255);
+        ImGui::Dummy({mark_h * 3.0f, mark_h});
         // A spinner: a quarter circle turning once a second.
         const float radius = ImGui::GetTextLineHeight() * 0.45f;
         const ImVec2 pos = ImGui::GetCursorScreenPos();
@@ -156,6 +188,8 @@ void Register() {
 
 void Unregister() {
     ImGui::Layer::RemoveLayer(&g_layer);
+    wordmark = RefCountedTexture{};
+    requested = false;
 }
 
 } // namespace ImGui::CompileNotice

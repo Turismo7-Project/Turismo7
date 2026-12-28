@@ -3,7 +3,9 @@
 
 #pragma once
 
+struct ImDrawList;
 namespace ImGui::CompileNotice {
+void DrawWordmark(ImDrawList* draw, float x, float y, float height, int opacity);
 
 /// A small "Compiling shaders" notice with a spinner while shaders new to this session are
 /// translated or their pipelines built (FIX-SGT-411, Vulkan::g_new_shader_work), whether the game
