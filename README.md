@@ -4,14 +4,26 @@
 
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
-[Downloads](#windows-x64-downloads) · [Quick start](#quick-start) · [Features](#features) · [AMD and NVIDIA](#amd-and-nvidia-compatibility) · [Performance](#performance) · [Português (Brasil)](README.pt-BR.md)
+**PREPARE / TUNE / DRIVE** — Your setup. Your line.
+
+[Latest release](https://github.com/Turismo7-Project/Turismo7/releases/latest) · [Português (Brasil)](README.pt-BR.md) · [Documentation index](docs/README.md)
+
+## Your route through Turismo7
+
+**01 / GARAGE** · [Set up and launch](#quick-start). Verify the download and prepare your own supported files.
+
+**02 / COCKPIT** · [Explore the features](#features) and [graphics compatibility](#amd-and-nvidia-compatibility). Tune display, rendering and controls for your hardware.
+
+**03 / TELEMETRY** · [Measure performance](#performance). Compare the same scene, distinguish cold and warm cache, and check frame pacing as well as image quality.
+
+**Go deeper:** [Track manual (PT-BR)](docs/GUIA.md) · [Performance and image quality (PT-BR)](docs/DESEMPENHO.md) · [Contributing](CONTRIBUTING.md)
 
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
 | Version | Best for | Files |
 | --- | --- | --- |
-| **2.0.1 · Stable** | Recommended for everyday play | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
+| **2.0.1 · Stable** | Earlier release; see latest above | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
 
 [2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) — adjust the volume in **About → Menu sounds**.
 
