@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7
+# Turismo7 3.0.0
 
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
 
@@ -25,11 +25,35 @@ Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é m
 <!-- FEAT-RT-194 -->
 ## Downloads para Windows x64
 
-| Versão | Indicação | Arquivos |
-| --- | --- | --- |
-| **2.2.0 - Estável** | Última versão para Windows x64 | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-2.2.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0) |
+**3.0.0 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Windows-x64.zip) · [Guest x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Guest-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
 
-**2.2.0:** melhorias no Car Viewer, idiomas, gráficos e lobby experimental. Consulte as [notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0).
+Use o **Windows x64** para a instalação principal ou o **Guest x64** para entrar como convidado. Confira o SHA-256, faça backup dos saves e extraia o ZIP em uma pasta nova. O jogo não está incluído.
+
+## Novidades do Turismo7 3.0.0
+
+### Qual perfil gráfico escolher?
+
+| Objetivo | Ajuste recomendado |
+| --- | --- |
+| Priorizar fluidez | Comece com **Adaptativo**. A meta é 60 FPS. O resultado depende da GPU, da resolução e da pista. |
+| Realçar os detalhes do carro | **Fidelidade** parte do Ultra e acrescenta cores mais vivas nas corridas SDR e nitidez em resolução nativa. Pode reduzir o FPS. |
+| Controlar o brilho ao sol | Em **Redução de altas luzes em SDR**, experimente **Moderada**. Se o asfalto ou a pintura ainda perderem detalhes, compare com **Forte**. |
+| Ajustar a imagem ao monitor | Combine filtragem anisotrópica, contraste e nitidez em SDR. Para telas ultrawide, há ajustes de FSR 3.1 em equipamentos compatíveis. |
+
+**Visão Geral e Imagem** compartilham o mesmo perfil. A configuração inicial se adapta ao equipamento. Para comparar dois perfis, repita o mesmo trecho com a mesma câmera e resolução depois que o cache estiver aquecido.
+
+### Desempenho e shaders
+
+- **Automático** é a opção recomendada para jogar. A versão 3.0.0 reaproveita registros compatíveis de pipelines e otimiza o processamento da imagem em SDR nativo. Efeitos inéditos ainda podem exigir compilação durante a corrida.
+- **Completo no menu** permite iniciar e pausar a preparação dos pipelines conhecidos. Selecione o modo antes de abrir o GT7 e clique em **Iniciar** no launcher quando chegar ao menu do jogo. Pause antes de carregar uma corrida.
+- **Catálogo de carros e pistas (teste)** começa no Mapa Mundial sem seleção manual. Minimizar pausa novos carregamentos. **Permaneça no menu**, pois carregar uma corrida nesse modo pode causar travamento. Ao terminar, feche o GT7 e volte ao Automático.
+
+### Novidades do launcher e do jogo
+
+- **Saves** ganham verificação antes de jogar e backup com opção de restauração. A atualização evita incluir backups antigos dentro dos novos.
+- **Interface** com progresso dos shaders no idioma do launcher, logo do Turismo7 e atalho do GitHub exclusivo da tela inicial do GT7.
+- **Câmera e diagnóstico** com painel renovado no F4 e chave do Menu Debug do GT7 na aba Instalação.
+- **Online experimental** com guia de criação de salas e conexão, verificação da sessão e ajustes nos filtros de salas. O acesso entre redes diferentes ainda precisa de validação.
 
 **Versões anteriores:** [2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) — ajuste o volume em **Sobre → Sons do menu**.
 

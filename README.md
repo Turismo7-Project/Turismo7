@@ -1,52 +1,76 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7
+# Turismo7 3.0.0
 
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
-**PREPARE / TUNE / DRIVE** — Your setup. Your line.
+**PREPARE / TUNE / DRIVE** â€” Your setup. Your line.
 
-[Latest release](https://github.com/Turismo7-Project/Turismo7/releases/latest) · [Português (Brasil)](README.pt-BR.md) · [Documentation index](docs/README.md)
+[Latest release](https://github.com/Turismo7-Project/Turismo7/releases/latest) Â· [PortuguÃªs (Brasil)](README.pt-BR.md) Â· [Documentation index](docs/README.md)
 
 **Creator and developer:** [ms-fastt](https://github.com/ms-fastt). Turismo7 is independently maintained and includes credited upstream contributions; see [Authors](AUTHORS.md) and [License](LICENSE).
 
-**Community:** [YouTube — Turismo7 Project](https://www.youtube.com/@Turismo7Project) · [Discord](https://discord.gg/NHk2HPk5xw) · [Feature guide](docs/FEATURES.md)
+**Community:** [YouTube â€” Turismo7 Project](https://www.youtube.com/@Turismo7Project) Â· [Discord](https://discord.gg/NHk2HPk5xw) Â· [Feature guide](docs/FEATURES.md)
 
 
 ## Your route through Turismo7
 
-**01 / GARAGE** · [Set up and launch](#quick-start). Verify the download and prepare your own supported files.
+**01 / GARAGE** Â· [Set up and launch](#quick-start). Verify the download and prepare your own supported files.
 
-**02 / COCKPIT** · [Explore the features](#features) and [graphics compatibility](#amd-and-nvidia-compatibility). Tune display, rendering and controls for your hardware.
+**02 / COCKPIT** Â· [Explore the features](#features) and [graphics compatibility](#amd-and-nvidia-compatibility). Tune display, rendering and controls for your hardware.
 
-**03 / TELEMETRY** · [Measure performance](#performance). Compare the same scene, distinguish cold and warm cache, and check frame pacing as well as image quality.
+**03 / TELEMETRY** Â· [Measure performance](#performance). Compare the same scene, distinguish cold and warm cache, and check frame pacing as well as image quality.
 
-**Go deeper:** [Track manual (PT-BR)](docs/GUIA.md) · [Performance and image quality (PT-BR)](docs/DESEMPENHO.md) · [Contributing](CONTRIBUTING.md)
+**Go deeper:** [Track manual (PT-BR)](docs/GUIA.md) Â· [Performance and image quality (PT-BR)](docs/DESEMPENHO.md) Â· [Contributing](CONTRIBUTING.md)
 
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
-| Version | Best for | Files |
-| --- | --- | --- |
-| **2.2.0 - Stable** | Latest Windows x64 release | [Download ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-2.2.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0) |
+**3.0.0 Â· Stable** Â· [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Windows-x64.zip) Â· [Guest x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Guest-Windows-x64.zip) Â· [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-SHA256.txt) Â· [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
 
-**2.2.0:** improvements to Car Viewer, languages, graphics and the experimental lobby. See the [release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0) for details.
+Choose **Windows x64** for the main installation or **Guest x64** to join as a guest. Check the SHA-256, back up your saves and extract the ZIP to a new folder. Game files are not included.
 
-**Earlier releases:** [2.0.1 · Original menu sounds](docs/RELEASE-2.0.1.md) — adjust the volume in **About → Menu sounds**.
+## Whatâ€™s new in Turismo7 3.0.0
 
-[Turismo7 2.0.0 · Launcher, updates and experimental multiplayer](docs/RELEASE-2.0.0.md)
+### Which graphics profile should I use?
+
+| Goal | Recommended setting |
+| --- | --- |
+| Prioritize smooth gameplay | Start with **Adaptive**. It targets 60 FPS. Actual performance depends on your GPU, resolution and track. |
+| Bring out car detail | **Fidelity** builds on Ultra with richer SDR race colors and native-resolution sharpening. It may lower frame rates. |
+| Control glare in sunlight | Try **Moderate** under **SDR highlight reduction**. Compare with **Strong** if bright pavement or paint still loses detail. |
+| Tune the image for your display | Adjust anisotropic filtering, contrast and SDR sharpening. Compatible ultrawide setups also have FSR 3.1 controls. |
+
+**Overview and Picture** share the same profile. First-run settings adapt to your hardware. To compare profiles, drive the same section with the same camera and resolution after the cache has warmed up.
+
+### Performance and shaders
+
+- **Automatic** is recommended for driving. Version 3.0.0 reuses compatible pipeline records and streamlines native SDR processing. New effects may still require compilation during a race.
+- **Manual menu preparation** lets you start and pause preparation of known pipelines. Select the mode before launching GT7, then click **Start** in the launcher once you reach the game menu. Pause before loading a race.
+- **Car and track catalog (test)** starts from the World Map without manual selection. Minimizing pauses new loads. **Stay in the menus** because loading a race in this mode may cause a hang. When finished, close GT7 and switch back to Automatic.
+
+### Launcher and in-game features
+
+- **Saves** are checked before play, with backup and restore support. Updates avoid nesting previous backups inside new ones.
+- **Interface** improvements include shader progress in the launcher language, Turismo7 branding and a GitHub shortcut exclusive to the GT7 title screen.
+- **Camera and diagnostics** include a redesigned F4 panel and a GT7 Debug Menu switch in the Installation tab.
+- **Experimental online play** includes a guide to hosting and joining rooms, session checks and revised lobby filters. Connections across separate networks still need verification.
+
+**Earlier releases:** [2.0.1 Â· Original menu sounds](docs/RELEASE-2.0.1.md) â€” adjust the volume in **About â†’ Menu sounds**.
+
+[Turismo7 2.0.0 Â· Launcher, updates and experimental multiplayer](docs/RELEASE-2.0.0.md)
 
 ### Earlier highlights: 2.0.0
 
-- **Choose weight units independently of language.** In **Settings → Display → Weight unit**, select kg or lbs. For example, keep the menus in English and see vehicle weight in kilograms. Choose **Automatic** to follow the game language. Restart GT7 through the launcher to apply the change.
+- **Choose weight units independently of language.** In **Settings â†’ Display â†’ Weight unit**, select kg or lbs. For example, keep the menus in English and see vehicle weight in kilograms. Choose **Automatic** to follow the game language. Restart GT7 through the launcher to apply the change.
 - **Vulkan diagnostics.** Set the log level to `Info` before starting the game. Search for `Graphics APIs` in `logs/CUSA24769/stdout.log`. The `render` field identifies the API that draws the scene. The `presentation` field shows how frames reach the screen, through Vulkan or DXGI in hybrid HDR10 mode.
 
 ## Quick start
 
 1. Download the **Windows x64 ZIP** and its `Turismo7-SHA256.txt` from the same release. Compare the published hash with `Get-FileHash .\Turismo7-*-Windows-x64.zip -Algorithm SHA256` before extracting.
 2. Extract the entire ZIP to a writable folder. You need Windows x64, a Vulkan-capable graphics driver, and your own supported game files and required system components. Find the supported revision and setup requirements in the [installation guide](docs/GUIA.md#1-preparar-a-garagem).
-3. Open **Turismo7.exe**, select the gear in the upper-right corner, then choose **Installation → Set up**. Select the required files and folders when prompted. Keep the input folders accessible after setup.
-4. Return to the home screen and select **Play**. The launcher defaults to English (US). To change it, open **About → Launcher language**.
+3. Open **Turismo7.exe**, select the gear in the upper-right corner, then choose **Installation â†’ Set up**. Select the required files and folders when prompted. Keep the input folders accessible after setup.
+4. Return to the home screen and select **Play**. The launcher defaults to English (US). To change it, open **About â†’ Launcher language**.
 
 The download contains project tools and runtime components. Players provide their own game files and firmware.
 
@@ -55,7 +79,7 @@ The download contains project tools and runtime components. Players provide thei
 | Area | What you can do |
 | --- | --- |
 | **Display** | Choose windowed, borderless, or exclusive fullscreen. Set output and internal rendering resolutions separately and enable HDR where supported. |
-| **Ultrawide** | Use 21:9 at 2560 × 1080 across startup, menus, garage, loading screens, races, and HUD. Native mode renders a wide scene on compatible profiles. Stretched mode expands the image to fill the display. |
+| **Ultrawide** | Use 21:9 at 2560 Ã— 1080 across startup, menus, garage, loading screens, races, and HUD. Native mode renders a wide scene on compatible profiles. Stretched mode expands the image to fill the display. |
 | **Graphics** | Set a frame cap and tune the graphics profile. Image reconstruction and frame generation depend on the driver, hardware, and installed components. |
 | **Shader cache** | Reuse compatible shaders and Vulkan pipelines between sessions. Optional precompilation moves some of that work into startup. |
 | **Controls and camera** | Configure keyboard, controller, or wheel inputs. Device-specific feedback and the in-race camera menu depend on the selected mode and device. |
@@ -71,8 +95,8 @@ The launcher lists adapters reported by Vulkan. On a multi-GPU system, select th
 | **Base Vulkan rendering** | Available with a compatible driver | Available with a compatible driver | Radeon RX 5500 XT detected in Vulkan and covered by an earlier recorded race. GeForce game execution remains unverified. |
 | **FSR 1** | Selectable | Selectable where supported | Spatial upscaling path in the launcher. Performance and image quality vary with the output resolution. |
 | **FSR 3.1** | Optional on compatible devices | Optional on compatible devices | Requires the FidelityFX Vulkan component. Upscaling and frame generation have separate controls and need independent testing. |
-| **DLSS Super Resolution** | — | GeForce RTX with the required NVIDIA files | The launcher includes a component download option. In-race validation on RTX is pending. |
-| **DLSS Frame Generation** | — | RTX 40 series or newer, subject to component and driver support | Optional. Validate the regular render path and DLSS Super Resolution first. |
+| **DLSS Super Resolution** | â€” | GeForce RTX with the required NVIDIA files | The launcher includes a component download option. In-race validation on RTX is pending. |
+| **DLSS Frame Generation** | â€” | RTX 40 series or newer, subject to component and driver support | Optional. Validate the regular render path and DLSS Super Resolution first. |
 
 See the vendor references for [AMD FidelityFX](https://gpuopen.com/fidelityfx-super-resolution-3/) and [NVIDIA DLSS](https://www.nvidia.com/en-us/geforce/forums/geforce-graphics-cards/5/555374/dlss-4-faq/). The table describes available project paths and the evidence for each.
 
@@ -116,7 +140,7 @@ These figures come from one roughly 70-second, frame-capped time-trial capture. 
 
 ## Update without losing progress
 
-Close the game and open **Settings → About → Updates → Update from ZIP**. Select the Windows ZIP and SHA-256 file from the same release. The launcher checks the package and backs up saves and profiles before installation. **Roll back to previous version** restores the previous program files while keeping current progress and settings. If the launcher cannot open, run `update/Turismo7-Recovery.exe` from the installation folder. [Update and recovery guide](docs/GUIA.md#4-atualizar-e-preservar-o-progresso)
+Close the game and open **Settings â†’ About â†’ Updates â†’ Update from ZIP**. Select the Windows ZIP and SHA-256 file from the same release. The launcher checks the package and backs up saves and profiles before installation. **Roll back to previous version** restores the previous program files while keeping current progress and settings. If the launcher cannot open, run `update/Turismo7-Recovery.exe` from the installation folder. [Update and recovery guide](docs/GUIA.md#4-atualizar-e-preservar-o-progresso)
 
 ## How the package fits together
 
@@ -136,7 +160,7 @@ Close the game and open **Settings → About → Updates → Update from ZIP**. 
 | Image changes size between menus and races | Check the desktop resolution in borderless mode, then verify the output resolution and aspect ratio in **Display**. |
 | Stutter on the first pass | Repeat the same route and compare frame times with the cache retained. |
 | Cannot join an invitation | Check the selected account, confirm the session is still open, and ask the host to verify connectivity. |
-| Startup fails | Open the logs through **About → Folders**. Share the project version and the failing step when reporting an issue. Remove private paths and account data from copied logs. |
+| Startup fails | Open the logs through **About â†’ Folders**. Share the project version and the failing step when reporting an issue. Remove private paths and account data from copied logs. |
 
 ## Report a compatibility result
 
@@ -144,6 +168,6 @@ Open a report with the Turismo7 version, GPU model, driver version, output and i
 
 ## Project information
 
-[Release notes](https://github.com/Turismo7-Project/Turismo7/releases) · [Build guide](docs/BUILDING.md) · [Credits](AUTHORS.md) · [License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Release notes](https://github.com/Turismo7-Project/Turismo7/releases) Â· [Build guide](docs/BUILDING.md) Â· [Credits](AUTHORS.md) Â· [License](LICENSE) Â· [Third-party notices](THIRD_PARTY_NOTICES.md)
 
 Turismo7 is an independent project. Product names in the compatibility guide identify the files required for setup.
