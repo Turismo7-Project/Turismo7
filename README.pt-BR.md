@@ -27,13 +27,15 @@ Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é m
 
 | Versão | Indicação | Arquivos |
 | --- | --- | --- |
-| **2.0.1 · Estável** | Versão anterior; veja a última acima | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
+| **2.2.0 - Estável** | Última versão para Windows x64 | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-2.2.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.2.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0) |
 
-[2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) — ajuste o volume em **Sobre → Sons do menu**.
+**2.2.0:** melhorias no Car Viewer, idiomas, gráficos e lobby experimental. Consulte as [notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.2.0).
+
+**Versões anteriores:** [2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) — ajuste o volume em **Sobre → Sons do menu**.
 
 [Turismo7 2.0.0 · Launcher, atualização e multiplayer experimental](docs/RELEASE-2.0.0.md)
 
-### Novidades da versão 2.0.0
+### Destaques anteriores: versão 2.0.0
 
 - **Unidade de peso independente do idioma.** Em **Configurações → Tela → Unidade de peso**, escolha kg ou lbs. Por exemplo, mantenha os menus em português e veja o peso em libras. Selecione **Automático** para seguir o idioma do jogo. Reinicie o GT7 pelo launcher para aplicar a escolha.
 - **Diagnóstico Vulkan.** Selecione o nível de log `Info` antes de iniciar o jogo. Procure `Graphics APIs` em `logs/CUSA24769/stdout.log`. O campo `render` indica a API que desenha a cena. O campo `presentation` mostra como os quadros chegam à tela, por Vulkan ou por DXGI no modo HDR10 híbrido.
