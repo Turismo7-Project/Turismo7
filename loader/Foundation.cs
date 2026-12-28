@@ -27,7 +27,7 @@ namespace Turismo7
             {"GPU.t7_profile",new[]{"0","1","2","3","4","5","6"}},
             {"GPU.t7_af",new[]{"0","1","2","3","4"}},{"GPU.t7_detail",null},
             {"GPU.t7_highlights",new[]{"0","1","2"}},{"GPU.t7_tone",new[]{"0","1","2"}},
-            {"GPU.t7_wide",new[]{"0","1","2","3"}},{"GPU.t7_parallel",new[]{"0","1"}},
+            {"GPU.t7_sharp",new[]{"0","1","2","3","4"}},{"GPU.t7_wide",new[]{"0","1","2","3","4"}},{"GPU.t7_parallel",new[]{"0","1"}},
             {"GPU.shadow_map_size",new[]{"512","1024","2048","4096","8192"}},
             {"GPU.shadow_range",new[]{"0.5","1","2","4"}},{"GPU.cube_pixels",new[]{"64","128","256","512","1024"}},
             {"GPU.wet_mirror_smooth",new[]{"0.5","1","4","8","16","32","64"}},
@@ -400,6 +400,7 @@ namespace Turismo7
             var gpu=review.Adapter;
             var pro=get("ps4_pro_mode") as string ?? "off";
             // Custom extras without checkerboard keep the base GT7 scene.
+            if(RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string??"auto",output)) pro="off";
             if(pro=="custom" && !UsesCheckerboard(pro,Equals(get("ps4_pro_checkerboard"),true))) pro="off";
             string message=null;
             if(gpu==null) message=L("Choose an available Vulkan adapter in Display.","Escolha um adaptador Vulkan disponível em Tela.");
@@ -441,6 +442,7 @@ namespace Turismo7
                 case "GPU.t7_af":return L("Anisotropic filtering","Filtragem anisotrópica");
                 case "GPU.t7_tone":return L("SDR color","Cor SDR");
                 case "GPU.t7_highlights":return L("SDR highlights","Altas luzes SDR");
+                case "GPU.t7_sharp":return L("Sharpening","Nitidez");
                 case "GPU.t7_wide":return "FSR 3.1";
                 case "GPU.t7_parallel":return L("Parallel recording","Gravação paralela");
                 case "GPU.native_resolution":return L("Render resolution","Resolução de renderização");
@@ -1200,7 +1202,8 @@ namespace Turismo7
                 "   SDR · "+option("t7_tone",new[]{"Original","Soft contrast","Warm contrast"},0)+
                 L("   Highlights · ","   Altas luzes · ")+option("t7_highlights",new[]{"Off","Moderate","Strong"},1)+
                 L("   Detail · ","   Detalhe · ")+PreferenceValue(PortableProfile.Get(config,"GPU.t7_detail"),L)+
-                Environment.NewLine+"FSR 3.1 · "+option("t7_wide",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)"},0)+
+                Environment.NewLine+"FSR 3.1 · "+option("t7_wide",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)","Follow reconstruction"},0)+
+                L("   Sharpening · ","   Nitidez · ")+option("t7_sharp",new[]{"Automatic","Off","Low","Medium","High"},0)+
                 "   Vulkan · "+option("t7_parallel",new[]{"Off","Experimental"},0);
         }
 

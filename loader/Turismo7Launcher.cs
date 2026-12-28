@@ -3464,7 +3464,10 @@ namespace Turismo7
             if (pagesStale) BuildPages();
             if (page == "About" && aboutEdition != null)
                 aboutEdition.Text = EditionSummary(RootReady(target));
-            if (page == "Graphics" && target == GameKind.GT7) RefreshQuality(LoadConfig());
+            if (page == "Graphics" && target == GameKind.GT7) {
+                RefreshQuality(LoadConfig());
+                if(refreshPreviewOptions!=null)refreshPreviewOptions();
+            }
             if (!pages.ContainsKey(page) || hiddenPages.Contains(page)) page = "Game";
             if(!settingsView.Visible)Cue("Select");
             else if(lastPage!=page)Cue("Move");
@@ -4383,6 +4386,7 @@ namespace Turismo7
                     catch (UnauthorizedAccessException) { }
                 }
                 RefreshQuality(config);
+                if(refreshPreviewOptions!=null && (key=="t7_wide" || key=="t7_detail" || key=="hdr_allowed" || key=="fsr_enabled" || key=="fsr3_enabled" || key=="dlssg_enabled" || key=="framegen_enabled" || key=="screen_aspect" || key.StartsWith("window_") || key.StartsWith("full_screen"))) refreshPreviewOptions();
                 if(key!="t7_profile" && section.ContainsKey("t7_profile") && (Equals(section["t7_profile"],5) || key=="screen_aspect")) {
                     foreach(string id in new[]{"t7_profile","t7_af","CarReflections"}) {
                         var control=Controls.Find(id,true).OfType<ComboBox>().FirstOrDefault();
@@ -4806,10 +4810,13 @@ namespace Turismo7
             bool previewFsr = nativeUltrawide && fsr && env["T7_FSR_WIDE"] == "1" &&
                 !Equals(setting("framegen_enabled"), true) && !Equals(setting("dlssg_enabled"), true);
             if (previewFsr) dlssMode = env["T7_FSR_MODE"] ?? dlssMode;
-            bool layoutReady = (!nativeUltrawide || previewFsr) && (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
-                (dlss ? SceneDlssAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])
+            bool previewDlss = nativeUltrawide && dlss && !Equals(setting("framegen_enabled"),true) && !Equals(setting("dlssg_enabled"),true);
+            bool layoutReady = (!nativeUltrawide || previewFsr || previewDlss) && (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
+                (dlss ? (gts || CanUseDlss(PreviewAdapter(root))) && SceneDlssAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])
                       : SceneFsrAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])) &&
                 (dlssMode != "native" || env["RYGT_NATIVE_DLAA"] != "0");
+            if(nativeUltrawide && dlss && !layoutReady)
+                AppendSetupLog(root,game.TitleId,"T7-GFX DLSS temporal unavailable. Native scene layout.");
             if (nativeUltrawide && env["T7_FSR_WIDE"] == "1" && !layoutReady)
                 AppendSetupLog(root, game.TitleId, "T7-GFX FSR unavailable or incompatible with HDR/frame generation. Native fallback.");
             Func<string, object> shown = ShownUpscaling(root, game.Kind, setting);
@@ -5143,6 +5150,9 @@ namespace Turismo7
             effective.Name = "ScenePreview";
             panel.Controls.Add(effective);
             bool dlssLayoutInstalled = RendererReads("RYGT_DLSS_OUTPUT_SIZE");
+            bool dlssCapable=gts || (CanUseDlss(PreviewAdapter(root)) &&
+                File.Exists(Path.Combine(root,"dlss","nvngx_dlss.dll")) &&
+                App0Layout.FileContains(DistributionTools.DlssPlugin(Path.Combine(root,"dlss")),"RygtDlss_EvaluateTemporal\0"));
             bool fsrLayoutInstalled = !gts && dlssLayoutInstalled && RendererReads("RYGT_FSR_GUEST_OUTPUT") &&
                                       File.Exists(Path.Combine(root, "amd_fidelityfx_vk.dll")); // FEAT-RT-041
             // FEAT-RT-042: the screen's shape (GPU.screen_aspect). FIX-RT-049: a shape saved by a
@@ -5162,7 +5172,7 @@ namespace Turismo7
             // FEAT-GT7-263: the 21:9 profile now presents GT7's menus as well as races.
             panel.Controls.Add(Hint(gts
                 ? "The race view fills a screen of this shape: wider shows more to the sides, taller more above and below. Menus stay 16:9. Auto or an ultrawide Render resolution sets the shape by itself."
-                : "On a 2560 × 1080 display, 21:9 and Match the window or display use native ultrawide in base PS4 mode."));
+                : "Matching ultrawide screens use base PS4 mode. Temporal ultrawide requires SDR and frame generation off."));
             var widePicture = new DarkComboBox { Name = "WidePicture", DropDownStyle = ComboBoxStyle.DropDownList, Width = 260, FlatStyle = FlatStyle.Flat };
             widePicture.Items.Add("Native (at the screen's shape)");
             widePicture.Items.Add("Stretched (old method, lighter)");
@@ -5233,9 +5243,32 @@ namespace Turismo7
                 string displayed = Translate(screen.SelectedIndex == 0 ? "Window" : "Display") + " " + output.Width + " × " + output.Height + ".";
                 if (nativeUltrawide) {
                     effective.ForeColor = Dark.DimText;
-                    bool fsrPreview = ReadIntSetting("GPU","t7_wide",0)>0;
-                    effective.Text = fsrPreview ? "FSR 3.1 · " + displayed + " · setup.log" :
-                        Translate("Races rendered at 2560 × 1080 (base PS4)") + "  " + Dark.Arrow + "  " + displayed;
+                    var wideSaved=ReadGpuSettings(root,info);
+                    Func<string,object> getWide=k=>wideSaved.ContainsKey(k)?wideSaved[k]:null;
+                    bool fsrOn=Equals(getWide("fsr_enabled"),true);
+                    bool wantDlss=!fsrOn && Equals(getWide("dlss_enabled"),true);
+                    int choice=ReadIntSetting("GPU","t7_wide",0);
+                    bool wantFsr=fsrOn && !Equals(getWide("fsr3_enabled"),false) && choice>0;
+                    bool available=dlssLayoutInstalled && ((wantDlss && dlssCapable) || (wantFsr && fsrLayoutInstalled)) &&
+                        !Equals(getWide("hdr_allowed"),true) && !Equals(getWide("native_renderer"),false) &&
+                        !Equals(getWide("framegen_enabled"),true) && !Equals(getWide("dlssg_enabled"),true) &&
+                        Environment.GetEnvironmentVariable("RYGT_DLSS_GUEST_OUTPUT")!="0";
+                    string wideMode=RenderResolution.SavedDlssMode(false,getWide);
+                    if(wantFsr) {
+                        int fps=choice==3?PreviousRaceFps(root):0;
+                        int profile=ReadIntSetting("GPU","t7_profile",0);
+                        int tier=profile;
+                        if(choice==3 && profile==0) {
+                            var device=PreviewAdapter(root);
+                            tier=PreviewTier(device==null?0:(int)(device.LocalBytes>>30),Environment.ProcessorCount,(long)output.Width*output.Height,fps);
+                        }
+                        wideMode=WideQuality(choice,wideMode,fps,tier);
+                    }
+                    if(wideMode=="native" && Environment.GetEnvironmentVariable("RYGT_NATIVE_DLAA")=="0")available=false;
+                    var scene=available?RenderResolution.DlssScene(output,RenderResolution.ResolveDlssMode(wideMode,output)):output;
+                    string label=available?(wantDlss?(wideMode=="native"?"DLAA":"DLSS"):"FSR 3.1"):Translate("Native");
+                    effective.Text=label+" · "+Translate("Scene")+" "+ResolutionText(scene)+"  "+Dark.Arrow+"  "+displayed;
+                    if(!available && (wantFsr||wantDlss))effective.Text+=LocalText(" Temporal unavailable."," Temporal indisponível.");
                     return;
                 }
                 if (checker) {
@@ -5249,7 +5282,7 @@ namespace Turismo7
                 bool previewFsr = fsrLayoutInstalled && !previewDlss && ReadSetting("GPU", "fsr_enabled", false) &&
                                   ReadSetting("GPU", "fsr3_enabled", true);
                 string chosenMode = nativeModes[native.SelectedIndex];
-                bool layoutPreview = dlssLayoutInstalled && (SavedProMode() == "off" || (!gts && SavedProMode() == "1080p")) &&
+                bool layoutPreview = dlssLayoutInstalled && (!previewDlss || dlssCapable) && (SavedProMode() == "off" || (!gts && (SavedProMode() == "1080p" || (SavedProMode()=="custom" && !checker)))) &&
                     (previewDlss || previewFsr) && ReadSetting("GPU", "native_renderer", true) &&
                     !ReadSetting("GPU", "hdr_allowed", false) &&
                     Environment.GetEnvironmentVariable("RYGT_DLSS_GUEST_OUTPUT") != "0";

@@ -876,7 +876,22 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         if (fidelity && !frame.is_hdr && RytyGtsInRace()) {
             // SDR does not otherwise use the HDR saturation constant.
             settings.hdr_saturation = -1.0f;
-            if (!dlss_scaled) dlss_sharpening = 0.24f;
+            // Temporal FSR also comes through dlss_scaled. Use one final RCAS
+            // amount, preserve explicit DLSS tuning, and avoid doubling FSR1 RCAS.
+            static const int choice = [] {
+                const char* v = std::getenv("TURISMO7_SHARP");
+                return v && *v >= '1' && *v <= '4' ? *v - '0' : 0;
+            }();
+            static const bool fsr_temporal = [] {
+                const char* v = std::getenv("SHADGT_FSR_TEMPORAL");
+                return v && *v == '1';
+            }();
+            static const bool spatial_rcas = std::getenv("TURISMO7_SPATIAL_RCAS") != nullptr;
+            constexpr float amounts[] = {0.f, 0.f, 0.12f, 0.24f, 0.36f};
+            if (choice) dlss_sharpening = amounts[choice];
+            else if (!dlss_scaled) dlss_sharpening = spatial_rcas ? 0.f : 0.24f;
+            else if (fsr_temporal) dlss_sharpening = 0.12f;
+            else if (sharpening == 0.f) dlss_sharpening = 0.08f;
         }
     }
 #endif

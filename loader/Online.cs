@@ -758,14 +758,14 @@ namespace Turismo7
                 "ANFITRIÃO\n1. Configure sua conta em Conta. Em Online, inicie a hospedagem. Para redes diferentes, use Internet automática ou um relay compartilhado configurado. O relay de teste local não testa a internet.\n" +
                 "2. Copie o convite e envie em particular. Gere um novo código para cada convidado.\n" +
                 "3. Inicie o GT7 pelo launcher. Em Multijogador, entre no lobby e crie uma sala visível e aberta. Confira pista e restrições.\n\n" +
-                "CONVIDADO\n1. Use uma instalação separada com o arquivo vazio Turismo7-LAN-Guest.txt ao lado de Turismo7.exe. Abra o launcher e cole o convite em Conta.\n" +
+                "CONVIDADO\n1. Extraia o pacote Guest em outra pasta. Ele já inclui Turismo7-LAN-Guest.txt ao lado de Turismo7.exe. Abra o launcher e cole o convite em Conta.\n" +
                 "2. Em Online, clique em Testar conexão. Inicie o GT7 e entre no mesmo lobby. Remova filtros, atualize a lista e selecione a sala do anfitrião.\n\n" +
                 "SE A SALA NÃO APARECER\nO convite conecta ao servidor. A sala precisa ser criada no GT7. Confira se não está oculta, fechada ou cheia. Se a sessão caiu, peça um novo convite. Não publique o código." :
                 "BEFORE YOU START\nUse matching Turismo7 and GT7 versions on both PCs. Keep both launchers open.\n\n" +
                 "HOST\n1. Set up your account under Account. In Online, start hosting. For different networks, use Automatic internet or a configured shared relay. The local test relay does not test internet access.\n" +
                 "2. Copy the invite and send it privately. Generate a new code for each guest.\n" +
                 "3. Start GT7 from the launcher. In Multiplayer, enter the lobby and create a visible, open room. Check the track and restrictions.\n\n" +
-                "GUEST\n1. Use a separate installation with an empty Turismo7-LAN-Guest.txt file next to Turismo7.exe. Open the launcher and paste the invite under Account.\n" +
+                "GUEST\n1. Extract the Guest package into a separate folder. It includes Turismo7-LAN-Guest.txt next to Turismo7.exe. Open the launcher and paste the invite under Account.\n" +
                 "2. In Online, select Test connection. Start GT7 and open the same lobby. Clear filters, refresh the list and select the host's room.\n\n" +
                 "ROOM MISSING?\nThe invite connects you to the server. The host creates the room inside GT7. Check that it is not hidden, closed or full. If disconnected, ask for a new invite. Keep the code private.";
         }

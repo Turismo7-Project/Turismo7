@@ -187,7 +187,7 @@ namespace Turismo7
                     ? "Settings conflict. Turn DLSS off to keep the game's 4K TV checkerboard mode. " + UseDlssGuide
                     : CheckerboardWarning + " " + UseDlssGuide;
                 proDlssWarning.Text = methodProWarning.Text = warning;
-                proDlssWarning.Visible = methodProWarning.Visible = proBoxes[0].Checked;
+                proDlssWarning.Visible = methodProWarning.Visible = proBoxes[0].Checked && !NativeWideActive();
             };
             Action proRefresh = delegate
             {

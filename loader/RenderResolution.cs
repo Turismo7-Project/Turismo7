@@ -324,8 +324,8 @@ namespace Turismo7
         // older profiles saved with Game default and Stretched.
         public static bool UseNativeGt7Ultrawide(bool gts, string shape, Size output)
         {
-            return !gts && output.Width == 2560 && output.Height == 1080 &&
-                   (shape == "21:9" || shape == "auto" || shape == "2560:1080");
+            return !gts && SupportsWideScene(output) &&
+                   (shape=="auto" || shape==output.Width+":"+output.Height || ExactShape(shape,output)=="auto");
         }
 
         // FIX-RT-050: how a shape wider than 16:9 is drawn (GPU.screen_stretch). false, Native: the

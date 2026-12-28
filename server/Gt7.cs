@@ -695,6 +695,18 @@ namespace Turismo7.Server
                     {
                         // FIX-RT-322: search and detail use the entry, not the public room.
                         if (field.Key == "room_id" || field.Key == "owner") continue;
+                        // A lobby edit may send just one criterion. Keep the other
+                        // filters (region, circuit, etc.) until explicitly cleared.
+                        if (field.Key == "search_criteria" && field.Value is Dictionary<string, object>) {
+                            var oldCriteria = Field(entry, "search_criteria") as Dictionary<string, object>;
+                            var criteria = oldCriteria == null ? new Dictionary<string, object>() : new Dictionary<string, object>(oldCriteria);
+                            foreach (var part in (Dictionary<string, object>)field.Value) {
+                                if (part.Value == null) criteria.Remove(part.Key);
+                                else criteria[part.Key] = part.Value;
+                            }
+                            entry[field.Key] = criteria;
+                            continue;
+                        }
                         if (field.Key == "search_criteria" || field.Key == "app_data" || field.Key == "np_session_id") {
                             entry[field.Key] = field.Value;
                             continue;
@@ -777,7 +789,7 @@ namespace Turismo7.Server
             {
                 foreach (long stale in rooms.Where(r => DateTime.UtcNow - (DateTime)r.Value["seen"] > TimeSpan.FromSeconds(90)).Select(r => r.Key).ToList())
                     rooms.Remove(stale);
-                found = rooms.Values.Where(entry =>
+                found = rooms.OrderBy(pair => pair.Key).Select(pair => pair.Value).Where(entry =>
                 {
                     var room = (Dictionary<string, object>)entry["room"];
                     if (Field(room["attributes"], "hidden") as bool? == true || Field(room["attributes"], "closed") as bool? == true) return false;
