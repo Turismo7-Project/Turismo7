@@ -255,6 +255,20 @@ void main() {
     if (pp.side_dim < 1.0 && (uv.x < pp.side_x0 || uv.x > pp.side_x1)) {
         color_linear.rgb *= pp.side_dim;
     }
+    // Roll off bright scene highlights before composing the separate HUD.
+    // Match the knee and white point for linear and encoded source images.
+    if (!bar && pp.hdr == 0u && pp.hdr_peak_nits < 0.0) {
+        bool strong = pp.hdr_peak_nits < -1.5;
+        bool encoded = pp.srgb_input != 0u;
+        float knee = encoded ? (strong ? 0.626 : 0.701) : (strong ? 0.35 : 0.45);
+        float shoulder = encoded ? (strong ? 0.36 : 0.48) : (strong ? 0.50 : 0.65);
+        float peak = max(max(color_linear.r, color_linear.g), color_linear.b);
+        if (peak > knee) {
+            float delta = peak - knee;
+            float mapped = knee + delta * shoulder / (delta + shoulder);
+            color_linear.rgb *= mapped / peak;
+        }
+    }
     if (pp.hud != 0u && !bar) {
         // Where on the 16:9 HUD this pixel shows: a placed piece's, else the centred HUD's
         // (but not what a piece shows elsewhere).

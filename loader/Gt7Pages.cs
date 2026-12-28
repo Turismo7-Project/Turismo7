@@ -755,6 +755,7 @@ namespace Turismo7
             };
             add("t7_profile","Graphics profile",new[]{"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom"},0);
             add("t7_af","Anisotropic filtering",new[]{"Follow profile","Game default","4x","8x","16x"},0);
+            add("t7_highlights","SDR highlight reduction",new[]{"Off","Moderate","Strong"},1);
             add("t7_tone","SDR color",new[]{"Original","Soft contrast","Warm contrast"},0);
             add("t7_wide","FSR 3.1 at 2560 x 1080",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)"},0);
             add("t7_parallel","Parallel Vulkan recording",new[]{"Off","Experimental"},0);
@@ -806,6 +807,7 @@ namespace Turismo7
             int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile;
             var e=start.EnvironmentVariables;
             e["TURISMO7_GRAPHICS"]=tier.ToString();
+            e["TURISMO7_SDR_HIGHLIGHTS"]=get("t7_highlights")==null?"1":choice("t7_highlights",2).ToString();
             e["TURISMO7_SDR_TONE"]=choice("t7_tone",2).ToString();
             if(tier!=5) {
                 e["SHADGT_GT7_SHADOW_MAP_SIZE"]=new[]{"","1024","2048","2048","4096"}[tier];
@@ -833,7 +835,7 @@ namespace Turismo7
                 e["SHADGT_PARALLEL_WORKERS"]=Math.Max(1,Math.Min(4,threads/4)).ToString();
             }
             AppendSetupLog(home,GameInfo.GT7.TitleId,"T7-GFX profile="+profile+" tier="+tier+" previousFPS="+fps+
-                " threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
+                " threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" highlights="+e["TURISMO7_SDR_HIGHLIGHTS"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
         }
 
         internal static void ConfigurePreparation(ProcessStartInfo start, object setting)

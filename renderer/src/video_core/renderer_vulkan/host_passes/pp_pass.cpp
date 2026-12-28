@@ -845,7 +845,13 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                                                   100.0)
                              : 0.0f;
         }
-        settings.hdr_peak_nits = peak_nits;
+        // This field is only consumed in HDR. In SDR use negative selectors to
+        // keep the existing push constant layout and leave other games unchanged.
+        static const int highlights = [] {
+            const char* value = std::getenv("TURISMO7_SDR_HIGHLIGHTS");
+            return value && *value == '2' ? 2 : value && *value == '1' ? 1 : 0;
+        }();
+        settings.hdr_peak_nits = !frame.is_hdr && highlights ? -float(highlights) : peak_nits;
         static const int sdr_tone = [] {
             const char* value = std::getenv("TURISMO7_SDR_TONE");
             return value && *value == '2' ? 2 : value && *value == '1' ? 1 : 0;
