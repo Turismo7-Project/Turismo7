@@ -1,3 +1,4 @@
+#include "ryty_gpu/turismo7_shader_progress.h"
 // REFACTOR-SGT-308: PipelineCache's precompiled pipelines, prewarm and skip reasons, moved from vk_pipeline_cache.cpp.
 #include "video_core/renderer_vulkan/vk_pipeline_cache_internal.h"
 #include "video_core/renderer_vulkan/precompile_record.h"
@@ -416,7 +417,16 @@ void PipelineCache::PrewarmRead(std::stop_token stop) {
     // compile anything: the driver compiles pipelines, which need a draw's state (stored keys).
     if (g_pretranslate_pending.load()) {
         LOG_WARNING(Render_Vulkan, "FEAT-GTS-469: the precompile waits for the manifest pre-translation");
+        T7Progress::Watch wait;
         while (g_pretranslate_pending.load() && !stop.stop_requested()) {
+            const auto progress = GetPretranslateProgress();
+            const auto compute = GetComputeAheadProgress();
+            const auto phase = T7Progress::phase.load();
+            if (wait.Check(progress.done, progress.total, (u64(phase) << 56) + compute.done)) {
+                LOG_WARNING(Render_Vulkan, "T7-SHADER: 60s without progress, phase={} (1=list 2=translate 3=store 4=compute 5=finish), taken={}, processed={}/{}, compute={}/{}, held={}",
+                            phase, T7Progress::taken.load(), progress.done, progress.total,
+                            compute.done, compute.total, PrecompileHoldsGame());
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds{20});
         }
         if (stop.stop_requested()) return;
@@ -676,16 +686,19 @@ void PipelineCache::IdlePrewarm(bool splash) {
     if (PrecompileHoldsGame()) {
         using namespace std::chrono;
         static const auto first_call = steady_clock::now();
-        static auto last_progress = first_call;
-        static u64 progress_at = ~u64{0};
+        static T7Progress::Watch watch;
         const auto now = steady_clock::now();
         const auto progress = GetPrecompileProgress();
-        const u64 progress_now = g_precompile_done.load(std::memory_order_relaxed) +
-                                 (g_precompile_total.load(std::memory_order_relaxed) << 32);
-        if (progress_now != progress_at || g_pretranslate_pending.load()) {
-            progress_at = progress_now;
-            last_progress = now;
+        const auto translation = GetPretranslateProgress();
+        const auto compute = GetComputeAheadProgress();
+        // A pending translation alone is not a heartbeat. Only actual advances reset the timer.
+        const u64 aux = (u64(T7Progress::phase.load()) << 56) + translation.done + compute.done;
+        if (watch.Check(progress.done, progress.total, aux, now)) {
+            LOG_WARNING(Render_Vulkan, "T7-SHADER: splash unchanged for 60s, translations={}/{}, compute={}/{}, pipelines={}/{}, pending={}",
+                        translation.done, translation.total, compute.done, compute.total,
+                        progress.done, progress.total, g_pretranslate_pending.load());
         }
+        const auto last_progress = watch.changed;
         const auto hold_max = Common::GuestClock::PrecompileHoldMax();
         const auto stall = PrecompileStallLimit();
         if (prewarm_reader_done && !progress.active) {

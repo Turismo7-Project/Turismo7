@@ -1783,6 +1783,7 @@ namespace Turismo7
                     TrophyStore.ApplyEnvironment(root, start);
                     var customEnv = new Settings(GameInfo.GT7.IniPath(root)).Env;
                     ConfigureDisplayLaunch(start, root, GameInfo.GT7, customEnv);
+                    start.EnvironmentVariables["TURISMO7_LANGUAGE"] = state.Language;
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.
                     string customLine = CustomEnvironment.Describe(customEnv);

@@ -1,3 +1,4 @@
+#include "ryty_gpu/turismo7_shader_progress.h"
 // REFACTOR-SGT-308: PipelineCache's warm compute, the shader manifest, pretranslation and compile packs, moved from vk_pipeline_cache.cpp.
 #include "video_core/renderer_vulkan/vk_pipeline_cache_internal.h"
 #include "common/bindless_switch.h"
@@ -416,7 +417,9 @@ static std::unordered_map<u64, std::vector<std::pair<u64, size_t>>> ReadRecipePe
 
 void PipelineCache::PretranslateManifest(std::stop_token stop) {
     Common::SetCurrentThreadName("shadGT:Pretranslate");
-    SCOPE_EXIT { g_pretranslate_pending = false; }; // FEAT-GTS-469
+    T7Progress::phase = 1;
+    T7Progress::taken = 0;
+    SCOPE_EXIT { T7Progress::phase = 0; g_pretranslate_pending = false; }; // FEAT-GTS-469
     if (stop.stop_requested() || !use_stored_shaders || !Storage::DataBase::Instance().IsOpened()) {
         LOG_WARNING(Render_Vulkan, "PERF-GT7-117: no shader store, nothing pre-translated");
         return;
@@ -479,6 +482,7 @@ void PipelineCache::PretranslateManifest(std::stop_token stop) {
     const bool use_foreign = !(foreign_env && foreign_env[0] == '0');
     g_pretranslate_total = files.size(); // FEAT-GTS-469
     g_pretranslate_done = 0;
+    T7Progress::phase = 2;
     g_pretranslate_active = !files.empty();
     SCOPE_EXIT { g_pretranslate_active = false; };
     const auto start_time = std::chrono::steady_clock::now();
@@ -525,7 +529,9 @@ void PipelineCache::PretranslateManifest(std::stop_token stop) {
         while (!stop.stop_requested()) {
             const auto taken = worker.TakeRecord();
             if (!taken) break;
-            ++g_pretranslate_done; // FEAT-GTS-469: counted as taken up
+            ++T7Progress::taken;
+            // Count a record only after processing, including skipped and rejected records.
+            SCOPE_EXIT { ++g_pretranslate_done; };
             ManifestRecord r;
             if (!ReadManifestRecord(files[*taken], r) || !ManifestRecordUsable(r)) {
                 ++failed;
@@ -743,11 +749,12 @@ void PipelineCache::PretranslateManifest(std::stop_token stop) {
         LOG_WARNING(Render_Vulkan,
                     "FIX-SGT-099: the game is no longer held with {} of {} records taken up: "
                     "pre-translation goes on at low priority, {} of its {} threads",
-                    g_pretranslate_done.load(), files.size(), kept, count);
+                    T7Progress::taken.load(), files.size(), kept, count);
     });
     for (auto& thread : threads) {
         thread.join();
     }
+    T7Progress::phase = 3;
     if (!unwritten.empty()) { // FIX-SGT-097: no recipe is mapped to a file that isn't there
         std::erase_if(recipe_perms, [&](const auto& line) {
             return unwritten.contains(HashCombine(line[0], line[2]));
@@ -786,6 +793,7 @@ void PipelineCache::PretranslateManifest(std::stop_token stop) {
         ComputeAheadWanted()) {
         Common::SetCurrentThreadPriority(Common::ThreadPriority::Normal);
         Common::AllowAllCores();
+        T7Progress::phase = 4;
         compute_built = PrecompileCompute(instance, profile, *pipeline_cache, compute_queue,
                                           compute_offered.load(), stop);
     }
@@ -795,6 +803,7 @@ void PipelineCache::PretranslateManifest(std::stop_token stop) {
                     "and builds them ahead",
                     left);
     }
+    T7Progress::phase = 5;
     map_records(compute_lines);
 }
 

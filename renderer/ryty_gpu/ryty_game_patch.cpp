@@ -1,3 +1,4 @@
+#include "ryty_gpu/turismo7_shader_progress.h"
 // SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -4192,49 +4193,14 @@ bool TourHeldForPlace();        // FIX-SGT-426, below
 // no bar).
 float g_prepare_load_fraction = -1.0f; // under g_prepare.mutex
 
-// FEAT-SGT-428: the time left, from the tour's own pace: each load waits until its builds are built
-// (FEAT-SGT-391), so a load's time is its builds' time, and the builds of the loads to come are known
-// only once they run. Seconds per load over the last kPaceLoads loads, counted only while the tour runs
-// (not in a race, on a place's page or paused in GT Auto), times the loads left. Under g_prepare.mutex.
-struct TourPace {
-    static constexpr size_t kPaceLoads = 40;
-    static constexpr size_t kPaceMinLoads = 5;
-    std::chrono::steady_clock::time_point last{};
-    double active = 0.0;                         // seconds the tour has run
-    std::deque<std::pair<u32, double>> marks;   // (loads, active) at each new load
-    std::optional<double> SecondsLeft(u32 loads, u32 total, bool running) {
-        const auto now = std::chrono::steady_clock::now();
-        if (last != std::chrono::steady_clock::time_point{} && running) {
-            active += std::min(std::chrono::duration<double>(now - last).count(), 5.0); // a stall isn't pace
-        }
-        last = now;
-        if (marks.empty() || loads > marks.back().first) {
-            marks.emplace_back(loads, active);
-            while (marks.size() > kPaceLoads + 1) {
-                marks.pop_front();
-            }
-        } else if (loads < marks.back().first) {
-            marks.clear(); // another part, or a new count
-            marks.emplace_back(loads, active);
-        }
-        if (marks.size() <= kPaceMinLoads || loads >= total) {
-            return std::nullopt;
-        }
-        const double per_load = (active - marks.front().second) / double(loads - marks.front().first);
-        return per_load * double(total - loads);
-    }
-};
-TourPace g_tour_pace;
+T7Progress::Pace g_tour_pace;
+T7Progress::Watch g_tour_watch;
 
 std::string TimeLeftText(double seconds) {
     const auto minutes = static_cast<u64>(std::ceil(seconds / 60.0));
-    if (minutes <= 1) {
-        return "about a minute left";
-    }
-    if (minutes < 60) {
-        return fmt::format("about {} min left", minutes);
-    }
-    return fmt::format("about {} h {} min left", minutes / 60, minutes % 60);
+    if (minutes <= 1) return T7Progress::Text("Cerca de 1 minuto", "About a minute left");
+    if (minutes < 60) return fmt::format("{} min", minutes);
+    return fmt::format("{} h {} min", minutes / 60, minutes % 60);
 }
 
 void ShowPrepareStatus() {
@@ -4250,9 +4216,9 @@ void ShowPrepareStatus() {
     const u64 builds_done = std::min(builds_queued, Vulkan::g_tour_builds_done.load(std::memory_order_relaxed));
     const u64 builds_left = builds_queued - builds_done;
     if (!g_prepare_shown_off) {
-        title = "Preparing Shaders";
+        title = T7Progress::Text("Preparando shaders", "Preparing shaders");
         if (TourPausedInOwnRenderer()) { // FEAT-SGT-330
-            detail = "Paused: leave GT Auto to resume";
+            detail = T7Progress::Text("Pausado: saia do GT Auto para continuar", "Paused: leave GT Auto to resume");
             paused = true;
         }
         // FEAT-SGT-402: no count of shaders left: while a step runs every build in the menus is
@@ -4267,8 +4233,23 @@ void ShowPrepareStatus() {
             g_prepare_load_fraction = std::min(1.0f, float(loads) / float(*g_prepare_queued));
             // FEAT-SGT-428: the time left, shown once the pace is known
             const bool running = !paused && !TourInRace() && !TourHeldForPlace();
-            if (const auto left = g_tour_pace.SecondsLeft(loads, *g_prepare_queued, running); left && !paused) {
-                detail = TimeLeftText(*left);
+            const auto left = g_tour_pace.Update(loads, *g_prepare_queued, running);
+            if (!running) {
+                g_tour_watch = {};
+                paused = true;
+                if (detail.empty()) detail = T7Progress::Text("Em pausa", "Paused");
+            } else if (loads < *g_prepare_queued || builds_left) {
+                if (g_tour_watch.Check(loads, *g_prepare_queued, builds_done)) {
+                    std::fprintf(stderr, "[T7-SHADER] 60s without preparation progress, loads=%llu/%llu builds_left=%llu\n",
+                        (unsigned long long)loads, (unsigned long long)*g_prepare_queued,
+                        (unsigned long long)builds_left);
+                }
+                if (g_tour_watch.reported)
+                    detail = T7Progress::Text("Sem progresso por 60 s", "No progress for 60 s");
+                else if (loads >= *g_prepare_queued)
+                    detail = T7Progress::Text("Finalizando pipelines...", "Finishing pipelines...");
+                else
+                    detail = left ? TimeLeftText(*left) : T7Progress::Calculating();
             }
         }
     }
@@ -4281,7 +4262,7 @@ void ShowPrepareStatus() {
     if (fraction < 0.0f) {
         title.clear(); // not before the tour's first part runs (the splash, the first menus' loading)
     } else if (!title.empty()) {
-        title += fmt::format("  {}%", static_cast<int>(fraction * 100.0f));
+        title += "  " + T7Progress::Percent(fraction);
     }
     g_prepare_shown.title = std::move(title);
     g_prepare_shown.detail = std::move(detail);

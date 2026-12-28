@@ -1,3 +1,4 @@
+#include "ryty_gpu/turismo7_shader_progress.h"
 // Entry for the renderer library (libSceVideoOut.prx, which also exports libSceGnmDriver): opens
 // the window on its own thread, then registers shadGT's Gnm driver and video output.
 
@@ -297,9 +298,9 @@ static void DrawProgressBar(const Vulkan::PrecompileProgress& progress, Progress
     if (progress.active && progress.total <= 1) {
         std::snprintf(text, sizeof(text), "%s", doing); // a step without a count (FEAT-GTS-470)
     } else if (progress.active) {
-        std::snprintf(text, sizeof(text), "%s   %llu / %llu   %.0f%%", doing,
+        std::snprintf(text, sizeof(text), "%s   %llu / %llu   %s", doing,
                       static_cast<unsigned long long>(progress.done),
-                      static_cast<unsigned long long>(progress.total), fraction * 100.0f);
+                      static_cast<unsigned long long>(progress.total), T7Progress::Percent(double(progress.done) / progress.total).c_str());
     } else {
         std::snprintf(text, sizeof(text), "%s", done_text);
     }
@@ -341,35 +342,18 @@ static const char* LongBuildText(const Vulkan::PrecompileProgress& progress) {
     if (!on || !progress.active || progress.total <= 5000) {
         return nullptr;
     }
-    struct Sample {
-        Clock::time_point at;
-        u64 done;
-    };
-    static std::deque<Sample> samples; // one a second
+    static T7Progress::Pace pace;
     static char text[192];
-    const auto now = Clock::now();
-    if (!samples.empty() && now - samples.back().at < std::chrono::seconds{1}) {
-        return text;
-    }
-    samples.push_back({now, progress.done});
-    while (samples.size() > 31) {
-        samples.pop_front();
-    }
+    const auto left = pace.Update(progress.done, progress.total, true);
     const char* reason = Vulkan::GetPrecompileReason();
-    const double seconds = std::chrono::duration<double>(now - samples.front().at).count();
-    const u64 built = progress.done - std::min(progress.done, samples.front().done);
-    if (seconds < 10.0 || built == 0) { // no pace to go by yet
-        std::snprintf(text, sizeof(text), "%s", reason);
-        return text;
-    }
-    const double left = double(progress.total - progress.done) * seconds / double(built);
-    const int minutes = static_cast<int>(std::min(left / 60.0, 9999.0) + 0.5);
     const char* between = *reason ? "  -  " : "";
-    if (minutes < 1) {
-        std::snprintf(text, sizeof(text), "%s%sless than a minute left", reason, between);
+    if (progress.done >= progress.total) return T7Progress::Text("Finalizando...", "Finishing...");
+    if (!left) {
+        std::snprintf(text, sizeof(text), "%s%s%s", reason, between, T7Progress::Calculating());
     } else {
-        std::snprintf(text, sizeof(text), "%s%sabout %d minute%s left", reason, between, minutes,
-                      minutes == 1 ? "" : "s");
+        const auto minutes = static_cast<int>(std::min(std::ceil(*left / 60.0), 9999.0));
+        std::snprintf(text, sizeof(text), T7Progress::Text("%s%sCerca de %d min", "%s%sAbout %d min left"),
+                      reason, between, minutes);
     }
     return text;
 }
@@ -389,29 +373,34 @@ void DrawPrecompileProgress() {
     const bool held = Vulkan::PrecompileHoldsGame();
     static bool translated = false; // a translation step ran: the compile step is step 2 of 2
     static ProgressBarState state;
-    const char* doing = "Compiling shaders";
+    using T7Progress::Text;
+    const char* doing = Text("Compilando shaders", "Compiling shaders");
     const char* detail = nullptr; // FIX-GT7-897
     Vulkan::PrecompileProgress shown{1, 1, false};
     if (compute.active) {
         translated = translated || held;
         shown = compute;
-        doing = "Compiling shaders  -  step 1 of 2: building compute shaders";
+        doing = Text("Etapa 1/2: shaders de computação", "Step 1/2: compute shaders");
     } else if (translate.active) {
         translated = translated || held;
         shown = translate;
-        doing = held ? "Compiling shaders  -  step 1 of 2: translating"
-                     : "Compiling shaders  -  translating";
+        if (translate.done == translate.total) {
+            doing = Text("Finalizando traduções", "Finalizing translations");
+        } else {
+            doing = held ? Text("Etapa 1/2: traduzindo shaders", "Step 1/2: translating shaders")
+                         : Text("Traduzindo shaders", "Translating shaders");
+        }
     } else if (compile.active) {
         shown = compile;
         detail = held ? LongBuildText(compile) : nullptr;
-        doing = translated ? "Compiling shaders  -  step 2 of 2: building pipelines"
-                           : "Compiling shaders";
+        doing = translated ? Text("Etapa 2/2: compilando pipelines", "Step 2/2: building pipelines")
+                           : Text("Compilando pipelines", "Building pipelines");
     } else if (held) {
-        shown = {1, 0, true}; // between the steps: the pipeline import, the listing
-        doing = translated ? "Compiling shaders  -  step 2 of 2: preparing pipelines"
-                           : "Compiling shaders  -  preparing";
+        shown = {1, 0, true};
+        doing = translated ? Text("Etapa 2/2: preparando pipelines", "Step 2/2: preparing pipelines")
+                           : Text("Preparando shaders", "Preparing shaders");
     }
-    DrawProgressBar(shown, state, doing, "Shaders ready", 0.90f, detail);
+    DrawProgressBar(shown, state, doing, Text("Shaders prontos", "Shaders ready"), 0.90f, detail);
 }
 
 // FEAT-SGT-315: a preparation run's tour, its progress. FEAT-SGT-327: bottom left, one line
