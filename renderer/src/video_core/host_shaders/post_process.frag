@@ -590,6 +590,15 @@ void main() {
         color = vec4(hdr_adjust(color_linear.rgb), color_linear.a);
     } else {
         if (pp.srgb_input != 0u) color_linear.rgb = degamma(color_linear.rgb);
-        color = vec4(gamma(color_linear.rgb), color_linear.a);
+        vec3 rgb = gamma(color_linear.rgb);
+        // Only SDR. Negative gain is reserved for the preview's SDR color options.
+        if (pp.hdr_gain < 0.0) {
+            rgb = clamp(rgb, 0.0, 1.0);
+            vec3 weight = rgb * (1.0 - rgb);
+            rgb += weight * ((rgb - 0.5) * 0.24);
+            if (pp.hdr_gain < -1.5)
+                rgb += weight * vec3(0.055, 0.0, -0.055);
+        }
+        color = vec4(rgb, color_linear.a);
     }
 }

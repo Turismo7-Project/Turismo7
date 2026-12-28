@@ -10,9 +10,9 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        // Shader preparation test.
-        public const string Value = "2.2.2";
-        public const string Semantic = Value + "-rc.3-pause";
+        // Graphics Preview.
+        public const string Value = "2.3.0";
+        public const string Semantic = Value + "-graphics-preview.1";
         public const string Banner = Product + " " + Semantic;
     }
 }

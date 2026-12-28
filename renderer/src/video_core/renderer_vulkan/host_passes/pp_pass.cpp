@@ -846,7 +846,11 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
                              : 0.0f;
         }
         settings.hdr_peak_nits = peak_nits;
-        settings.hdr_gain = gain;
+        static const int sdr_tone = [] {
+            const char* value = std::getenv("TURISMO7_SDR_TONE");
+            return value && *value == '2' ? 2 : value && *value == '1' ? 1 : 0;
+        }();
+        settings.hdr_gain = !frame.is_hdr && sdr_tone ? -float(sdr_tone) : gain;
         settings.sdr_white_nits = sdr_white;
         settings.hdr_input_709 = input_709 ? 1 : 0;
         settings.ui_white_nits = ui_white;

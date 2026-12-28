@@ -2753,6 +2753,7 @@ namespace Turismo7
                 }
                 BuildDisplaySettings(displayPage);
                 if(target==GameKind.GT7) BuildUnitsPage();
+                if (target == GameKind.GT7) BuildGraphicsPreview(graphicsPage);
                 var pro = Section(graphicsPage, "PS4 Pro mode");
                 var upscaling = Section(graphicsPage, "Upscaling");
                 var frameGen = Section(graphicsPage, "Frame generation");
@@ -4692,6 +4693,7 @@ namespace Turismo7
                 return gpu.TryGetValue(key, out value) ? value : null;
             };
             ConfigurePro(start, game.Kind, setting);
+            if (game.Kind == GameKind.GT7) ConfigureGraphicsPreview(start, root, setting);
             int count = CustomEnvironment.Apply(start, overrides);
             var env = start.EnvironmentVariables;
             // An aspect set outside the Display page (the Advanced page, a script's environment).
@@ -4781,10 +4783,15 @@ namespace Turismo7
             bool dlss = Equals(setting("dlss_enabled"), true) && !Equals(setting("fsr_enabled"), true);
             bool fsr = !gts && !dlss && Equals(setting("fsr_enabled"), true) && !Equals(setting("fsr3_enabled"), false);
             string dlssMode = RenderResolution.SavedDlssMode(gts, setting);
-            bool layoutReady = !nativeUltrawide && (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
+            bool previewFsr = nativeUltrawide && fsr && env["T7_FSR_WIDE"] == "1" &&
+                !Equals(setting("framegen_enabled"), true) && !Equals(setting("dlssg_enabled"), true);
+            if (previewFsr) dlssMode = env["T7_FSR_MODE"] ?? dlssMode;
+            bool layoutReady = (!nativeUltrawide || previewFsr) && (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
                 (dlss ? SceneDlssAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])
                       : SceneFsrAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])) &&
                 (dlssMode != "native" || env["RYGT_NATIVE_DLAA"] != "0");
+            if (nativeUltrawide && env["T7_FSR_WIDE"] == "1" && !layoutReady)
+                AppendSetupLog(root, game.TitleId, "T7-GFX FSR unavailable or incompatible with HDR/frame generation. Native fallback.");
             Func<string, object> shown = ShownUpscaling(root, game.Kind, setting);
             Func<string, object> planSetting = !layoutReady && !nativeUltrawide ? shown
                 : (Func<string, object>)(key => key == "dlss_enabled" || key == "fsr_enabled" ? (object)false : shown(key));
@@ -5206,7 +5213,9 @@ namespace Turismo7
                 string displayed = Translate(screen.SelectedIndex == 0 ? "Window" : "Display") + " " + output.Width + " × " + output.Height + ".";
                 if (nativeUltrawide) {
                     effective.ForeColor = Dark.DimText;
-                    effective.Text = Translate("Races rendered at 2560 × 1080 (base PS4)") + "  " + Dark.Arrow + "  " + displayed;
+                    bool fsrPreview = ReadIntSetting("GPU","t7_wide",0)>0;
+                    effective.Text = fsrPreview ? "FSR 3.1 · " + displayed + " · setup.log" :
+                        Translate("Races rendered at 2560 × 1080 (base PS4)") + "  " + Dark.Arrow + "  " + displayed;
                     return;
                 }
                 if (checker) {

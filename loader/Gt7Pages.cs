@@ -738,6 +738,104 @@ namespace Turismo7
         }
 
         /// A GPU section setting from the game's settings file, or null.
+        void BuildGraphicsPreview(TableLayoutPanel page)
+        {
+            var box = Section(page, "Turismo7 Graphics Preview");
+            Action<string,string,string[],int> add = delegate(string key,string label,string[] choices,int initial) {
+                var combo = new DarkComboBox { DropDownStyle=ComboBoxStyle.DropDownList, Width=250, FlatStyle=FlatStyle.Flat };
+                combo.Items.AddRange(choices);
+                int saved=ReadIntSetting("GPU",key,initial);
+                combo.SelectedIndex=saved>=0 && saved<choices.Length?saved:initial;
+                combo.SelectedIndexChanged+=delegate {
+                    if(combo.SelectedIndex<0) return;
+                    try { WriteSetting("GPU",key,combo.SelectedIndex); }
+                    catch(Exception ex){MessageBox.Show(this,ex.Message);}
+                };
+                box.Controls.Add(new SettingRow(label,combo));
+            };
+            add("t7_profile","Graphics profile",new[]{"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom"},0);
+            add("t7_af","Anisotropic filtering",new[]{"Follow profile","Game default","4x","8x","16x"},0);
+            add("t7_tone","SDR color",new[]{"Original","Soft contrast","Warm contrast"},0);
+            add("t7_wide","FSR 3.1 at 2560 x 1080",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)"},0);
+            add("t7_parallel","Parallel Vulkan recording",new[]{"Off","Experimental"},0);
+            box.Controls.Add(Hint("Profiles override shadows, reflections, texture bias and detail at launch. Custom keeps your settings. Adaptive uses the last measured race at the next launch."));
+            box.Controls.Add(Hint("Wide FSR requires FSR 3.1, SDR and frame generation off. Parallel recording may cause artifacts. Car reflections above 256 require Pro mode."));
+            int fps=PreviousRaceFps(root);
+            if(fps>0) box.Controls.Add(Hint(Translate("Last race sample")+" · "+fps+" FPS"));
+            box.Controls.Add(Hint("Performance / Balanced / Quality / Ultra: shadows 1024 / 2048 / 2048 / 4096, filtering 4x / 8x / 16x / 16x. See setup.log for the selected profile."));
+        }
+
+        internal static int PreviousRaceFps(string home)
+        {
+            try {
+                string folder=Path.Combine(home,"logs",GameInfo.GT7.TitleId);
+                if(!Directory.Exists(folder)) return 0;
+                foreach(var file in Directory.GetFiles(folder,"stderr*.log").OrderByDescending(File.GetLastWriteTimeUtc).Take(4)) {
+                    long frames=0,ms=0;
+                    using(var stream=new FileStream(file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                    using(var input=new StreamReader(stream)) {
+                        if(stream.Length>2097152) stream.Seek(-2097152,SeekOrigin.End);
+                        string line;
+                        while((line=input.ReadLine())!=null) {
+                            if(!line.StartsWith("[T7-GFX] frames=300 ms=",StringComparison.Ordinal))continue;
+                            int t;
+                            if(int.TryParse(line.Split(' ')[2].Substring(3),out t) && t>=1000 && t<=150000){frames+=300;ms+=t;}
+                        }
+                    }
+                    if(frames>=600) return (int)Math.Round(frames*1000.0/ms);
+                }
+            } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            return 0;
+        }
+
+        internal static int PreviewTier(int gb,int threads,long pixels,int fps)
+        {
+            if(gb<6 || threads<8 || pixels>5000000 || (fps>0 && fps<53))return 1;
+            if(gb>=10 && threads>=12 && pixels<=3700000 && fps>=60)return 3;
+            return 2;
+        }
+
+        internal static void ConfigureGraphicsPreview(ProcessStartInfo start,string home,Func<string,object> get)
+        {
+            Func<string,int,int> choice=delegate(string key,int max){
+                int i;return int.TryParse(Convert.ToString(get(key)),out i)&&i>=0&&i<=max?i:0;
+            };
+            int profile=choice("t7_profile",5),af=choice("t7_af",4),wide=choice("t7_wide",3);
+            int gb=InstalledVramGb(),threads=Environment.ProcessorCount,fps=PreviousRaceFps(home);
+            Size output=OutputSize(get);
+            int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile;
+            var e=start.EnvironmentVariables;
+            e["TURISMO7_GRAPHICS"]=tier.ToString();
+            e["TURISMO7_SDR_TONE"]=choice("t7_tone",2).ToString();
+            if(tier!=5) {
+                e["SHADGT_GT7_SHADOW_MAP_SIZE"]=new[]{"","1024","2048","2048","4096"}[tier];
+                e["SHADGT_GT7_SHADOW_RANGE"]=new[]{"","1","1","2","2"}[tier];
+                e["SHADGT_GT7_WET_MIRROR_SMOOTH"]=new[]{"","1","4","8","16"}[tier];
+                e.Remove("SHADGT_GT7_WET_MIRROR_STEPS");
+                e["SHADGT_WET_REFLECTIONS"]="1";
+                bool wideNative=RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string ?? "auto",output);
+                e["SHADGT_GT7_CUBE_PIXELS"]=tier>=3 && !wideNative && e["SHADGT_NEO"]=="1"?"512":"256";
+                e["RYGT_TEXTURE_LOD_BIAS"]=e["SHADGT_TEXTURE_LOD_BIAS"]=tier<=2?"-0.5":"-1";
+                e["SHADGT_NEO_EXTRAS"]=e["RYGT_NEO_EXTRAS"]=tier==1?"replays60,garage60":tier==2?"replays60,garage60,lod":"blur,replays60,replayblur,garage60,lod";
+                e["SHADGT_SAMPLER_CACHE"]="1";
+                e["SHADGT_IMAGE_RECYCLE"]="1";
+                e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"384":gb>=6?"192":"96";
+                e["SHADGT_PRECOMPILE_KEEP"]=gb>=10?"3072":gb>=6?"1536":"768";
+                e["SHADGT_NATIVE_PREPARE_WORKERS"]=Math.Max(1,Math.Min(6,threads/3)).ToString();
+            }
+            if(af!=0 || tier!=5)e["SHADGT_ANISOTROPY"]=af==0?new[]{"","4","8","16","16"}[tier]:new[]{"","0","4","8","16"}[af];
+            if(wide!=0) {
+                e["T7_FSR_WIDE"]="1";
+                e["T7_FSR_MODE"]=wide==2 || (wide==3 && (fps>0 ? fps<56 : tier==1))?"quality":"native";
+            }
+            if(choice("t7_parallel",1)==1){
+                e["SHADGT_PARALLEL_RECORDING"]="1";
+                e["SHADGT_PARALLEL_WORKERS"]=Math.Max(1,Math.Min(4,threads/4)).ToString();
+            }
+            AppendSetupLog(home,GameInfo.GT7.TitleId,"T7-GFX profile="+profile+" tier="+tier+" previousFPS="+fps+
+                " threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
+        }
+
         internal static void ConfigurePreparation(ProcessStartInfo start, object setting)
         {
             int value;

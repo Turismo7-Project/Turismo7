@@ -2112,6 +2112,32 @@ struct PresentSteps {
 
 void Presenter::Present(Frame* frame, bool is_reusing_frame, bool is_game_frame,
                         u64 anti_lag_frame) {
+#ifdef RYTY_GPU
+    // Sample game frames only, excluding generated images and paused/reused frames.
+    static const bool preview = std::getenv("TURISMO7_GRAPHICS") != nullptr;
+    if (preview && is_game_frame && !is_reusing_frame) {
+        using Clock = std::chrono::steady_clock;
+        static thread_local Clock::time_point previous{};
+        static thread_local unsigned samples = 0, slow = 0;
+        static thread_local double elapsed = 0;
+        const auto now = Clock::now();
+        const double ms = std::chrono::duration<double, std::milli>(now - previous).count();
+        previous = now;
+        if (!RytyRaceRunning() || ms > 500.0 || ms <= 0) {
+            elapsed = 0;
+            samples = slow = 0;
+        } else {
+            elapsed += ms;
+            slow += ms > 33.34;
+            if (++samples >= 300) {
+                std::fprintf(stderr, "[T7-GFX] frames=%u ms=%u slow=%u\n", samples,
+                             unsigned(elapsed + 0.5), slow);
+                elapsed = 0;
+                samples = slow = 0;
+            }
+        }
+    }
+#endif
     PresentSteps steps; // DIAG-GT7-009
 #ifndef NDEBUG
     auto* trace = Common::FrameQueueTrace::current;
