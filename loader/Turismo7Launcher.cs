@@ -3072,6 +3072,8 @@ namespace Turismo7
             var bar = new ProgressBar { Width = 320, Height = 12, Visible = false };
             box.Controls.Add(label);
             box.Controls.Add(bar);
+            var catalog = Hint("");
+            box.Controls.Add(catalog);
             var usage = Hint("");
             DateTime measured = DateTime.MinValue;
             box.Controls.Add(usage);
@@ -3090,6 +3092,19 @@ namespace Turismo7
                         }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
                     }
                     if (Directory.Exists(folder)) {
+                        string stateFile = Directory.GetDirectories(folder, "CUSA247*")
+                            .Where(dir => (File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
+                            .Select(dir => Path.Combine(dir, "rygt-prepare.txt"))
+                            .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                        catalog.Visible = stateFile != null;
+                        if (stateFile != null) {
+                            string step = File.ReadAllText(stateFile).Trim();
+                            int pct = ShaderStepPercent(step);
+                            catalog.Text = Translate("Car and track catalog (test)") + " · " +
+                                (step == "done" ? Translate("Preparation completed") :
+                                 Translate("Preparation pending") + (pct < 0 ? "" : " · " + pct + "%") +
+                                 (step.Contains("missed ") ? Translate(" (some steps skipped)") : ""));
+                        }
                         var file = Path.Combine(folder, "T7-prewarm.txt");
                         if (File.Exists(file) && new FileInfo(file).Length <= 16384) {
                             string line = File.ReadAllText(file).Trim();
@@ -3149,9 +3164,9 @@ namespace Turismo7
             {
                 shaders = Section(shadersPage, "Compiling");
                 var prep = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 285, FlatStyle = FlatStyle.Flat };
-                prep.Items.AddRange(new object[] { "Automatic (recommended)", "All known pipelines", "On demand only", "Full in menu (manual)" });
+                prep.Items.AddRange(new object[] { "Automatic (recommended)", "All known pipelines", "On demand only", "Full in menu (manual)", "Car and track catalog (test)" });
                 int savedMode = ReadIntSetting("GPU", "t7_shader_mode", 0);
-                prep.SelectedIndex = savedMode >= 0 && savedMode <= 3 ? savedMode : 0;
+                prep.SelectedIndex = savedMode >= 0 && savedMode <= 4 ? savedMode : 0;
                 prep.SelectedIndexChanged += delegate {
                     if (prep.SelectedIndex < 0) return;
                     try { WriteSetting("GPU", "t7_shader_mode", prep.SelectedIndex); }
@@ -3159,6 +3174,10 @@ namespace Turismo7
                 };
                 shaders.Controls.Add(new SettingRow("Startup preparation", prep));
                 shaders.Controls.Add(Hint("Automatic prepares new entries and reuses compatible results. Full preparation checks all known pipelines at each start. On demand skips preparation. New content can still compile during play."));
+                var catalogHelp = Hint("Test only. Start GT7, open the garage and switch cars to trigger the catalog. Stay in the menus. Race loading may hang. After preparation, close GT7 and switch back to Automatic.");
+                shaders.Controls.Add(catalogHelp);
+                catalogHelp.Visible = prep.SelectedIndex == 4;
+                prep.SelectedIndexChanged += delegate { catalogHelp.Visible = prep.SelectedIndex == 4; };
                 var menuHelp = Hint("Choose this mode before launch. Once in the GT7 menu, return here and press Start. Pause before loading a race. Wait for completion before exiting.");
                 var menuButton = OpenRow("Known graphics pipelines", delegate {
                     try {
@@ -3168,7 +3187,10 @@ namespace Turismo7
                         string line = File.Exists(file) ? File.ReadAllText(file).Trim() : "";
                         string signal = Path.Combine(folder, "T7-menu.run");
                         if (File.Exists(signal)) File.Delete(signal);
-                        else if (line == "menu") File.WriteAllText(signal, "1");
+                        else if (line == "menu") {
+                            File.WriteAllText(signal, "1");
+                            AppendSetupLog(root, GameInfo.GT7.TitleId, "T7-SHADER manual start requested");
+                        }
                         else MessageBox.Show(this, Translate(line == "done" ? "Last pipeline preparation completed" : "Start GT7 in menu preparation mode first."));
                     } catch (Exception e) { MessageBox.Show(this, e.Message); }
                 }, "Start / Pause");

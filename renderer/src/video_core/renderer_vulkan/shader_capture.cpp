@@ -360,6 +360,15 @@ std::pair<bool, bool> DecideTour(const std::filesystem::path& store_dir) {
                                    "runs in the menus");
         return {true, false};
     }
+    // Explicit catalog preparation must work with a populated store too.
+    // Preserve the normal resume path above and the GPU failure guard.
+    const char* mode = std::getenv("TURISMO7_SHADER_MODE");
+    if (mode && std::string_view(mode) == "catalog") {
+        if (!WriteTourState(state_path, "pending")) return {false, false};
+        g_tour_state = state_path;
+        LOG_WARNING(Render_Vulkan, "T7-SHADER catalog: starting car and course preparation");
+        return {true, true};
+    }
     // PERF-SGT-443: the store's pipelines are in its pack; files are what an earlier build left.
     size_t pipelines = Storage::DataBase::Instance().CountBlobs(Storage::BlobType::PipelineKey, "g_");
     if (pipelines >= FreshStorePipelines) {

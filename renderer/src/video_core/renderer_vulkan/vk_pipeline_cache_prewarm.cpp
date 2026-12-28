@@ -16,9 +16,6 @@ static bool MenuPreparation() {
     return enabled;
 }
 static std::atomic<bool> menu_requested{false};
-#ifdef RYTY_GPU
-u64 RytyGt7RaceFrames();
-#endif
 
 static void ReleasePrecompileHold() {
     SCOPE_EXIT { Common::GuestClock::OpenStartGate(); }; // FIX-SGT-134
@@ -377,21 +374,19 @@ void PipelineCache::PrecompiledProgressSaver(std::stop_token stop) {
         const auto request = folder / "T7-menu.run";
         const auto status = folder / "T7-prewarm.txt";
         std::string previous;
-#ifdef RYTY_GPU
-        auto frames = RytyGt7RaceFrames();
-#endif
         while (!stop.stop_requested()) {
             std::error_code ec;
             bool run = std::filesystem::is_regular_file(request, ec);
 #ifdef RYTY_GPU
-            const auto current = RytyGt7RaceFrames();
-            if (run && (current != frames || RytyRaceRunning() || RytyGtsInRace())) {
+            // The organizer ticks even when its race gate is closed.
+            if (run && (RytyRaceRunning() || RytyGtsInRace())) {
                 run = false;
                 std::filesystem::remove(request, ec);
             }
-            frames = current;
 #endif
-            menu_requested.store(run);
+            if (menu_requested.exchange(run) != run) {
+                LOG_WARNING(Render_Vulkan, "T7-SHADER menu running={}", run);
+            }
             const auto p = GetPrecompileProgress();
             const bool done = prewarm_reader_done.load() && !p.active;
             const auto message = done ? std::string("done") :

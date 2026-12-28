@@ -741,9 +741,16 @@ namespace Turismo7
         internal static void ConfigurePreparation(ProcessStartInfo start, object setting)
         {
             int value;
-            if (!int.TryParse(Convert.ToString(setting), out value) || value < 0 || value > 3) value = 0;
+            if (!int.TryParse(Convert.ToString(setting), out value) || value < 0 || value > 4) value = 0;
             var env = start.EnvironmentVariables;
-            env["TURISMO7_SHADER_MODE"] = new[] { "auto", "full", "demand", "menu" }[value];
+            env["TURISMO7_SHADER_MODE"] = new[] { "auto", "full", "demand", "menu", "catalog" }[value];
+            if (value == 4) {
+                env["SHADGT_PREPARE_SHADERS"] = "auto";
+                env["SHADGT_PREPARE_ONE_RUN"] = "1";
+                env["SHADGT_PREPARE_RECORD"] = "1";
+                env["SHADGT_MANIFEST_RECORD"] = "1";
+                env["SHADGT_PREPARE_LEAVE_OUT"] = "";
+            }
             if (value == 3) env["SHADGT_PRECOMPILE_START_GATE"] = "0";
             foreach (var key in new[] { "PREWARM", "MANIFEST_PRETRANSLATE", "PRECOMPILE_COMPUTE",
                                         "WARM_COMPUTE", "PRECOMPILE_ONCE" })
