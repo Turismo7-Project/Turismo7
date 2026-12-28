@@ -4,14 +4,26 @@
 
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
 
-[Downloads](#downloads-para-windows-x64) · [Primeira partida](#primeira-partida) · [Funcionalidades](#funcionalidades) · [AMD e NVIDIA](#compatibilidade-com-amd-e-nvidia) · [Desempenho](#desempenho) · [English](README.md)
+**PREPARE / TUNE / DRIVE** — Sua configuração. Sua linha.
+
+[Última release](https://github.com/Turismo7-Project/Turismo7/releases/latest) · [English](README.md) · [Índice da documentação](docs/README.md)
+
+## Sua rota pelo Turismo7
+
+**01 / GARAGE** · [Prepare e inicie](#primeira-partida). Verifique o download e prepare seus próprios arquivos compatíveis.
+
+**02 / COCKPIT** · [Conheça as funcionalidades](#funcionalidades) e a [compatibilidade gráfica](#compatibilidade-com-amd-e-nvidia). Ajuste tela, renderização e controles ao seu hardware.
+
+**03 / TELEMETRY** · [Meça o desempenho](#desempenho). Compare a mesma cena, diferencie cache frio e aquecido e observe a consistência dos quadros e a qualidade da imagem.
+
+**Aprofunde:** [Manual de pista](docs/GUIA.md) · [Desempenho e qualidade](docs/DESEMPENHO.md) · [Contribuição](CONTRIBUTING.md)
 
 <!-- FEAT-RT-194 -->
 ## Downloads para Windows x64
 
 | Versão | Indicação | Arquivos |
 | --- | --- | --- |
-| **2.0.1 · Estável** | Recomendada para jogar | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
+| **2.0.1 · Estável** | Versão anterior; veja a última acima | [Baixar ZIP](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-2.0.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v2.0.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v2.0.1) |
 
 [2.0.1 · Sons originais do menu](docs/RELEASE-2.0.1.md) — ajuste o volume em **Sobre → Sons do menu**.
 
