@@ -78,6 +78,7 @@ layout (push_constant) uniform settings {
 #define A_GLSL 1
 #include "fsr/ffx_a.h"
 #define FSR_RCAS_F 1
+#define FSR_RCAS_PASSTHROUGH_ALPHA 1
 AF4 FsrRcasLoadF(ASU2 p) {
     return texelFetch(texSampler, clamp(p, ivec2(0), textureSize(texSampler, 0) - 1), 0);
 }
@@ -243,14 +244,21 @@ void main() {
             uv = vec2(frag_uv.x, clamp(y, 0.0, 1.0));
         }
     }
-    vec4 color_linear = bar ? bar_color : texture(texSampler, uv);
+    // Native Fidelity already fetches the center texel in RCAS. Reuse its
+    // alpha too, avoiding a sixth sample. Keep filtered alpha for scaling.
+    ivec2 output_size = ivec2(round(1.0 / fwidth(frag_uv)));
+    bool native_rcas = pp.hdr == 0u && pp.hdr_saturation < 0.0 &&
+                       pp.dlss_sharpening > 0.0 && pp.content_y1 - pp.content_y0 >= 0.9999 &&
+                       all(equal(textureSize(texSampler, 0), output_size));
+    vec4 color_linear = (bar || native_rcas) ? bar_color : texture(texSampler, uv);
     if (!bar && pp.dlss_sharpening > 0.0) {
         ivec2 pixel = clamp(ivec2(uv * textureSize(texSampler, 0)), ivec2(0),
                             textureSize(texSampler, 0) - 1);
-        vec3 sharpened;
-        FsrRcasF(sharpened.r, sharpened.g, sharpened.b, uvec2(pixel),
+        vec4 sharpened;
+        FsrRcasF(sharpened.r, sharpened.g, sharpened.b, sharpened.a, uvec2(pixel),
                  uvec4(floatBitsToUint(pp.dlss_sharpening), 0u, 0u, 0u));
-        color_linear.rgb = sharpened;
+        color_linear.rgb = sharpened.rgb;
+        if (native_rcas) color_linear.a = sharpened.a;
     }
     if (pp.side_dim < 1.0 && (uv.x < pp.side_x0 || uv.x > pp.side_x1)) {
         color_linear.rgb *= pp.side_dim;
@@ -629,8 +637,10 @@ void main() {
     } else if (pp.hdr != 0u) {
         color = vec4(hdr_adjust(color_linear.rgb), color_linear.a);
     } else {
-        if (pp.srgb_input != 0u) color_linear.rgb = degamma(color_linear.rgb);
-        vec3 rgb = gamma(color_linear.rgb);
+        // The two transfers cancel exactly at unit gamma on encoded SDR.
+        vec3 rgb = color_linear.rgb;
+        if (pp.srgb_input == 0u) rgb = gamma(rgb);
+        else if (pp.gamma != 1.0) rgb = gamma(degamma(rgb));
         // Only SDR. Negative gain is reserved for the preview's SDR color options.
         if (pp.hdr_gain < 0.0) {
             rgb = clamp(rgb, 0.0, 1.0);

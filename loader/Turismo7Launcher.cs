@@ -2753,7 +2753,6 @@ namespace Turismo7
                 }
                 BuildDisplaySettings(displayPage);
                 if(target==GameKind.GT7) BuildUnitsPage();
-                if (target == GameKind.GT7) BuildGraphicsPreview(graphicsPage);
                 var pro = Section(graphicsPage, "PS4 Pro mode");
                 var upscaling = Section(graphicsPage, "Upscaling");
                 var frameGen = Section(graphicsPage, "Frame generation");
@@ -4372,6 +4371,7 @@ namespace Turismo7
             var section = config.TryGetValue(sectionName, out found) ? found as Dictionary<string, object> : null;
             if (section == null) { section = new Dictionary<string, object>(); config[sectionName] = section; }
             section[key] = on;
+            if(sectionName=="GPU" && target==GameKind.GT7) SyncPreviewEdit(config,key,on);
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
             File.WriteAllText(ConfigPath, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(config),
                               new UTF8Encoding(false));
@@ -4383,6 +4383,22 @@ namespace Turismo7
                     catch (UnauthorizedAccessException) { }
                 }
                 RefreshQuality(config);
+                if(key!="t7_profile" && section.ContainsKey("t7_profile") && (Equals(section["t7_profile"],5) || key=="screen_aspect")) {
+                    foreach(string id in new[]{"t7_profile","t7_af","CarReflections"}) {
+                        var control=Controls.Find(id,true).OfType<ComboBox>().FirstOrDefault();
+                        if(id=="CarReflections" && control!=null && (key=="ps4_pro_mode" || key=="screen_aspect")) {
+                            var spec=PictureSettings.For(target).First(x=>x.Name==id);
+                            syncingPreview=true;
+                            try { control.SelectedIndex=spec.Selected(k=>section.ContainsKey(k)?section[k]:null); }
+                            finally { syncingPreview=false; }
+                        }
+                        if(control!=null && section.ContainsKey(id)) {
+                            syncingPreview=true;
+                            try { control.SelectedIndex=Convert.ToInt32(section[id]); }
+                            finally { syncingPreview=false; }
+                        }
+                    }
+                }
             }
         }
 
@@ -4693,7 +4709,11 @@ namespace Turismo7
                 return gpu.TryGetValue(key, out value) ? value : null;
             };
             ConfigurePro(start, game.Kind, setting);
-            if (game.Kind == GameKind.GT7) ConfigureGraphicsPreview(start, root, setting);
+            if (game.Kind == GameKind.GT7) {
+                PictureSettings.Apply(GameKind.GT7,setting,start.EnvironmentVariables);
+                ConfigureTextureDetail(start,root);
+                ConfigureGraphicsPreview(start,root,setting);
+            }
             int count = CustomEnvironment.Apply(start, overrides);
             var env = start.EnvironmentVariables;
             // An aspect set outside the Display page (the Advanced page, a script's environment).

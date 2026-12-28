@@ -738,22 +738,80 @@ namespace Turismo7
         }
 
         /// A GPU section setting from the game's settings file, or null.
-        void BuildGraphicsPreview(TableLayoutPanel page)
+        static readonly string[] PreviewNames={"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom","Fidelity"};
+        internal static readonly string[] PreviewKeys={"shadow_map_size","shadow_range","wet_mirror_smooth","wet_reflections","cube_pixels","texture_lod_bias","ps4_pro_blur","ps4_pro_replays60","ps4_pro_replay_blur","ps4_pro_garage60","ps4_pro_lod"};
+        static Dictionary<string,object> PreviewValues(int profile,Func<string,object> get)
         {
-            var box = Section(page, "Turismo7 Graphics Preview");
+            var values=new Dictionary<string,object>{{"GPU.t7_profile",profile}};
+            if(profile==5) {
+                int old=get("t7_profile") as int? ?? 0;
+                if(old>0 && old<=6 && old!=5 && Equals(get("t7_af"),0))
+                    values["GPU.t7_af"]=old==1?2:old==2?3:4;
+                return values;
+            }
+            values["GPU.t7_af"]=0;
+            values["GPU.t7_detail"]=profile==6;
+            if(profile==0) return values;
+            int tier=profile==6?4:profile;
+            bool wide=RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string ?? "auto",OutputSize(get));
+            string mode=get("ps4_pro_mode") as string;
+            bool pro=mode=="1080p" || UsesCheckerboard(mode,Equals(get("ps4_pro_checkerboard"),true));
+            if(mode=="full" && tier<3) {
+                values["GPU.ps4_pro_mode"]="custom";
+                values["GPU.ps4_pro_checkerboard"]=true;
+            }
+            object[] data={new[]{"","1024","2048","2048","4096"}[tier],
+                tier>=3?"2":"1",new[]{"","1","4","8","16"}[tier],true,
+                tier>=3 && !wide && pro?"512":"256",tier<=2?"-0.5":"-1",
+                tier>=3,true,tier>=3,true,tier>=2};
+            for(int i=0;i<data.Length;i++) values["GPU."+PreviewKeys[i]]=data[i];
+            return values;
+        }
+
+        static void SyncPreviewEdit(Dictionary<string,object> config,string key,object value)
+        {
+            Func<string,object> get=k=>PortableProfile.Get(config,"GPU."+k);
+            if(key=="t7_profile") {
+                PortableProfile.Merge(config,PreviewValues((int)value,get));
+                return;
+            }
+            int p=get("t7_profile") is int?(int)get("t7_profile"):0;
+            if(p<1 || p>6 || p==5) return;
+            if(!PreviewKeys.Contains(key) && key!="t7_detail" && key!="t7_af" && key!="ps4_pro_mode" && key!="screen_aspect")return;
+            // Keep the rest of the active preset when an individual option changes.
+            var changes=new Dictionary<string,object>{{"GPU.t7_profile",5}};
+            if(key!="t7_af" && (get("t7_af")==null || Equals(get("t7_af"),0))) changes["GPU.t7_af"]=p==1?2:p==2?3:4;
+            if(key=="screen_aspect" || key=="ps4_pro_mode") {
+                changes["GPU.cube_pixels"]=PreviewValues(p,get)["GPU.cube_pixels"];
+                if(key=="screen_aspect") { changes["GPU.t7_profile"]=p; changes.Remove("GPU.t7_af"); }
+            }
+            PortableProfile.Merge(config,changes);
+        }
+
+        bool syncingPreview;
+        void BuildGraphicsPreview(Control box)
+        {
             Action<string,string,string[],int> add = delegate(string key,string label,string[] choices,int initial) {
-                var combo = new DarkComboBox { DropDownStyle=ComboBoxStyle.DropDownList, Width=250, FlatStyle=FlatStyle.Flat };
+                var combo = new DarkComboBox { Name=key, DropDownStyle=ComboBoxStyle.DropDownList, Width=250, FlatStyle=FlatStyle.Flat };
                 combo.Items.AddRange(choices);
                 int saved=ReadIntSetting("GPU",key,initial);
                 combo.SelectedIndex=saved>=0 && saved<choices.Length?saved:initial;
                 combo.SelectedIndexChanged+=delegate {
-                    if(combo.SelectedIndex<0) return;
-                    try { WriteSetting("GPU",key,combo.SelectedIndex); }
+                    if(syncingPreview || combo.SelectedIndex<0) return;
+                    try {
+                        WriteSetting("GPU",key,combo.SelectedIndex);
+                        if(key=="t7_profile") BeginInvoke((Action)delegate { BuildPages(); ShowSettings("Graphics",false); });
+                    }
                     catch(Exception ex){MessageBox.Show(this,ex.Message);}
                 };
                 box.Controls.Add(new SettingRow(label,combo));
             };
-            add("t7_profile","Graphics profile",new[]{"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom","Fidelity"},0);
+            add("t7_profile","Graphics profile",PreviewNames,0);
+            var detail=new DarkComboBox {Name="t7_detail",Width=250,DropDownStyle=ComboBoxStyle.DropDownList};
+            detail.Items.AddRange(new[]{"Off","On"});
+            detail.SelectedIndex=ReadSetting("GPU","t7_detail",false)?1:0;
+            detail.SelectedIndexChanged+=delegate { WriteSetting("GPU","t7_detail",detail.SelectedIndex==1); };
+            box.Controls.Add(new SettingRow(LocalText("SDR race vibrance and sharpening","Cores e nitidez em corridas SDR"),detail));
             add("t7_af","Anisotropic filtering",new[]{"Follow profile","Game default","4x","8x","16x"},0);
             add("t7_highlights","SDR highlight reduction",new[]{"Off","Moderate","Strong"},1);
             add("t7_tone","SDR color",new[]{"Original","Soft contrast","Warm contrast"},0);
@@ -808,22 +866,12 @@ namespace Turismo7
             int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile==6?4:profile;
             var e=start.EnvironmentVariables;
             e["TURISMO7_GRAPHICS"]=tier.ToString();
-            e["TURISMO7_FIDELITY"]=profile==6?"1":"0";
+            e["TURISMO7_FIDELITY"]=(get("t7_detail") is bool ? Equals(get("t7_detail"),true) : profile==6)?"1":"0";
             e["TURISMO7_SDR_HIGHLIGHTS"]=get("t7_highlights")==null?"1":choice("t7_highlights",2).ToString();
             e["TURISMO7_SDR_TONE"]=choice("t7_tone",2).ToString();
             if(tier!=5) {
-                // Adaptive must not change lighting and scene effects after a slow race.
-                if(profile!=0) {
-                    e["SHADGT_GT7_SHADOW_MAP_SIZE"]=new[]{"","1024","2048","2048","4096"}[tier];
-                    e["SHADGT_GT7_SHADOW_RANGE"]=new[]{"","1","1","2","2"}[tier];
-                    e["SHADGT_GT7_WET_MIRROR_SMOOTH"]=new[]{"","1","4","8","16"}[tier];
-                    e.Remove("SHADGT_GT7_WET_MIRROR_STEPS");
-                    e["SHADGT_WET_REFLECTIONS"]="1";
-                    bool wideNative=RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string ?? "auto",output);
-                    e["SHADGT_GT7_CUBE_PIXELS"]=tier>=3 && !wideNative && e["SHADGT_NEO"]=="1"?"512":"256";
-                    e["RYGT_TEXTURE_LOD_BIAS"]=e["SHADGT_TEXTURE_LOD_BIAS"]=tier<=2?"-0.5":"-1";
-                    e["SHADGT_NEO_EXTRAS"]=e["RYGT_NEO_EXTRAS"]=tier==1?"replays60,garage60":tier==2?"replays60,garage60,lod":"blur,replays60,replayblur,garage60,lod";
-                }
+                // Picture and Pro settings have already been applied from the same
+                // saved values shown in both views. Never override them at launch.
                 e["SHADGT_SAMPLER_CACHE"]="1";
                 e["SHADGT_IMAGE_RECYCLE"]="1";
                 e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"384":gb>=6?"192":"96";
@@ -840,7 +888,7 @@ namespace Turismo7
                 e["SHADGT_PARALLEL_WORKERS"]=Math.Max(1,Math.Min(4,threads/4)).ToString();
             }
             AppendSetupLog(home,GameInfo.GT7.TitleId,"T7-GFX profile="+profile+" tier="+tier+" previousFPS="+fps+
-                " fidelity="+e["TURISMO7_FIDELITY"]+" shadows="+e["SHADGT_GT7_SHADOW_MAP_SIZE"]+" wet="+e["SHADGT_GT7_WET_MIRROR_SMOOTH"]+" cube="+e["SHADGT_GT7_CUBE_PIXELS"]+" threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" highlights="+e["TURISMO7_SDR_HIGHLIGHTS"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
+                " fidelity="+e["TURISMO7_FIDELITY"]+" shadows="+(e["SHADGT_GT7_SHADOW_MAP_SIZE"]??"1024")+" wet="+(e["SHADGT_WET_REFLECTIONS"]=="0"?"off":e["SHADGT_GT7_WET_MIRROR_SMOOTH"]??(e["SHADGT_GT7_WET_MIRROR_STEPS"]=="-1"?"0.5":"1"))+" cube="+(e["SHADGT_GT7_CUBE_PIXELS"]??"256")+" threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" highlights="+e["TURISMO7_SDR_HIGHLIGHTS"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
         }
 
         internal static void ConfigurePreparation(ProcessStartInfo start, object setting)
@@ -1877,8 +1925,7 @@ namespace Turismo7
                     if (!start.EnvironmentVariables.ContainsKey("SHADGT_UPSCALE_QUALITY"))
                         start.EnvironmentVariables["SHADGT_UPSCALE_QUALITY"] = GpuSetting(root, "upscale_quality") as string ?? "auto";
                     // FEAT-RT-318: keep both Turismo7 texture bias aliases in sync with Picture settings.
-                    PictureSettings.Apply(GameKind.GT7, key => GpuSetting(root, key), start.EnvironmentVariables);
-                    ConfigureTextureDetail(start, root);
+                    // ConfigureDisplayLaunch applies Picture from the same GPU snapshot.
                     // FEAT-RT-032: the game language from the Display page (a PS4 language id). Never
                     // chosen: nothing is set, so an RTY_SYSTEM_LANGUAGE set by hand still applies.
                     string language = GameSetting(root, "General", "system_language") as string;

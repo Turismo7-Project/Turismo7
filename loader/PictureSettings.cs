@@ -142,6 +142,7 @@ namespace Turismo7
         void AddPictureSettings(TableLayoutPanel graphicsPage, GameKind game)
         {
             var card = Section(graphicsPage, "Picture");
+            if(game==GameKind.GT7) BuildGraphicsPreview(card);
             var gpu = ReadGpuSettings(root, GameInfo.Of(game));
             foreach (var each in PictureSettings.For(game))
             {
@@ -170,6 +171,7 @@ namespace Turismo7
                 if (warning != null) warning.Visible = list.SelectedIndex >= setting.WarnFrom;
                 list.SelectedIndexChanged += delegate
                 {
+                    if(syncingPreview) return;
                     int at = list.SelectedIndex;
                     if (warning != null) warning.Visible = at >= setting.WarnFrom;
                     try

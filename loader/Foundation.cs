@@ -23,6 +23,16 @@ namespace Turismo7
             {"GPU.upscale_quality", RenderResolution.DlssModes},
             {"GPU.texture_lod_bias", new[]{"0","-0.5","-1"}},
             {"GPU.dlss_texture_detail", new[]{"full","reduced","off"}},
+            {"GPU.ps4_pro_mode",new[]{"off","4k","1080p","full","custom"}},{"GPU.ps4_pro_checkerboard",null},
+            {"GPU.t7_profile",new[]{"0","1","2","3","4","5","6"}},
+            {"GPU.t7_af",new[]{"0","1","2","3","4"}},{"GPU.t7_detail",null},
+            {"GPU.t7_highlights",new[]{"0","1","2"}},{"GPU.t7_tone",new[]{"0","1","2"}},
+            {"GPU.t7_wide",new[]{"0","1","2","3"}},{"GPU.t7_parallel",new[]{"0","1"}},
+            {"GPU.shadow_map_size",new[]{"512","1024","2048","4096","8192"}},
+            {"GPU.shadow_range",new[]{"0.5","1","2","4"}},{"GPU.cube_pixels",new[]{"64","128","256","512","1024"}},
+            {"GPU.wet_mirror_smooth",new[]{"0.5","1","4","8","16","32","64"}},
+            {"GPU.wet_reflections",null},{"GPU.no_spectators",null},{"GPU.ps4_pro_blur",null},
+            {"GPU.ps4_pro_replays60",null},{"GPU.ps4_pro_replay_blur",null},{"GPU.ps4_pro_garage60",null},{"GPU.ps4_pro_lod",null},
             {"GPU.native_resolution", new[]{"game","auto"}},
             {"General.show_fps_counter", null}, {"General.show_splash", null}
         };
@@ -32,6 +42,7 @@ namespace Turismo7
             string[] choices;
             if(key==null || !Rules.TryGetValue(key,out choices)) return false;
             if(choices==null) return value is bool;
+            if(key.StartsWith("GPU.t7_",StringComparison.Ordinal))return value is int && choices.Contains(value.ToString());
             string text=value as string;
             if(choices.Contains(text)) return true;
             if(key!="GPU.native_resolution" || string.IsNullOrEmpty(text) || text.Length>9 ||
@@ -81,6 +92,7 @@ namespace Turismo7
                 object v=Get(config,rule.Key);
                 if(rule.Key=="GPU.native_resolution" && v==null && Equals(Get(config,"GPU.native_4k"),true))
                     v="3840x2160";
+                if(v==null && (rule.Key.StartsWith("GPU.ps4_pro_") || rule.Key.StartsWith("GPU.t7_") || LoaderForm.PreviewKeys.Contains(rule.Key.Substring(4)) || rule.Key=="GPU.no_spectators"))continue;
                 if(Accepted(rule.Key,v)) result.Add(rule.Key,v);
                 else if(v==null) result.Add(rule.Key,rule.Value==null ? (object)(rule.Key=="General.show_splash") : rule.Value[0]);
             }
@@ -424,6 +436,13 @@ namespace Turismo7
         static string PreferenceLabel(string key, Func<string,string,string> L)
         {
             switch(key){
+                case "GPU.t7_profile":return L("Graphics profile","Perfil gráfico");
+                case "GPU.t7_detail":return L("SDR race detail","Detalhe em corridas SDR");
+                case "GPU.t7_af":return L("Anisotropic filtering","Filtragem anisotrópica");
+                case "GPU.t7_tone":return L("SDR color","Cor SDR");
+                case "GPU.t7_highlights":return L("SDR highlights","Altas luzes SDR");
+                case "GPU.t7_wide":return "FSR 3.1";
+                case "GPU.t7_parallel":return L("Parallel recording","Gravação paralela");
                 case "GPU.native_resolution":return L("Render resolution","Resolução de renderização");
                 case "GPU.texture_lod_bias":return L("Texture bias","Ajuste de textura");
                 case "GPU.dlss_texture_detail":return L("DLSS texture detail","Detalhe das texturas DLSS");
@@ -433,7 +452,10 @@ namespace Turismo7
                 case "General.torque_unit":return "Torque";
                 case "General.show_splash":return L("Splash screen","Tela de abertura");
                 case "General.show_fps_counter":return L("FPS counter","Contador de FPS");
-                default:return key;
+                default:
+                    foreach(var item in PictureSettings.For(GameKind.GT7))
+                        if(key=="GPU."+item.Key || key=="GPU."+item.Flag) return LauncherText.Translate(L("en","pt-BR"),item.Label);
+                    return key;
             }
         }
 
@@ -561,7 +583,8 @@ namespace Turismo7
             if (changes.Count > 0) qualityChanges = String.Join(Environment.NewLine,changes);
             if (IsBalanced(ConfigPath,config))
                 preset = L("Balanced","Equilibrado") + (mode == 0 ? " = " + preset : "");
-            qualityStatus.Text = L("Saved preset · ","Predefinição salva · ")+preset+
+            int selected=get("t7_profile") as int? ?? 0;
+            qualityStatus.Text = Translate(PreviewNames[selected>=0 && selected<7?selected:0])+"    /    "+preset+
                 "    /    LOD "+snapshot["GPU.texture_lod_bias"]+
                 (lastBias == null ? "" : Environment.NewLine+L("Last session · ","Última sessão · ")+
                     (lastBias == "" ? L("LOD unverified","LOD não verificado") : L("Renderer confirmed LOD ","Renderer confirmou LOD ")+lastBias));
@@ -702,6 +725,14 @@ namespace Turismo7
                 Action<Map,string> apply=(values,why)=>{
                     alreadyMatched=false; // FIX-RT-251: a previous preview cannot confirm a cancelled one.
                     var config=LoadConfig();
+                    if(!values.ContainsKey("GPU.t7_profile") && values.ContainsKey("GPU.texture_lod_bias")) {
+                        var temp=new JavaScriptSerializer().Deserialize<Map>(PortableProfile.Json(config));
+                        SyncPreviewEdit(temp,"texture_lod_bias",values["GPU.texture_lod_bias"]);
+                        foreach(string k in new[]{"GPU.t7_profile","GPU.t7_af"}) {
+                            object v=PortableProfile.Get(temp,k);
+                            if(v!=null) values[k]=v;
+                        }
+                    }
                     string before=PortableProfile.Json(config);
                     audit.Preview(config,values);
                     var delta=new StringBuilder(why+Environment.NewLine+L("Current → Proposed","Atual → Proposto")+Environment.NewLine);
@@ -758,6 +789,17 @@ namespace Turismo7
                         if (alreadyMatched) dialog.Close();
                     }
                 };
+                var quick=new DarkComboBox {Width=180,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=L("Graphics profile","Perfil gráfico")};
+                quick.Items.AddRange(PreviewNames.Select(n=>Translate(n)).ToArray());
+                quick.SelectedIndex=Math.Max(0,Math.Min(6,ReadIntSetting("GPU","t7_profile",0)));
+                quick.SelectionChangeCommitted+=delegate {
+                    try {
+                        var quickConfig=LoadConfig();
+                        apply(PreviewValues(quick.SelectedIndex,k=>PortableProfile.Get(quickConfig,"GPU."+k)),quick.Text);
+                    } catch(Exception ex) { MessageBox.Show(dialog,ex.Message); }
+                    if(!dialog.IsDisposed) quick.SelectedIndex=Math.Max(0,Math.Min(6,ReadIntSetting("GPU","t7_profile",0)));
+                };
+                smart.Controls.Add(quick);
                 button(smart,"native_quality",L("Native Quality","Qualidade nativa"),()=>recommend(0));
                 button(smart,"balanced",L("Balanced","Equilibrado"),()=>recommend(1));
                 button(smart,"maximum_quality",L("Maximum Quality","Qualidade máxima"),()=>recommend(2));
@@ -857,7 +899,7 @@ namespace Turismo7
                     return true;
                 };
                 dialog.ShowDialog(this);
-                if(changed) BuildPages();
+                if(changed) { BuildPages(); if(dialog.Tag==null) dialog.Tag="Graphics"; }
                 if(dialog.Tag!=null) ShowSettings((string)dialog.Tag,false);
             }
         }
@@ -1147,8 +1189,34 @@ namespace Turismo7
 
 
         // DIAG-RT-198. A component on disk does not establish device support.
+        static string PreviewSummary(Map config,Func<string,string,string> L) {
+            Func<string,string[],int,string> option=(key,names,fallback)=>{
+                int index=PortableProfile.Get(config,"GPU."+key) as int? ?? fallback;
+                return LauncherText.Translate(L("en","pt-BR"),names[index>=0 && index<names.Length?index:fallback]);
+            };
+            int profile=PortableProfile.Get(config,"GPU.t7_profile") as int? ?? 0;
+            string follow=profile==0?"Follow profile":profile==5?"Game default":profile==1?"4x":profile==2?"8x":"16x";
+            return "AF · "+option("t7_af",new[]{follow,"Game default","4x","8x","16x"},0)+
+                "   SDR · "+option("t7_tone",new[]{"Original","Soft contrast","Warm contrast"},0)+
+                L("   Highlights · ","   Altas luzes · ")+option("t7_highlights",new[]{"Off","Moderate","Strong"},1)+
+                L("   Detail · ","   Detalhe · ")+PreferenceValue(PortableProfile.Get(config,"GPU.t7_detail"),L)+
+                Environment.NewLine+"FSR 3.1 · "+option("t7_wide",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)"},0)+
+                "   Vulkan · "+option("t7_parallel",new[]{"Off","Experimental"},0);
+        }
+
         static string HardwareReport(string folder,Func<string,string,string> L,List<VulkanDevice> devices,GraphicsReview review,Map config) {
             var report=new StringBuilder();
+            Func<string,object> read=k=>PortableProfile.Get(config,"GPU."+k);
+            Func<string,string> tr=n=>LauncherText.Translate(L("en","pt-BR"),n);
+            int p=read("t7_profile") as int? ?? 0;
+            report.AppendLine(tr("Graphics profile")+" · "+tr(PreviewNames[p>=0 && p<7?p:0]));
+            foreach(var item in PictureSettings.For(GameKind.GT7))
+                report.AppendLine(tr(item.Label)+" · "+tr(item.Items[item.Selected(read)]));
+            report.AppendLine(PreviewSummary(config,L));
+            report.AppendLine("PS4 Pro · "+PreferenceValue(read("ps4_pro_mode"),L)+"   HDR · "+PreferenceValue(read("hdr_allowed")??false,L)+
+                L("   Frame generation · ","   Geração de quadros · ")+PreferenceValue(Equals(read("framegen_enabled"),true)||Equals(read("dlssg_enabled"),true),L));
+            report.AppendLine("DLSS · "+PreferenceValue(read("dlss_enabled")??false,L)+"   FSR · "+PreferenceValue(read("fsr_enabled")??false,L)+
+                "   RCAS · "+PreferenceValue(read("rcas_enabled")??false,L)+"   FPS · "+PreferenceValue(read("race_fps_lock"),L));
             report.AppendLine(L("SMART GRAPHICS","GRÁFICOS INTELIGENTES"));
             report.AppendLine(review.Reason);
             report.Append(Advice(review,config,L));
