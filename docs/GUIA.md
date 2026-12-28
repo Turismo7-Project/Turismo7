@@ -1,6 +1,6 @@
 # Manual de pista do Turismo7
 
-[Voltar ao início](../README.md) · [Desempenho e qualidade](DESEMPENHO.md) · [Notas da versão](RELEASE-1.1.1.md)
+[Voltar ao início](../README.md) · [Desempenho e qualidade](DESEMPENHO.md) · [Notas da última versão](https://github.com/Turismo7-Project/Turismo7/releases/latest)
 
 ## 1. Preparar a garagem
 
@@ -8,7 +8,7 @@
 | --- | --- |
 | Windows x64 e driver gráfico com Vulkan | O renderer usa a GPU selecionada no launcher. Consulte a documentação da versão para conhecer o hardware testado. |
 | Cópia descriptografada do GT7, CUSA24769 | Em **Installation**, selecione a pasta que contém o executável e os dados do jogo. |
-| Atualização 1.71 | Indique a pasta de atualização se a cópia base ainda não a tiver incorporada. |
+| Atualização compatível do GT7 | Indique a pasta da atualização se a cópia base ainda não a tiver incorporada. Consulte as notas da última versão. |
 | Módulos e fontes de sistema | Preencha os campos de firmware exigidos pelo preparador usando seus próprios arquivos. |
 | Pasta de instalação gravável | Extraia o ZIP inteiro. Reserve espaço para o perfil, logs, cache e arquivos temporários. |
 
