@@ -9,6 +9,10 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 1.0.0 - relançamento em desenvolvimento
+
+- FEAT-RT-297 — Exigir a geração do pacote e rejeitar regressões no atualizador ZIP.
+
 ## 2.0.1 - 2026-12-21
 
 - FEAT-RT-271 · Original menu sounds now install with the launcher. Choose Off, Soft or Normal in About.

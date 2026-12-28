@@ -8,6 +8,15 @@ concurrency:
   group: pr-compile-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
+  # FIX-RT-298
+  package-tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest discover -s ci/tests -v
+      - run: pwsh -NoProfile -File ci/test-update-policy.ps1
   # FIX-RT-068: which side a pull request changes, from its file list. The renderer (renderer/) and
   # the runtime/launcher (everything else) build apart, so a change to one side skips the other's
   # compile. A change to both, to .gitmodules (it lists both sides' submodules) or to this file runs
@@ -162,3 +171,5 @@ jobs:
           if not exist "%RUNNER_TEMP%\pr-launcher" mkdir "%RUNNER_TEMP%\pr-launcher"
           if errorlevel 1 exit /b 1
           call loader\build.cmd "%RUNNER_TEMP%\pr-launcher"
+          if errorlevel 1 exit /b 1
+          call loader\test-launcher.cmd "%RUNNER_TEMP%\pr-launcher"

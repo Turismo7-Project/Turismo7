@@ -35,6 +35,7 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     ('server/list-worker/worker.js', 'server/list-worker/worker.js'),
                     ('docs/RELEASE-2.0.0.md', 'Turismo7-2.0.md'),
                     ('docs/RELEASE-2.0.1.md', 'Turismo7-2.0.1.md'),
+                    ('docs/RELEASE-1.0.0.md', 'Turismo7-1.0.0.md'),
                     # FEAT-RT-271: ship both volume levels in every launcher update.
                     *((f'loader/launcher/sounds/{cue}{level}.wav', f'launcher/sounds/{cue}{level}.wav')
                       for cue in ('Move', 'Select', 'Back', 'Slider', 'Start') for level in (1, 2)),
@@ -50,6 +51,7 @@ REPOSITORY_FILES = (('server/directory/local.mjs', 'server/directory/local.mjs')
                     # FIX-RT-072: files the player changes go in as defaults, copied into place by the launcher
                     # only where missing (PackagedDefaults), so an update that unpacks over the folder keeps theirs.
                     ('ci/packaging/CUSA03220.json', DEFAULTS + 'user/custom_configs/CUSA03220.json'),
+                    ('tools/Migrate-Turismo7.ps1', 'tools/Migrate-Turismo7.ps1'),  # FEAT-RT-301
                     ('tools/amd/Add-To-AMD-Software.ps1', 'tools/amd/Add-To-AMD-Software.ps1'),
                     ('LICENSE', 'LICENSE'),
                     # FEAT-GTS-287: the DLSS plugin's own licence (MIT; dlss\ holds only the DLL).
@@ -378,7 +380,8 @@ def assemble(commit, flavor, channel, suffix):
             '(AMD FidelityFX runtime) or taken from the source repository: see BUILD_INFO.txt.\n'
             'See Turismo7-BuildManifest.json and SHA256SUMS.txt for provenance and integrity.\n', encoding='utf-8')
     (stage / 'BUILD_INFO.txt').write_text(json.dumps(provenance, indent=2) + '\n', encoding='utf-8')
-    build_manifest = dict(product='Turismo7', version=version, platform='Windows x64',
+    # FEAT-RT-297: version numbers restart in this generation.
+    build_manifest = dict(product='Turismo7', generation='turismo7-relaunch', version=version, platform='Windows x64',
         upstream_commit='aa79a9a07a24e667ce5c024a38e0f6af8445551d',
         renderer_commit=expected, built_at=datetime.now(timezone.utc).isoformat(timespec='seconds'),
         workflow=os.environ.get('GITHUB_WORKFLOW'), run_id=os.environ.get('GITHUB_RUN_ID'), **provenance)

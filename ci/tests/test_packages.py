@@ -157,6 +157,9 @@ class PackageTests(unittest.TestCase):
                 prefix = archive.stem + '/'
                 with zipfile.ZipFile(archive) as z:
                     names = {n.removeprefix(prefix) for n in z.namelist()}
+                    # FEAT-RT-297: all variants carry the generation marker.
+                    build = json.loads(z.read(prefix + 'Turismo7-BuildManifest.json'))
+                    self.assertEqual(build['generation'], 'turismo7-relaunch')
                     pdbs = {n for n in names if n.endswith('.pdb')}
                     self.assertEqual(pdbs, {'Turismo7.pdb', 'libs/libSceVideoOut.pdb'} if variant['channel'] == 'debug-ci' else set())
                     self.assertEqual('tools/diagnostics/Start-Capture.cmd' in names, bool(pdbs))

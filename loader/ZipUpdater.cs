@@ -140,7 +140,18 @@ namespace Turismo7
             if (File.Exists(source))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
-                File.Copy(source, destination);
+                // FIX-RT-303: fail before Apply if the backup is incomplete or corrupt.
+                using (var input = File.Open(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write))
+                    {
+                        input.CopyTo(output);
+                        output.Flush(true);
+                    }
+                    input.Position = 0;
+                    if (Hash(input) != HashFile(destination))
+                        throw new IOException("Player backup verification failed: " + name);
+                }
             }
             else if (Directory.Exists(source))
             {
@@ -208,7 +219,10 @@ namespace Turismo7
                     using (var reader = new StreamReader(files[Manifest].Open()))
                     {
                         var info = Json.Deserialize<Dictionary<string, object>>(reader.ReadToEnd());
-                        object version, commit, product, platform, flavor;
+                        object version, commit, product, platform, flavor, generation;
+                        // FEAT-RT-297: older packages can have higher version numbers.
+                        if (!info.TryGetValue("generation", out generation) || !Equals(generation, LauncherVersion.Generation))
+                            throw new InvalidDataException("Package belongs to another Turismo7 generation.");
                         if (!info.TryGetValue("version", out version) || !Equals(version, ReleaseFolder.Match(folder).Groups[1].Value) ||
                             !info.TryGetValue("commit", out commit) || !Regex.IsMatch(commit as string ?? "", "^[0-9a-f]{40}$") ||
                             !info.TryGetValue("product", out product) || !Equals(product, "Turismo7") ||
@@ -317,6 +331,8 @@ namespace Turismo7
                     var record = VerifyAndUnpack(zip, checksum, staging);
                     record.From = FileVersionInfo.GetVersionInfo(SafePath(root, Updater.LauncherExe)).ProductVersion;
                     Updater.CheckGameClosed(root);
+                    if (!LauncherVersion.CanInstall(record.From, record.To))
+                        throw new InvalidDataException("Expected a stable package of the same or a newer version.");
                     progress("Backing up saves and profiles...");
                     BackupUserData(root, transaction);
                     // The update can replace the launcher with a version that has no ZIP updater.

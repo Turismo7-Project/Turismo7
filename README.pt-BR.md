@@ -1,3 +1,5 @@
+**Branch de desenvolvimento** · Turismo7 v1.0.0 em validação. A versão estável disponível continua sendo a v2.0.1. [Estado da entrega](docs/FINAL_DELIVERY_REPORT.md)
+
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
 # Turismo7
