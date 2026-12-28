@@ -1,5 +1,9 @@
 # Experimental network bridge
 
+**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+
+For GT7 invitations, see [Online](../ONLINE.md). Para convites no GT7, siga o [guia online](../ONLINE.pt-BR.md).
+
 This describes the converter's experimental network bridge. For GT7 multiplayer, see the [server guide](../../server/README.md#gt7).
 The bridge gives the ported game's
 network libraries a direct path onto the host's TCP/IP stack instead of the

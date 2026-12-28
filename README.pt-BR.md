@@ -2,6 +2,8 @@
 
 # Turismo7 3.0.0
 
+[Manual](docs/GUIA.md) · [Desempenho](docs/DESEMPENHO.md) · [Shaders](docs/SHADERS.pt-BR.md) · [Online](docs/ONLINE.pt-BR.md)
+
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
 
 **PREPARE / TUNE / DRIVE** — Sua configuração. Sua linha.

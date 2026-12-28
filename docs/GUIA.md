@@ -1,14 +1,20 @@
-# Manual de pista do Turismo7
+# Turismo7 3.0.0 · Manual do jogador
 
-[Voltar ao início](../README.md) · [Desempenho e qualidade](DESEMPENHO.md) · [Notas da última versão](https://github.com/Turismo7-Project/Turismo7/releases/latest)
+[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+
+[Imagem e desempenho](DESEMPENHO.md) · [Shaders](SHADERS.pt-BR.md) · [Online](ONLINE.pt-BR.md)
+
+Para jogar ou hospedar, baixe o pacote principal. Para entrar por convite, use o Guest em pasta separada. Compare `Get-FileHash .\Turismo7-3.0.0*Windows-x64.zip -Algorithm SHA256` com a linha correspondente ao arquivo no Turismo7-SHA256.txt.
+
+Comece com **Adaptativo** e shaders em **Automático**. As mensagens de compilação seguem o idioma do launcher. O cartão do GitHub aparece somente na tela inicial do GT7. Em **Instalação**, mantenha o Menu Debug desligado para jogar normalmente. Se houver apenas `trophy00.trp`, é possível jogar sem troféus. O suporte exige os arquivos de troféus extraídos.
 
 ## 1. Preparar a garagem
 
 | Você precisa de | Onde usar |
 | --- | --- |
 | Windows x64 e driver gráfico com Vulkan | O renderer usa a GPU selecionada no launcher. Consulte a documentação da versão para conhecer o hardware testado. |
-| Cópia descriptografada do GT7, CUSA24769 | Em **Installation**, selecione a pasta que contém o executável e os dados do jogo. |
-| Atualização compatível do GT7 | Indique a pasta da atualização se a cópia base ainda não a tiver incorporada. Consulte as notas da última versão. |
+| Cópia descriptografada do GT7, CUSA24769 ou CUSA24767 | Em **Installation**, selecione a pasta que contém o executável e os dados do jogo. |
+| Atualização 1.71 ou 1.73 do GT7 | Indique a pasta da atualização se a cópia base ainda não a tiver incorporada. Consulte as notas da última versão. |
 | Módulos e fontes de sistema | Preencha os campos de firmware exigidos pelo preparador usando seus próprios arquivos. |
 | Pasta de instalação gravável | Extraia o ZIP inteiro. Reserve espaço para o perfil, logs, cache e arquivos temporários. |
 
@@ -21,7 +27,7 @@ Na primeira abertura, use a engrenagem no canto superior direito ou **F2**. Cliq
 - Em **Display**, escolha o modo de janela. **Borderless fullscreen** usa a resolução atual da área de trabalho. Em tela cheia exclusiva, escolha a resolução e a taxa de atualização no launcher.
 - Em um monitor **2560 × 1080**, selecione essa resolução no Windows para usar o modo sem bordas. Escolha **21:9** ou a opção que acompanha a tela. A resolução interna e a resolução de saída têm controles separados.
 - O modo **Nativo** desenha a cena ultrawide nos perfis compatíveis. **Esticado** preenche a tela expandindo a imagem e pode distorcer elementos. A saída 21:9 cobre menus, corrida e transições.
-- Em **Graphics**, ajuste o modo de console, os efeitos, a reconstrução de imagem, a geração de quadros e o limite de FPS, conforme as opções disponíveis no seu hardware.
+- Em **Imagem**, ajuste o modo de console, os efeitos, a reconstrução de imagem, a geração de quadros e o limite de FPS, conforme as opções disponíveis no seu hardware.
 - **HDR** depende da saída, driver e monitor. Confira a luminância de pico e compare com SDR ao diagnosticar cores ou brilho. A maioria dos ajustes de vídeo passa a valer na próxima abertura do GT7.
 
 ## 3. Controles, câmera e recursos do GT7
@@ -30,7 +36,7 @@ Em **Controls**, escolha teclado, gamepad ou volante. Use a detecção de entrad
 
 A aba **Trophies** lê os arquivos de troféus extraídos da sua cópia. O painel mostra a pasta e os arquivos esperados. Em **About → Folders**, estão os atalhos para os logs, shaders e fotos exportadas, quando disponíveis.
 
-Em **Online**, o anfitrião inicia os serviços incluídos e compartilha um convite. Quem entra usa a aba **Account** para autenticação e convite. A sessão depende da conectividade entre os jogadores. A candidata teve verificação de codificação e leitura de convites, inclusive os antigos. Uma partida online completa ainda precisa de validação. [Documentação do servidor](../server/README.md)
+O convite conecta ao servidor. O anfitrião cria a sala no GT7. [Passo a passo para anfitrião e convidado](ONLINE.pt-BR.md).
 
 ## 4. Atualizar e preservar o progresso
 

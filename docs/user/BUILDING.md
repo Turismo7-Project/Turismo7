@@ -1,5 +1,9 @@
 # Building the Turismo7 converter and runtime
 
+**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+
+Technical reference for the base tools. Referência técnica das ferramentas da base.
+
 For the Windows launcher and release package, see the [Turismo7 build guide](../BUILDING.md).
 
 ## Requirements

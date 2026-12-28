@@ -1,5 +1,9 @@
 # Using the Turismo7 converter
 
+**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+
+Technical reference for the base tools. Referência técnica das ferramentas da base.
+
 The Windows package ships the converter as `converter/Turismo7Converter.exe`. Source builds use the
 `ryty` target and filename shown in the command examples below.
 

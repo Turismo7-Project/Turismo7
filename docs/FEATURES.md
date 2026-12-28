@@ -1,5 +1,15 @@
 # Turismo7 — Feature guide / Guia de funcionalidades
 
+## Turismo7 3.0.0
+
+| Português (Brasil) | English |
+| --- | --- |
+| [Instalação, controles e saves](GUIA.md) | [Setup, controls and saves](GUIDE.md) |
+| [Imagem e desempenho](DESEMPENHO.md) | [Picture and performance](PERFORMANCE.md) |
+| [Compilação de shaders](SHADERS.pt-BR.md) | [Shader compilation](SHADERS.md) |
+| [Criar uma sala ou entrar por convite](ONLINE.pt-BR.md) | [Host or join a room](ONLINE.md) |
+| [Notas da versão](RELEASE-3.0.0.md) | [Release notes](RELEASE-3.0.0.md) |
+
 ## English
 
 Turismo7 is a Windows x64 launcher and Vulkan runtime for a player-provided racing title. Created and developed by [ms-fastt](https://github.com/ms-fastt), it is maintained independently; credited upstream work and dependencies remain documented in [Authors](../AUTHORS.md) and the repository notices.

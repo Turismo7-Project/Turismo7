@@ -1,5 +1,9 @@
 # Historical upstream notes for Steam Proton
 
+**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+
+Technical reference for the base tools. Referência técnica das ferramentas da base.
+
 The examples below document GT Sport on the original launcher. The [Turismo7 manual](../GUIA.md)
 describes the current Windows x64 package for GT7.
 

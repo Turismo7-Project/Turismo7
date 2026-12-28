@@ -1,5 +1,9 @@
 # Tested compatibility
 
+**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+
+Technical reference for the base tools. Referência técnica das ferramentas da base.
+
 GPU columns are reference hosts; see [GPU support](../dev/GPU_SUPPORT.md) for
 the vendor matrix and the selection overrides. macOS ports are made with
 `--macos` (experimental Mach-O + ad-hoc signature).

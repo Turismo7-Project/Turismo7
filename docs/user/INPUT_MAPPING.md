@@ -1,5 +1,9 @@
 # Controller, keyboard and mouse input
 
+**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+
+Technical reference for the base tools. Referência técnica das ferramentas da base.
+
 Ryty accepts SDL-mapped game controllers as well as its built-in keyboard and mouse bindings. Xbox-style controllers and PlayStation controllers recognized by SDL use the standard PS button layout; sticks and analog triggers are passed through, and controllers can be connected or disconnected while the game is running. The first recognized controller is used. Ryty uses its built-in keyboard and mouse bindings when no configuration file is present. To change selected keyboard and mouse bindings, create `ryty-input.ini` beside the generated game executable. Set `RTY_INPUT_CONFIG` (legacy `ANYPS5_INPUT_CONFIG` is still honored) to use a file at another path.
 
 For an Xbox-layout controller, A/B/X/Y map to Cross/Circle/Square/Triangle, LB/RB map to L1/R1, and LT/RT map to analog L2/R2. Start maps to Options. D-pad and stick-click buttons are supported. On a PlayStation controller, the touchpad click button is forwarded; finger touch coordinates are not implemented.

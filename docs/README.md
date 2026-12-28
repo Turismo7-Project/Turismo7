@@ -1,12 +1,22 @@
-# Documentação do Turismo7
+# Turismo7 3.0.0 · Documentação / Documentation
 
-**PREPARE / TUNE / DRIVE** — escolha seu próximo passo.<br>**01 / GARAGE** — prepare a instalação e inicie: [Manual de pista](GUIA.md).<br>**02 / COCKPIT** — ajuste tela, gráficos e controles: [Manual de pista](GUIA.md) · [Funcionalidades](../README.pt-BR.md#funcionalidades).<br>**03 / TELEMETRY** — compare desempenho e imagem: [Desempenho e qualidade](DESEMPENHO.md).
+[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
 
-**Projeto e contribuição**<br>[Início em português](../README.pt-BR.md) · [English](../README.md) · [Última release](https://github.com/Turismo7-Project/Turismo7/releases/latest)<br>[Compilar e empacotar](BUILDING.md) · [Notas  históricas da  versão 1.1.2](RELEASE-1.1.2.md) · [Integração com o upstream](UPSTREAM_INTEGRATION.md) · [Contribuição](../CONTRIBUTING.md)
+| Português (Brasil) | English |
+| --- | --- |
+| [Instalação, controles e saves](GUIA.md) | [Setup, controls and saves](GUIDE.md) |
+| [Imagem e desempenho](DESEMPENHO.md) | [Picture and performance](PERFORMANCE.md) |
+| [Compilação de shaders](SHADERS.pt-BR.md) | [Shader compilation](SHADERS.md) |
+| [Criar uma sala ou entrar por convite](ONLINE.pt-BR.md) | [Host or join a room](ONLINE.md) |
+| [Notas da versão](RELEASE-3.0.0.md) | [Release notes](RELEASE-3.0.0.md) |
 
-[Identidade Turismo7](IDENTIDADE.md) — rota, paleta, composição e voz.
+[Funcionalidades / Features](FEATURES.md) · [F4 / Camera Manager](user/CAMERA_MANAGER.md) · [Compilação / Build](BUILDING.md) · [Identidade](IDENTIDADE.md) · [Integração](UPSTREAM_INTEGRATION.md) · [Contributing](../CONTRIBUTING.md)
 
-## Referência técnica da base
+## Arquivo técnico / Technical archive
+
+Referências da base e ferramentas de desenvolvimento. Para jogar GT7, use os guias acima.
+
+Base runtime and development references. For GT7 gameplay, use the guides above.
 
 * [Building](user/BUILDING.md) - dependencies, presets and build targets.
 * [Usage](user/USAGE.md) - CLI reference, options and the JSON report.

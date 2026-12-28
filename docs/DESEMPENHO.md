@@ -1,4 +1,21 @@
-# Desempenho e qualidade de imagem
+# Turismo7 3.0.0 · Imagem e desempenho
+
+[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+
+## Escolher um perfil
+
+| Situação | Primeiro ajuste | O que observar |
+| --- | --- | --- |
+| Primeiro uso ou GPU mais simples | Mantenha a seleção inicial adaptativa e comece com **Adaptativo**. | 60 FPS é a meta. Se houver oscilações, compare com um limite menor e estável. |
+| Prioridade à imagem | **Fidelidade** usa Ultra como base, com cor mais viva em corridas SDR e nitidez nativa. | Compare pintura, linhas da pista e tempo de quadro. O custo pode aumentar. |
+| Sol muito forte | Em SDR, teste **Redução de altas luzes** moderada e depois forte. | Compare o asfalto claro e a saída de um túnel na mesma volta. Ajuste o contraste separadamente. |
+| Textura distante borrada | Compare a filtragem anisotrópica em um trecho reto. | Reduza a nitidez se aparecerem contornos claros em placas ou grades. |
+
+**Visão Geral** e **Imagem** compartilham o perfil. Selecione a resolução de saída antes de ajustar a resolução interna. Sem reconstrução, use a imagem nativa como referência. Em ultrawide compatível, compare o FSR 3.1 com a mesma saída. O DLSS requer uma RTX compatível e os componentes NVIDIA. Não presuma que os ajustes de nitidez nativa se apliquem igualmente a todos os métodos. Teste geração de quadros por último. Em HDR, calibre a tela separadamente dos ajustes SDR.
+
+## Comparação rápida
+
+Use a mesma pista, câmera, clima, carro e número de adversários. Faça uma passagem para aquecer o cache e duas medições de 60 segundos. Altere uma opção por vez. Registre FPS, tempo de quadro, VRAM e pausas. A 60 FPS o orçamento é de 16,7 ms por quadro e a 30 FPS é de 33,3 ms. Se reduzir a resolução interna não ajudar, verifique a carga por núcleo e a [preparação de shaders](SHADERS.pt-BR.md).
 
 [Voltar ao início](../README.md) · [Manual de pista](GUIA.md)
 
@@ -49,7 +66,7 @@ Use o mesmo replay ou a mesma corrida. Fixe pista, carro, câmera, condições, 
 | VRAM dedicada e memória compartilhada | São contadores separados. Registre o pico, o recorte e o processo medido. |
 | Cache em disco | Compare tamanho e quantidade de arquivos. Esses números mostram persistência e crescimento. A taxa de acertos em memória requer instrumentação separada. |
 
-## Referência na Radeon RX 5500 XT
+## Referência histórica anterior à 3.0.0 na Radeon RX 5500 XT
 
 A captura de referência registrou cerca de 70 segundos de Time Trial em **Lago Maggiore – Full Course**, no Toyota Supra GT Road Car, em Vulkan a **1280 × 720**, com limite de **30 FPS**. O tempo de quadro exibido teve mediana de **33,34 ms**, p95 de **50,02 ms** e p99 de **66,67 ms**. O pico de VRAM dedicada foi **3,67 GiB**. O arquivo de pipelines já existia e permaneceu em **7.202.912 bytes** durante a captura. [Método, driver e contadores completos](GT7_RX5500XT_VALIDATION.md)
 

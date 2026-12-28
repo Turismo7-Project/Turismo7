@@ -21,7 +21,7 @@
 
 **03 / TELEMETRY** · [Measure performance](#performance). Compare the same scene, distinguish cold and warm cache, and check frame pacing as well as image quality.
 
-**Go deeper:** [Track manual (PT-BR)](docs/GUIA.md) · [Performance and image quality (PT-BR)](docs/DESEMPENHO.md) · [Contributing](CONTRIBUTING.md)
+**Go deeper:** [Player guide](docs/GUIDE.md) · [Performance](docs/PERFORMANCE.md) · [Shaders](docs/SHADERS.md) · [Online](docs/ONLINE.md) · [Contributing](CONTRIBUTING.md)
 
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads

@@ -1,5 +1,12 @@
 # Changelog
 
+## Turismo7 3.0.0
+
+[Notas da versão / Release notes](docs/RELEASE-3.0.0.md) · [Guias / Guides](docs/README.md)
+
+- Perfis sincronizados, ajustes SDR, preparação de shaders, backups e guia do lobby experimental.
+- Synchronized profiles, SDR controls, shader preparation, backups and experimental lobby guide.
+
 ## Turismo7 1.0.0-rc.1
 
 - FEAT-RT-170: nome Turismo7, logomarca oficial, ícone, metadados Windows e página Sobre.

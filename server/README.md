@@ -1,5 +1,9 @@
 # Turismo7Server
 
+**GT7 · Turismo7 3.0.0** · [Host and guest guide](../docs/ONLINE.md) · [Guia do anfitrião e convidado](../docs/ONLINE.pt-BR.md)
+
+The GT Sport prototype below is separate from GT7. O protótipo de GT Sport abaixo é independente do GT7.
+
 Turismo7Server stands in for PSN and GT Sport's online servers, which closed in January 2024. You can run
 it on your own PC, or on one PC that you and your friends all connect to.
 
