@@ -1,10 +1,8 @@
 # Documentação do Turismo7
 
-- [Manual de pista](GUIA.md) — instalação, ultrawide, controles, atualização e diagnóstico.
-- [Desempenho e qualidade](DESEMPENHO.md) — cache, tempo de quadro, VRAM e resultados na RX 5500 XT.
-- [Compilar e empacotar](BUILDING.md) — ferramentas fixadas e reprodução da revisão.
-- [Notas da versão](RELEASE-1.1.2.md) — mudanças e alcance da validação.
-- [Integração com o upstream](UPSTREAM_INTEGRATION.md) — como trazer novas correções e manter a compatibilidade.
+**PREPARE / TUNE / DRIVE** — escolha seu próximo passo.<br>**01 / GARAGE** — prepare a instalação e inicie: [Manual de pista](GUIA.md).<br>**02 / COCKPIT** — ajuste tela, gráficos e controles: [Manual de pista](GUIA.md) · [Funcionalidades](../README.pt-BR.md#funcionalidades).<br>**03 / TELEMETRY** — compare desempenho e imagem: [Desempenho e qualidade](DESEMPENHO.md).
+
+**Projeto e contribuição**<br>[Início em português](../README.pt-BR.md) · [English](../README.md) · [Última release](https://github.com/Turismo7-Project/Turismo7/releases/latest)<br>[Compilar e empacotar](BUILDING.md) · [Notas da versão 1.1.2](RELEASE-1.1.2.md) · [Integração com o upstream](UPSTREAM_INTEGRATION.md) · [Contribuição](../CONTRIBUTING.md)
 
 ## Referência técnica da base
 
