@@ -8,6 +8,11 @@
 
 [Latest release](https://github.com/Turismo7-Project/Turismo7/releases/latest) · [Português (Brasil)](README.pt-BR.md) · [Documentation index](docs/README.md)
 
+**Creator and developer:** [ms-fastt](https://github.com/ms-fastt). Turismo7 is independently maintained and includes credited upstream contributions; see [Authors](AUTHORS.md) and [License](LICENSE).
+
+**Community:** [YouTube — Turismo7 Project](https://www.youtube.com/@Turismo7Project) · [Discord](https://discord.gg/NHk2HPk5xw) · [Feature guide](docs/FEATURES.md)
+
+
 ## Your route through Turismo7
 
 **01 / GARAGE** · [Set up and launch](#quick-start). Verify the download and prepare your own supported files.
