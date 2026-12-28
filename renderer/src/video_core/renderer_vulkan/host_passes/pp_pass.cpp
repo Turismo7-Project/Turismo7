@@ -22,6 +22,7 @@
 
 namespace Vulkan {
 float RytyDisplayAspect();
+bool RytyGtsInRace();
 bool RytyGt7ReplayReady();
 }
 #endif
@@ -851,7 +852,10 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
             const char* value = std::getenv("TURISMO7_SDR_HIGHLIGHTS");
             return value && *value == '2' ? 2 : value && *value == '1' ? 1 : 0;
         }();
-        settings.hdr_peak_nits = !frame.is_hdr && highlights ? -float(highlights) : peak_nits;
+        // Selectors 3/4 apply the race curve before HUD composition.
+        const bool race_sdr = !frame.is_hdr && highlights && RytyGtsInRace();
+        settings.hdr_peak_nits = !frame.is_hdr && highlights
+                                     ? -float(highlights + (race_sdr ? 2 : 0)) : peak_nits;
         static const int sdr_tone = [] {
             const char* value = std::getenv("TURISMO7_SDR_TONE");
             return value && *value == '2' ? 2 : value && *value == '1' ? 1 : 0;

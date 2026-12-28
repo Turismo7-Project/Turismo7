@@ -257,7 +257,22 @@ void main() {
     }
     // Roll off bright scene highlights before composing the separate HUD.
     // Match the knee and white point for linear and encoded source images.
-    if (!bar && pp.hdr == 0u && pp.hdr_peak_nits < 0.0) {
+    if (!bar && pp.hdr == 0u && pp.hdr_peak_nits < -2.5) {
+        // Work in scene-linear light. Keep shadow detail and leave headroom
+        // for reflections, without varying exposure with camera motion.
+        bool encoded = pp.srgb_input != 0u;
+        vec3 scene = max(color_linear.rgb, vec3(0.0));
+        if (encoded) scene = degamma(scene);
+        float peak = clamp(max(scene.r, max(scene.g, scene.b)), 0.0, 1.0);
+        bool strong = pp.hdr_peak_nits < -3.5;
+        float base = strong ? 0.32 : 0.46;
+        float white = strong ? 0.70 : 0.85;
+        float gain = base + (white - base) * peak * peak;
+        // Smooth toe with unit slope at black, monotonic even in strong mode.
+        gain += (1.0 - base) / (1.0 + 45.0 * peak);
+        scene *= gain;
+        color_linear.rgb = encoded ? gamma(scene) : scene;
+    } else if (!bar && pp.hdr == 0u && pp.hdr_peak_nits < 0.0) {
         bool strong = pp.hdr_peak_nits < -1.5;
         bool encoded = pp.srgb_input != 0u;
         float knee = encoded ? (strong ? 0.626 : 0.701) : (strong ? 0.35 : 0.45);

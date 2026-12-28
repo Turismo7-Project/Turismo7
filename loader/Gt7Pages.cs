@@ -810,15 +810,18 @@ namespace Turismo7
             e["TURISMO7_SDR_HIGHLIGHTS"]=get("t7_highlights")==null?"1":choice("t7_highlights",2).ToString();
             e["TURISMO7_SDR_TONE"]=choice("t7_tone",2).ToString();
             if(tier!=5) {
-                e["SHADGT_GT7_SHADOW_MAP_SIZE"]=new[]{"","1024","2048","2048","4096"}[tier];
-                e["SHADGT_GT7_SHADOW_RANGE"]=new[]{"","1","1","2","2"}[tier];
-                e["SHADGT_GT7_WET_MIRROR_SMOOTH"]=new[]{"","1","4","8","16"}[tier];
-                e.Remove("SHADGT_GT7_WET_MIRROR_STEPS");
-                e["SHADGT_WET_REFLECTIONS"]="1";
-                bool wideNative=RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string ?? "auto",output);
-                e["SHADGT_GT7_CUBE_PIXELS"]=tier>=3 && !wideNative && e["SHADGT_NEO"]=="1"?"512":"256";
-                e["RYGT_TEXTURE_LOD_BIAS"]=e["SHADGT_TEXTURE_LOD_BIAS"]=tier<=2?"-0.5":"-1";
-                e["SHADGT_NEO_EXTRAS"]=e["RYGT_NEO_EXTRAS"]=tier==1?"replays60,garage60":tier==2?"replays60,garage60,lod":"blur,replays60,replayblur,garage60,lod";
+                // Adaptive must not change lighting and scene effects after a slow race.
+                if(profile!=0) {
+                    e["SHADGT_GT7_SHADOW_MAP_SIZE"]=new[]{"","1024","2048","2048","4096"}[tier];
+                    e["SHADGT_GT7_SHADOW_RANGE"]=new[]{"","1","1","2","2"}[tier];
+                    e["SHADGT_GT7_WET_MIRROR_SMOOTH"]=new[]{"","1","4","8","16"}[tier];
+                    e.Remove("SHADGT_GT7_WET_MIRROR_STEPS");
+                    e["SHADGT_WET_REFLECTIONS"]="1";
+                    bool wideNative=RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string ?? "auto",output);
+                    e["SHADGT_GT7_CUBE_PIXELS"]=tier>=3 && !wideNative && e["SHADGT_NEO"]=="1"?"512":"256";
+                    e["RYGT_TEXTURE_LOD_BIAS"]=e["SHADGT_TEXTURE_LOD_BIAS"]=tier<=2?"-0.5":"-1";
+                    e["SHADGT_NEO_EXTRAS"]=e["RYGT_NEO_EXTRAS"]=tier==1?"replays60,garage60":tier==2?"replays60,garage60,lod":"blur,replays60,replayblur,garage60,lod";
+                }
                 e["SHADGT_SAMPLER_CACHE"]="1";
                 e["SHADGT_IMAGE_RECYCLE"]="1";
                 e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"384":gb>=6?"192":"96";
