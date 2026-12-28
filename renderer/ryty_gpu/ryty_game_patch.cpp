@@ -3697,7 +3697,7 @@ private:
         }
         return name;
     }
-    std::string_view Symbols() {
+    std::string_view Symbols(bool* wait = nullptr) {
         const u32 count = Copy32();
         if (count > 4096) {
             ok_ = false;
@@ -3706,6 +3706,7 @@ private:
         std::string_view first;
         for (u32 i = 0; i < count && ok_; ++i) {
             const auto name = Symbol();
+            if (wait && name == "waitLoadingScene") *wait = true;
             if (i == 0) {
                 first = name;
             }
@@ -3731,9 +3732,24 @@ private:
             ok_ = false;
             return;
         }
+        ArcadeSite map_site{};
         const ArcadeSite* site = nullptr;
         if (write_ && !root) {
             for (const auto& candidate : sites_) {
+                if (candidate.root == root_ && candidate.method == method && map_only_) {
+                    std::fprintf(stderr, "[T7-MAP] %.*s instructions=%u locals=%u statics=%u\n",
+                                 int(method.size()), method.data(), count, locals, statics);
+                    // Map loadScene uses a separate tour scene and only its own extra slots.
+                    // The two lifecycle methods below retain their exact layout checks.
+                    if (candidate.make == MakePrepareTour && count >= 2 &&
+                        locals == candidate.locals && statics == candidate.statics) {
+                        map_site = candidate;
+                        map_site.count = count;
+                        map_site.at = count - 2;
+                        site = &map_site;
+                        break;
+                    }
+                }
                 if (candidate.root == root_ && candidate.method == method &&
                     candidate.count == count && candidate.locals == locals &&
                     candidate.statics == statics) {
@@ -3750,16 +3766,18 @@ private:
         Out32(stack + (site ? site->extra_stack : 0));
         Out32(locals + (site ? site->extra_locals : 0));
         Out32(statics + (site ? site->extra_statics : 0));
+        bool map_wait = false;
         Out32(count + code.Count());
         for (u32 i = 0; i < count && ok_; ++i) {
             if (site && i == site->at) {
                 // Each site's first instruction is the one it names (at_op).
-                if (pos_ + 5 > in_.size() || in_[pos_ + 4] != site->at_op) {
+                if ((site == &map_site && !map_wait) || pos_ + 5 > in_.size() || in_[pos_ + 4] != site->at_op) {
                     ok_ = false;
                     return;
                 }
                 out_.insert(out_.end(), code.Bytes().begin(), code.Bytes().end());
                 mapped_ += code.Symbols();
+                if (map_only_ && !matched_.insert(site->method).second) { ok_ = false; return; }
                 ++placed_;
             }
             Copy32();
@@ -3781,7 +3799,7 @@ private:
                     name = Symbol();
                     break;
                 case 'S':
-                    name = Symbols();
+                    name = Symbols(site == &map_site ? &map_wait : nullptr);
                     break;
                 case 'i':
                     if (jump && site) {
@@ -3807,12 +3825,15 @@ private:
                     ok_ = false;
                     break;
                 }
+                if (site == &map_site && name == "waitLoadingScene") map_wait = true;
             }
         }
     }
 
     const std::vector<u8>& in_;
     std::span<const ArcadeSite> sites_;
+    std::unordered_set<std::string_view> matched_;
+    const bool map_only_ = sites_.data() == &kPrepareTourSites[2];
     std::vector<u8> out_;
     size_t pos_{};
     bool ok_{true};
@@ -3899,10 +3920,16 @@ u64 ReadScriptCopy(ScriptCopy& copy, u8* to, u64 size) {
             }
         }
         if (g_prepare_tour) {
-            ArcadeScriptPatch patch{data, kPrepareTourSites};
+            const char* mode = std::getenv("TURISMO7_SHADER_MODE");
+            const bool catalog = mode && std::string_view(mode) == "catalog";
+            const std::span<const ArcadeSite> all{kPrepareTourSites};
+            // One trigger after the world map loads, plus service init and teardown.
+            ArcadeScriptPatch patch{data, catalog ? all.subspan(2) : all};
             std::vector<u8> changed;
             if (patch.Run(changed)) {
-                std::fprintf(stderr,
+                if (catalog) {
+                    std::fprintf(stderr, "[T7-MAP] installed: automatic preparation at world map load\n");
+                } else std::fprintf(stderr,
                              "[patch] FEAT-SGT-127 preparation tour added to the menus' car change "
                              "(%zu bytes added, %zu parts, FEAT-SGT-129: drivers %s, crowds %s, spare rims %s, "
                              "reward screen %s, FEAT-SGT-385: showroom %s): change car in a menu to run its next part\n",
@@ -3912,7 +3939,8 @@ u64 ReadScriptCopy(ScriptCopy& copy, u8* to, u64 size) {
                              g_prepare_choices.showroom ? "on" : "off");
                 data.swap(changed);
             } else if (patch.Placed() != 0 || patch.Seen()) {
-                std::fprintf(stderr, "[patch] FEAT-SGT-127: the menus' car change or stage load differs, no "
+                if (catalog) std::fprintf(stderr, "[T7-MAP] incompatible menu, preparation disabled (%u/3)\n", patch.Placed());
+                else std::fprintf(stderr, "[patch] FEAT-SGT-127: the menus' car change or stage load differs, no "
                                      "preparation tour\n");
             }
         }

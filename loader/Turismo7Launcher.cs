@@ -3065,6 +3065,18 @@ namespace Turismo7
             return bytes;
         }
 
+        internal static bool CatalogMenuFailed(string home)
+        {
+            string log = Path.Combine(home, "logs", GameInfo.GT7.TitleId, "stderr.log");
+            if (!File.Exists(log)) return false;
+            using (var input = new FileStream(log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var reader = new StreamReader(input)) {
+                char[] buffer = new char[262144];
+                int n = reader.ReadBlock(buffer, 0, buffer.Length);
+                return new string(buffer, 0, n).Contains("[T7-MAP] incompatible menu");
+            }
+        }
+
         void ShaderProgress(TableLayoutPanel page)
         {
             var box = Section(page, "Shader preparation");
@@ -3100,8 +3112,9 @@ namespace Turismo7
                         if (stateFile != null) {
                             string step = File.ReadAllText(stateFile).Trim();
                             int pct = ShaderStepPercent(step);
+                            bool failed = step == "pending" && CatalogMenuFailed(root);
                             catalog.Text = Translate("Car and track catalog (test)") + " · " +
-                                (step == "done" ? Translate("Preparation completed") :
+                                (failed ? Translate("Menu incompatible. Catalog stopped.") : step == "done" ? Translate("Preparation completed") :
                                  Translate("Preparation pending") + (pct < 0 ? "" : " · " + pct + "%") +
                                  (step.Contains("missed ") ? Translate(" (some steps skipped)") : ""));
                         }
@@ -3174,7 +3187,7 @@ namespace Turismo7
                 };
                 shaders.Controls.Add(new SettingRow("Startup preparation", prep));
                 shaders.Controls.Add(Hint("Automatic prepares new entries and reuses compatible results. Full preparation checks all known pipelines at each start. On demand skips preparation. New content can still compile during play."));
-                var catalogHelp = Hint("Test only. Start GT7, open the garage and switch cars to trigger the catalog. Stay in the menus. Race loading may hang. After preparation, close GT7 and switch back to Automatic.");
+                var catalogHelp = Hint("Test only. Open the World Map and wait. The catalog starts automatically without choosing a car or track. Stay in the menus. Race loading may hang. After preparation, close GT7 and switch back to Automatic.");
                 shaders.Controls.Add(catalogHelp);
                 catalogHelp.Visible = prep.SelectedIndex == 4;
                 prep.SelectedIndexChanged += delegate { catalogHelp.Visible = prep.SelectedIndex == 4; };
