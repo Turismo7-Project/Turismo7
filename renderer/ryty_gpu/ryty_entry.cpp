@@ -158,27 +158,32 @@ std::vector<u8> GameIconPng() {
 std::atomic<bool> title_panel{false};
 constexpr const char* repository_url = "https://github.com/Turismo7-Project/Turismo7";
 
-// Check a single row in the game client, off the rendering thread. No desktop
-// capture, no stored frames and no reads at all during races or while minimized.
+// Sample the composited game row. The Vulkan client DC can return a blank surface.
 bool IsTurismo7Title(HWND hwnd) {
     RECT rc{};
     if (!hwnd || GetForegroundWindow()!=hwnd || IsIconic(hwnd) || !GetClientRect(hwnd,&rc) ||
         rc.right<640 || rc.bottom<360 || Vulkan::RytyGtsInRace()) return false;
-    HDC src=GetDC(hwnd);
+    POINT origin{0,MulDiv(280,rc.bottom,1080)};
+    if (!ClientToScreen(hwnd,&origin)) return false;
+    for(int x : {537,568,610,860,913,976,1024,1720,1775,2490}) {
+        POINT pt{origin.x+MulDiv(x,rc.right,2560),origin.y};
+        if(WindowFromPoint(pt)!=hwnd) return false;
+    }
+    HDC src=GetDC(nullptr);
     if (!src) return false;
     HDC row=CreateCompatibleDC(src);
     HBITMAP bits=row ? CreateCompatibleBitmap(src,rc.right,1) : nullptr;
     bool match=false;
     if (bits) {
         auto previous=SelectObject(row,bits);
-        if (BitBlt(row,0,0,rc.right,1,src,0,MulDiv(280,rc.bottom,1080),SRCCOPY)) {
+        if (BitBlt(row,0,0,rc.right,1,src,origin.x,origin.y,SRCCOPY | CAPTUREBLT)) {
             match=Turismo7Title::Matches([&](int x){return GetPixel(row,MulDiv(x,rc.right,2560),0);});
         }
         SelectObject(row,previous);
         DeleteObject(bits);
     }
     if (row) DeleteDC(row);
-    ReleaseDC(hwnd,src);
+    ReleaseDC(nullptr,src);
     return match;
 }
 
@@ -228,8 +233,13 @@ void DrawRepositoryPanel() {
     label(-130,143,17,grey,"C#");
     label(-67,143,17,grey,"main");
     label(155,142,18,blue,T7Progress::Text("Abrir no GitHub","View on GitHub"),true);
-    if(hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
-        SDL_OpenURL(repository_url);
+    static bool held=false;
+    const bool down=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
+    if(hover && down && !held && !ImGui::IsAnyItemActive() && IsTurismo7Title(hwnd)) {
+        const bool opened=SDL_OpenURL(repository_url);
+        std::fprintf(stderr,"[T7-TITLE] repository open %s\n",opened?"ok":"failed");
+    }
+    held=down;
 }
 
 void RunWindowThread() {
@@ -262,14 +272,19 @@ void RunWindowThread() {
         }
     }
     std::jthread title_monitor;
-    if (Common::IsGt7()) {
+    {
         title_monitor=std::jthread([](std::stop_token stop){
+            std::fprintf(stderr,"[T7-TITLE] monitor started\n");
             bool previous=false;
             while(!stop.stop_requested()) {
-                bool match=IsTurismo7Title(t7_catalog_window.load());
-                title_panel.store(match && previous,std::memory_order_relaxed);
+                bool match=Common::IsGt7() && IsTurismo7Title(t7_catalog_window.load());
+                const bool visible=match && previous;
+                if(title_panel.exchange(visible)!=visible) {
+                    std::fprintf(stderr,"[T7-TITLE] panel %s\n",visible?"shown":"hidden");
+                    std::fflush(stderr);
+                }
                 previous=match;
-                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                std::this_thread::sleep_for(std::chrono::milliseconds(match ? 65 : 250));
             }
         });
     }
