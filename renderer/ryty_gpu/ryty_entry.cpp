@@ -1,3 +1,5 @@
+#include <SDL3/SDL.h>
+#include "turismo7_title.h"
 #include "imgui/compile_notice_layer.h"
 #include "ryty_gpu/turismo7_shader_progress.h"
 // Entry for the renderer library (libSceVideoOut.prx, which also exports libSceGnmDriver): opens
@@ -85,6 +87,7 @@ namespace Libraries::SystemService {
 void NoteGameDrew(); // ryty_stubs.cpp: the splash screen ends at the game's first drawn frame
 }
 namespace Vulkan {
+bool RytyGtsInRace();
 bool RytyPrepareStatus(std::string& title, std::string& detail, float& fraction, bool& paused); // FEAT-SGT-315
 void RytyPrepareCleanExit(); // FEAT-SGT-332
 void RytyWatchWrites(std::uint64_t address, std::uint32_t ms, std::string label); // ryty_write_watch.cpp
@@ -152,6 +155,83 @@ std::vector<u8> GameIconPng() {
     return {};
 }
 
+std::atomic<bool> title_panel{false};
+constexpr const char* repository_url = "https://github.com/Turismo7-Project/Turismo7";
+
+// Check a single row in the game client, off the rendering thread. No desktop
+// capture, no stored frames and no reads at all during races or while minimized.
+bool IsTurismo7Title(HWND hwnd) {
+    RECT rc{};
+    if (!hwnd || GetForegroundWindow()!=hwnd || IsIconic(hwnd) || !GetClientRect(hwnd,&rc) ||
+        rc.right<640 || rc.bottom<360 || Vulkan::RytyGtsInRace()) return false;
+    HDC src=GetDC(hwnd);
+    if (!src) return false;
+    HDC row=CreateCompatibleDC(src);
+    HBITMAP bits=row ? CreateCompatibleBitmap(src,rc.right,1) : nullptr;
+    bool match=false;
+    if (bits) {
+        auto previous=SelectObject(row,bits);
+        if (BitBlt(row,0,0,rc.right,1,src,0,MulDiv(280,rc.bottom,1080),SRCCOPY)) {
+            match=Turismo7Title::Matches([&](int x){return GetPixel(row,MulDiv(x,rc.right,2560),0);});
+        }
+        SelectObject(row,previous);
+        DeleteObject(bits);
+    }
+    if (row) DeleteDC(row);
+    ReleaseDC(hwnd,src);
+    return match;
+}
+
+void DrawRepositoryPanel() {
+    if (!title_panel.load(std::memory_order_relaxed) || Vulkan::RytyGtsInRace()) return;
+    auto hwnd=t7_catalog_window.load();
+    if (!hwnd || GetForegroundWindow()!=hwnd) return;
+    const auto* v=ImGui::GetMainViewport();
+    const float u=std::min(v->Size.x/1960.f,v->Size.y/1080.f);
+    if (u<=0.f) return;
+    const float cx=v->Pos.x+v->Size.x*5.f/6.f, cy=v->Pos.y+v->Size.y*0.5f;
+    const auto p=[&](float x,float y){return ImVec2(cx+x*u,cy+y*u);};
+    auto* dl=ImGui::GetForegroundDrawList();
+    auto* font=ImGui::GetFont();
+    const auto label=[&](float x,float y,float size,ImU32 color,const char* str,bool centered=false){
+        auto at=p(x,y);
+        if(centered) at.x-=font->CalcTextSizeA(size*u,FLT_MAX,0.f,str).x*.5f;
+        dl->AddText(font,size*u,at,color,str);
+    };
+    const auto logo=p(-231,-227);
+    ImGui::CompileNotice::DrawWordmark(dl,logo.x,logo.y,154*u,255);
+    const auto lower=p(267,187), upper=p(-267,-60);
+    POINT cursor{};
+    RECT rc{};
+    bool hover=false;
+    if(GetCursorPos(&cursor) && ScreenToClient(hwnd,&cursor) && GetClientRect(hwnd,&rc) && rc.right && rc.bottom) {
+        float x=v->Pos.x+cursor.x*v->Size.x/rc.right, y=v->Pos.y+cursor.y*v->Size.y/rc.bottom;
+        hover=x>=upper.x && x<=lower.x && y>=upper.y && y<=lower.y;
+    }
+    const auto blue=hover?IM_COL32(143,202,255,255):IM_COL32(89,166,255,255);
+    const auto white=IM_COL32(231,237,243,255), grey=IM_COL32(157,170,186,255);
+    label(0,-47,22,blue,"github.com/Turismo7-Project/Turismo7",true);
+    dl->AddRectFilled(p(-267,3),lower,IM_COL32(13,17,23,255),14*u);
+    dl->AddRect(p(-267,3),lower,hover?blue:IM_COL32(57,66,79,255),14*u);
+    // Repository miniature, using the local README and public repository metadata.
+    dl->AddRect(p(-238,30),p(-221,50),grey,2*u,0,1.6f*u);
+    dl->AddLine(p(-234,30),p(-234,50),grey,1.5f*u);
+    dl->AddLine(p(-238,45),p(-221,45),grey,1.5f*u);
+    label(-208,27,22,white,"Turismo7-Project / Turismo7");
+    dl->AddRect(p(146,24),p(243,54),IM_COL32(64,75,89,255),15*u);
+    label(194,30,16,grey,T7Progress::Text("Público","Public"),true);
+    label(-238,76,20,white,T7Progress::Text("Launcher para Windows x64 e renderizador Vulkan","Windows x64 launcher and Vulkan runtime"));
+    dl->AddLine(p(-238,119),p(238,119),IM_COL32(43,51,62,255));
+    dl->AddCircleFilled(p(-231,152),6*u,IM_COL32(243,76,100,255));
+    label(-215,143,17,grey,"C++");
+    dl->AddCircleFilled(p(-146,152),6*u,IM_COL32(92,192,94,255));
+    label(-130,143,17,grey,"C#");
+    label(-67,143,17,grey,"main");
+    label(155,142,18,blue,T7Progress::Text("Abrir no GitHub","View on GitHub"),true);
+    if(hover && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemActive())
+        SDL_OpenURL(repository_url);
+}
+
 void RunWindowThread() {
     auto* controllers = Common::Singleton<Input::GameControllers>::Instance();
     static const std::string window_title = WindowTitle();
@@ -180,6 +260,18 @@ void RunWindowThread() {
             SDL_PumpEvents();
             lock.lock();
         }
+    }
+    std::jthread title_monitor;
+    if (Common::IsGt7()) {
+        title_monitor=std::jthread([](std::stop_token stop){
+            bool previous=false;
+            while(!stop.stop_requested()) {
+                bool match=IsTurismo7Title(t7_catalog_window.load());
+                title_panel.store(match && previous,std::memory_order_relaxed);
+                previous=match;
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            }
+        });
     }
     window.InitTimers();
     while (window.IsOpen()) {
@@ -494,35 +586,13 @@ constexpr const char* BuildType() {
 #endif
 }
 
-// What the watermark says: the game, this renderer's revision and its build type. Empty in a
-// tagged release, or with SHADGT_WATERMARK=0.
+// The bottom-right label is independent of the renderer build metadata.
 std::string BuildWatermark() {
     const char* env = std::getenv("SHADGT_WATERMARK");
-    if (Common::g_is_release || (env && env[0] == '0')) {
-        return {};
-    }
-    if (!Common::IsGt7()) {
-        return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
-    }
-    // GT7: the revision, after the prerelease's name when this is that prerelease's renderer
-    // (manifest.json beside the exe has its commit; a test renderer copied into a release leaves
-    // the release's manifest there).
-    const std::string revision = Common::g_scm_desc;
-    std::ifstream file{Common::FS::GetUserPath(Common::FS::PathType::UserDir).parent_path() /
-                       "manifest.json"};
-    const auto manifest = nlohmann::json::parse(file, nullptr, false);
-    // The key the ryGT7 package has used so far, then the one a package built from this
-    // repository would write.
-    for (const char* key : {"/sources/shadGT7/commit", "/sources/shadGT/commit"}) {
-        const nlohmann::json::json_pointer commit{key};
-        if (manifest.contains("name") && manifest["name"].is_string() &&
-            manifest.contains(commit) && manifest.at(commit).is_string() &&
-            revision.contains(manifest.at(commit).get<std::string>().substr(0, 7))) {
-            return fmt::format("{} | {} | {}", manifest["name"].get<std::string>(), revision,
-                               BuildType());
-        }
-    }
-    return fmt::format("Turismo7 | GT7 | {} | {}", revision, BuildType());
+    if (env && env[0]=='0') return {};
+    if (Common::IsGt7()) return T7Progress::Text("Turismo7 3.0 Estável", "Turismo7 3.0 Stable");
+    if (Common::g_is_release) return {};
+    return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
 }
 
 std::string g_watermark;
@@ -542,7 +612,7 @@ void DrawWatermark() {
                     viewport->Pos.y + viewport->Size.y - size.y - 6.0f};
     draw->AddText(font, font_size, {at.x + 1.0f, at.y + 1.0f}, IM_COL32(0, 0, 0, 70),
                   g_watermark.c_str());
-    draw->AddText(font, font_size, at, IM_COL32(235, 235, 235, 80), g_watermark.c_str());
+    draw->AddText(font, font_size, at, IM_COL32(235, 235, 235, 155), g_watermark.c_str());
 }
 
 #ifdef RYGT_VR_DEV
@@ -572,6 +642,7 @@ void DrawTestTitle(float top) {
 // in the window's top left corner, over the game and the splash screen.
 void DrawFpsCounter() {
     DrawWatermark();
+    DrawRepositoryPanel();
     Ryty::DrawControllerOverlay();
     Ryty::Camera::DrawOverlay();
     DrawPrecompileProgress(); // FIX-SGT-411: PERF-100's "Compiling new shaders..." notice is gone
