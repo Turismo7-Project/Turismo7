@@ -6,6 +6,10 @@
 
 **PREPARE / TUNE / DRIVE** — Sua configuração. Sua linha.
 
+Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é mantido de forma independente. Trabalhos upstream e dependências permanecem creditados em [AUTHORS.md](AUTHORS.md) e nos avisos do repositório.
+
+[YouTube — Turismo7 Project](https://www.youtube.com/@Turismo7Project) · [Discord — Turismo7 Project](https://discord.gg/NHk2HPk5xw) · [Guia de funcionalidades / Feature guide](docs/FEATURES.md)
+
 [Última release](https://github.com/Turismo7-Project/Turismo7/releases/latest) · [English](README.md) · [Índice da documentação](docs/README.md)
 
 ## Sua rota pelo Turismo7
