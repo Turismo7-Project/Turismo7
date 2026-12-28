@@ -741,9 +741,10 @@ namespace Turismo7
         internal static void ConfigurePreparation(ProcessStartInfo start, object setting)
         {
             int value;
-            if (!int.TryParse(Convert.ToString(setting), out value) || value < 0 || value > 2) value = 0;
+            if (!int.TryParse(Convert.ToString(setting), out value) || value < 0 || value > 3) value = 0;
             var env = start.EnvironmentVariables;
-            env["TURISMO7_SHADER_MODE"] = new[] { "auto", "full", "demand" }[value];
+            env["TURISMO7_SHADER_MODE"] = new[] { "auto", "full", "demand", "menu" }[value];
+            if (value == 3) env["SHADGT_PRECOMPILE_START_GATE"] = "0";
             foreach (var key in new[] { "PREWARM", "MANIFEST_PRETRANSLATE", "PRECOMPILE_COMPUTE",
                                         "WARM_COMPUTE", "PRECOMPILE_ONCE" })
                 if (!env.ContainsKey("SHADGT_" + key)) env["SHADGT_" + key] = value == 2 ? "0" : "1";
@@ -1778,6 +1779,11 @@ namespace Turismo7
                     var customEnv = new Settings(GameInfo.GT7.IniPath(root)).Env;
                     ConfigureDisplayLaunch(start, root, GameInfo.GT7, customEnv);
                     ConfigurePreparation(start, GpuSetting(root, "t7_shader_mode"));
+                    if (start.EnvironmentVariables["TURISMO7_SHADER_MODE"] == "menu") {
+                        Directory.CreateDirectory(Path.Combine(root, "shaders"));
+                        File.Delete(Path.Combine(root, "shaders", "T7-menu.run"));
+                        File.Delete(Path.Combine(root, "shaders", "T7-prewarm.txt"));
+                    }
                     AppendSetupLog(root, GameInfo.GT7.TitleId, "T7-SHADER mode=" + start.EnvironmentVariables["TURISMO7_SHADER_MODE"] +
                         " prewarm=" + start.EnvironmentVariables["SHADGT_PREWARM"]);
                     start.EnvironmentVariables["TURISMO7_LANGUAGE"] = state.Language;

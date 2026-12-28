@@ -3078,7 +3078,7 @@ namespace Turismo7
             var timer = new System.Windows.Forms.Timer { Interval = 2000 };
             Action read = delegate {
                 int value = -1;
-                bool pending = false;
+                bool pending = false, paused = false;
                 try {
                     string folder = Path.Combine(root, "shaders");
                     if ((DateTime.UtcNow - measured).TotalSeconds >= 30) {
@@ -3093,6 +3093,7 @@ namespace Turismo7
                         var file = Path.Combine(folder, "T7-prewarm.txt");
                         if (File.Exists(file) && new FileInfo(file).Length <= 16384) {
                             string line = File.ReadAllText(file).Trim();
+                            paused = line == "menu";
                             value = ShaderStepPercent(line);
                             pending = line.StartsWith("pending", StringComparison.Ordinal);
                         }
@@ -3100,7 +3101,7 @@ namespace Turismo7
                 } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 bar.Visible = value >= 0;
                 if (value >= 0) bar.Value = value;
-                label.Text = pending ? Translate("Last pipeline progress") + (value >= 0 ? " · " + value + "%" : "")
+                label.Text = paused ? Translate("Menu preparation paused") : pending ? Translate("Last pipeline progress") + (value >= 0 ? " · " + value + "%" : "")
                     : value == 100 ? Translate("Last pipeline preparation completed")
                     : Translate("No stored pipeline progress yet.");
             };
@@ -3148,9 +3149,9 @@ namespace Turismo7
             {
                 shaders = Section(shadersPage, "Compiling");
                 var prep = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 285, FlatStyle = FlatStyle.Flat };
-                prep.Items.AddRange(new object[] { "Automatic (recommended)", "All known pipelines", "On demand only" });
+                prep.Items.AddRange(new object[] { "Automatic (recommended)", "All known pipelines", "On demand only", "Full in menu (manual)" });
                 int savedMode = ReadIntSetting("GPU", "t7_shader_mode", 0);
-                prep.SelectedIndex = savedMode >= 0 && savedMode <= 2 ? savedMode : 0;
+                prep.SelectedIndex = savedMode >= 0 && savedMode <= 3 ? savedMode : 0;
                 prep.SelectedIndexChanged += delegate {
                     if (prep.SelectedIndex < 0) return;
                     try { WriteSetting("GPU", "t7_shader_mode", prep.SelectedIndex); }
@@ -3158,6 +3159,23 @@ namespace Turismo7
                 };
                 shaders.Controls.Add(new SettingRow("Startup preparation", prep));
                 shaders.Controls.Add(Hint("Automatic prepares new entries and reuses compatible results. Full preparation checks all known pipelines at each start. On demand skips preparation. New content can still compile during play."));
+                var menuHelp = Hint("Choose this mode before launch. Once in the GT7 menu, return here and press Start. Pause before loading a race. Wait for completion before exiting.");
+                var menuButton = OpenRow("Known graphics pipelines", delegate {
+                    try {
+                        if (!IsGameRunning()) { MessageBox.Show(this, Translate("Start GT7 in menu preparation mode first.")); return; }
+                        string folder = Path.Combine(root, "shaders");
+                        string file = Path.Combine(folder, "T7-prewarm.txt");
+                        string line = File.Exists(file) ? File.ReadAllText(file).Trim() : "";
+                        string signal = Path.Combine(folder, "T7-menu.run");
+                        if (File.Exists(signal)) File.Delete(signal);
+                        else if (line == "menu") File.WriteAllText(signal, "1");
+                        else MessageBox.Show(this, Translate(line == "done" ? "Last pipeline preparation completed" : "Start GT7 in menu preparation mode first."));
+                    } catch (Exception e) { MessageBox.Show(this, e.Message); }
+                }, "Start / Pause");
+                shaders.Controls.Add(menuHelp);
+                shaders.Controls.Add(menuButton);
+                menuButton.Visible = menuHelp.Visible = prep.SelectedIndex == 3;
+                prep.SelectedIndexChanged += delegate { menuButton.Visible = menuHelp.Visible = prep.SelectedIndex == 3; };
                 shaders.Controls.Add(OpenRow("Driver cache", delegate {
                     if (busy || IsGameRunning()) { MessageBox.Show(this, Translate("Close the game first.")); return; }
                     if (MessageBox.Show(this, Translate("Back up the driver cache and rebuild it on next use? Known shaders and saves are preserved."), "Turismo7", MessageBoxButtons.YesNo) != DialogResult.Yes) return;

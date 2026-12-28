@@ -8,6 +8,18 @@
 namespace Vulkan {
 
 
+static bool MenuPreparation() {
+    static const bool enabled = [] {
+        const auto* mode = std::getenv("TURISMO7_SHADER_MODE");
+        return mode && std::string_view(mode) == "menu";
+    }();
+    return enabled;
+}
+static std::atomic<bool> menu_requested{false};
+#ifdef RYTY_GPU
+u64 RytyGt7RaceFrames();
+#endif
+
 static void ReleasePrecompileHold() {
     SCOPE_EXIT { Common::GuestClock::OpenStartGate(); }; // FIX-SGT-134
     if (g_precompile_hold.exchange(false)) {
@@ -357,6 +369,45 @@ void PipelineCache::SavePrecompiled() {
 void PipelineCache::PrecompiledProgressSaver(std::stop_token stop) {
     Common::SetCurrentThreadName("shadGT:PrecompileRecord");
     Common::SetCurrentThreadPriority(Common::ThreadPriority::Low);
+    // This opt-in pass writes its record only after the whole batch drains.
+    // Poll from the existing low priority thread, never from a draw.
+    if (MenuPreparation()) {
+        if (driver_cache_path.empty()) return;
+        const auto folder = driver_cache_path.parent_path();
+        const auto request = folder / "T7-menu.run";
+        const auto status = folder / "T7-prewarm.txt";
+        std::string previous;
+#ifdef RYTY_GPU
+        auto frames = RytyGt7RaceFrames();
+#endif
+        while (!stop.stop_requested()) {
+            std::error_code ec;
+            bool run = std::filesystem::is_regular_file(request, ec);
+#ifdef RYTY_GPU
+            const auto current = RytyGt7RaceFrames();
+            if (run && (current != frames || RytyRaceRunning() || RytyGtsInRace())) {
+                run = false;
+                std::filesystem::remove(request, ec);
+            }
+            frames = current;
+#endif
+            menu_requested.store(run);
+            const auto p = GetPrecompileProgress();
+            const bool done = prewarm_reader_done.load() && !p.active;
+            const auto message = done ? std::string("done") :
+                !run ? std::string("menu") : fmt::format("pending {} of {}", p.done, p.total);
+            if (message != previous) {
+                std::ofstream out{status};
+                if (out << message) previous = message;
+            }
+            if (done) {
+                std::filesystem::remove(request, ec);
+                return;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds{250});
+        }
+        return;
+    }
     if (!PrecompiledProgressOn(instance)) return;
     const auto interval = PrecompiledProgressSeconds();
     std::unordered_set<std::string> built; // this thread's own: the lock is held only to swap
@@ -385,7 +436,7 @@ void PipelineCache::PrewarmRead(std::stop_token stop) {
     Common::SetCurrentThreadName("shadGT:PrewarmRead");
     Common::SetCurrentThreadPriority(Common::ThreadPriority::Low);
 #ifdef RYTY_GPU
-    TakePrecompileHold(true); // PERF-102 (with FIX-SGT-134, already taken by the constructor)
+    if (!MenuPreparation()) TakePrecompileHold(true); // PERF-102 (with FIX-SGT-134, already taken by the constructor)
     // FIX-SGT-134: stopped before it is done (the renderer closes), the game is let go.
     SCOPE_EXIT {
         if (stop.stop_requested()) ReleasePrecompileHold();
@@ -477,7 +528,7 @@ void PipelineCache::PrewarmRead(std::stop_token stop) {
         const bool smart = mode && std::string_view(mode) == "auto";
         // Change scheduling only. Keep live pipeline residency unchanged.
         const u64 keep = smart ? 0 : PrecompileKeep();
-        if (mode && std::string_view(mode) == "full") known.clear();
+        if (MenuPreparation() || (mode && std::string_view(mode) == "full")) known.clear();
         // PERF-GT7-806
         static const bool stored_lane = [] {
             const char* env = std::getenv("SHADGT_STORED_LANE");
@@ -512,7 +563,7 @@ void PipelineCache::PrewarmRead(std::stop_token stop) {
 #ifndef NDEBUG
     prewarm_total = keys.size();
 #endif
-    if (std::getenv("TURISMO7_SHADER_MODE") && !driver_cache_path.empty()) {
+    if (!MenuPreparation() && std::getenv("TURISMO7_SHADER_MODE") && !driver_cache_path.empty()) {
         std::ofstream status{driver_cache_path.parent_path() / "T7-prewarm.txt"};
         if (keys.empty()) status << "done";
         else status << "pending 0 of " << keys.size();
@@ -890,6 +941,12 @@ void PipelineCache::InstallPrewarmed(bool force) {
     if (prewarm_queued.load(std::memory_order_relaxed) == 0 ||
         (!force && start - last_pipeline_miss < 2s)) {
         return;
+    }
+    if (MenuPreparation()) {
+        if (!menu_requested.load() || force || (build_workers && build_workers->BackgroundQueued() >= 4)) return;
+#ifdef RYTY_GPU
+        if (RytyGtsInRace() || RytyRaceRunning()) return;
+#endif
     }
     // The members a key is computed in are restored, so the draw sees what it would have.
     const auto saved_key = S().graphics_key;
