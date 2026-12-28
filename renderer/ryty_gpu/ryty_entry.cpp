@@ -90,6 +90,7 @@ void RytyWatchWrites(std::uint64_t address, std::uint32_t ms, std::string label)
 }
 
 Frontend::WindowSDL* g_window = nullptr;
+std::atomic<HWND> t7_catalog_window{nullptr};
 
 namespace {
 
@@ -161,6 +162,8 @@ void RunWindowThread() {
     {
         std::scoped_lock lock{g_window_mutex};
         g_window = &window;
+        t7_catalog_window.store(static_cast<HWND>(SDL_GetPointerProperty(
+            SDL_GetWindowProperties(window.GetSDLWindow()), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr)));
         g_window_ready = true;
     }
     g_window_cv.notify_all();

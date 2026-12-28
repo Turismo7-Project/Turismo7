@@ -826,6 +826,10 @@ static std::string OffsetBlocker(PassInfo& pass, const IR::Value& value, unsigne
         if (GetFlatbufOffset(pass.DeduplicateInstruction(inst))) return {};
         return fmt::format("{} (index producer not available)", name);
     }
+    if (op == IR::Opcode::GetAttributeU32) {
+        return fmt::format("GetAttributeU32({}) needs runtime shader input",
+                           magic_enum::enum_name(inst->Arg(0).Attribute()));
+    }
     if (!IsAllowedOffsetInstruction(inst)) return fmt::format("{} (unsupported)", name);
     for (size_t i = 0; i < inst->NumArgs(); ++i) {
         auto why = OffsetBlocker(pass, inst->Arg(i), depth + 1);

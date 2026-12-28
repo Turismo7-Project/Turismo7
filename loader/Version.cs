@@ -12,7 +12,7 @@ namespace Turismo7
         public const string Product = "Turismo7";
         // Shader preparation test.
         public const string Value = "2.2.2";
-        public const string Semantic = Value + "-rc.3-map";
+        public const string Semantic = Value + "-rc.3-pause";
         public const string Banner = Product + " " + Semantic;
     }
 }

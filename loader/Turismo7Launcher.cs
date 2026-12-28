@@ -3112,10 +3112,12 @@ namespace Turismo7
                         if (stateFile != null) {
                             string step = File.ReadAllText(stateFile).Trim();
                             int pct = ShaderStepPercent(step);
+                            var counts = step.Split(' ');
+                            string countText = pct < 0 || counts.Length < 4 ? "" : " · " + counts[1] + "/" + counts[3];
                             bool failed = step == "pending" && CatalogMenuFailed(root);
                             catalog.Text = Translate("Car and track catalog (test)") + " · " +
                                 (failed ? Translate("Menu incompatible. Catalog stopped.") : step == "done" ? Translate("Preparation completed") :
-                                 Translate("Preparation pending") + (pct < 0 ? "" : " · " + pct + "%") +
+                                 Translate("Preparation pending") + countText + (pct < 0 ? "" : " · " + pct + "%") +
                                  (step.Contains("missed ") ? Translate(" (some steps skipped)") : ""));
                         }
                         var file = Path.Combine(folder, "T7-prewarm.txt");
@@ -3187,7 +3189,7 @@ namespace Turismo7
                 };
                 shaders.Controls.Add(new SettingRow("Startup preparation", prep));
                 shaders.Controls.Add(Hint("Automatic prepares new entries and reuses compatible results. Full preparation checks all known pipelines at each start. On demand skips preparation. New content can still compile during play."));
-                var catalogHelp = Hint("Test only. Open the World Map and wait. The catalog starts automatically without choosing a car or track. Stay in the menus. Race loading may hang. After preparation, close GT7 and switch back to Automatic.");
+                var catalogHelp = Hint("Test only. Open the World Map and wait. The catalog starts automatically without choosing a car or track. Minimizing pauses new loads. Stay in the menus. Race loading may hang. After preparation, close GT7 and switch back to Automatic.");
                 shaders.Controls.Add(catalogHelp);
                 catalogHelp.Visible = prep.SelectedIndex == 4;
                 prep.SelectedIndexChanged += delegate { catalogHelp.Visible = prep.SelectedIndex == 4; };

@@ -747,6 +747,9 @@ namespace Turismo7
             if (value == 4) {
                 env["SHADGT_PREPARE_SHADERS"] = "auto";
                 env["SHADGT_PREPARE_ONE_RUN"] = "1";
+                env["SHADGT_PREPARE_BUILD_CAP"] = "16";
+                env["SHADGT_PREPARE_STEP_FLUSH"] = "1";
+                env["SHADGT_PREPARE_STEP_SETTLE_MS"] = "2000";
                 env["SHADGT_PREPARE_RECORD"] = "1";
                 env["SHADGT_MANIFEST_RECORD"] = "1";
                 env["SHADGT_PREPARE_LEAVE_OUT"] = "";

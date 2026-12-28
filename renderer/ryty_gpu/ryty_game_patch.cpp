@@ -48,6 +48,7 @@
 #include <utility>
 #include <vector>
 #include <windows.h>
+extern std::atomic<HWND> t7_catalog_window;
 #include <fmt/format.h>
 #include <xbyak/xbyak.h>
 #include <nlohmann/json.hpp>
@@ -4365,8 +4366,35 @@ constexpr const char* kWorldMapAtPlace = "requestEntitySequence Cam_Location_Non
 std::atomic<bool> g_tour_place_page{false};
 bool g_place_app_due = false;  // FIX-SGT-427: the page's own app is still to start (under g_feed.mutex)
 bool g_place_race_back = false; // FIX-SGT-427: a race from the page, the world map not back yet (same)
+bool CatalogMode() {
+    static const bool active = [] {
+        const char* mode = std::getenv("TURISMO7_SHADER_MODE");
+        return mode && std::string_view(mode) == "catalog";
+    }();
+    return active;
+}
+
+// The command thread can still run without presentations. Check the native
+// window at submission too, and leave already submitted work free to drain.
+bool CatalogSuspended() {
+    if (!CatalogMode()) return false;
+    static std::atomic<ULONGLONG> resume{0};
+    const HWND window = t7_catalog_window.load();
+    const auto now = GetTickCount64();
+    if (!window || !IsWindow(window) || IsIconic(window)) {
+        if (!resume.exchange(now + 2000))
+            std::fprintf(stderr, "[T7-MAP] paused: window minimized or unavailable\n");
+        return true;
+    }
+    auto until = resume.load();
+    if (!until) return false;
+    if (now < until || !resume.compare_exchange_strong(until, 0)) return true;
+    std::fprintf(stderr, "[T7-MAP] resumed: window restored\n");
+    return false;
+}
+
 bool TourHeldForPlace() {
-    return g_tour_place_page.load(std::memory_order_relaxed);
+    return g_tour_place_page.load(std::memory_order_relaxed) || CatalogSuspended();
 }
 constexpr double kPrepareStallSeconds = 300.0;
 bool TourFeedHasMore(); // with the feed below
@@ -4967,6 +4995,8 @@ void NoteStepActivity() {
     }
 }
 bool StepSettled() {
+    if (CatalogMode() && Vulkan::g_tour_builds_queued.load() != Vulkan::g_tour_builds_done.load())
+        return false;
     const u32 settle = PrepareStepSettleMs();
     if (settle == 0) {
         return true;
@@ -5003,6 +5033,10 @@ void FeedLocked(void* queue) {
     };
     // FEAT-SGT-325: nothing is handed over during a race; the tour goes on in the menus after it.
     // FEAT-SGT-327: nor to a released scene. FIX-SGT-360: nor in a race's app before the flag.
+    if (CatalogSuspended()) {
+        if (feed.next < feed.lines.size()) g_tour_capped.store(true);
+        return;
+    }
     if (TourInRace() || TourHeldForPlace() || (feed.queue_gone && queue == feed.queue)) { // FIX-SGT-426
         return;
     }
@@ -5022,6 +5056,10 @@ void FeedLocked(void* queue) {
     // FEAT-SGT-323: past the depth only to hand over the next load, if none is waiting yet.
     while (feed.next < feed.lines.size() &&
            (waiting() < kPrepareFeedDepth || feed.loads_handed <= feed.loads_started)) {
+        if (CatalogSuspended()) {
+            g_tour_capped.store(true);
+            return;
+        }
         const std::string& line = feed.lines[feed.next];
         // FEAT-SGT-391: the next load waits (the frame tick goes on) until the load before has
         // started and the step has settled (FIX-SGT-397); FEAT-SGT-405: the build queue needn't be
@@ -5676,7 +5714,18 @@ void WatchTourCap() {
 void PrepareWatch() {
     Common::SetCurrentThreadName("shadGT:PrepareTour");
     for (;;) {
-        Sleep(1000);
+        if (CatalogMode()) {
+            for (int i = 0; i < 4; ++i) {
+                Sleep(250);
+                const bool paused = CatalogSuspended();
+                std::scoped_lock lock{g_prepare.mutex};
+                if (paused && g_prepare.slice.open) {
+                    g_prepare.slice.last = PrepareNow();
+                    g_tour_capped.store(true);
+                }
+                if (!g_prepare_steps.waiting.empty()) SettleTourSteps(false);
+            }
+        } else Sleep(1000);
         bool read_back = false;
         {
             std::scoped_lock lock{g_prepare.mutex};
@@ -7040,7 +7089,7 @@ void RytyPrepareGpuCrash(const char* what) {
 // it, only the game's next push into a scene would (a player standing still in a menu: never).
 void RytyPrepareFrameTick() {
     NoteStepActivity(); // FIX-SGT-397: a step's builds asked for at any frame
-    if (!g_tour_capped.load(std::memory_order_relaxed) || TourOverBuildCap()) {
+    if (!g_tour_capped.load(std::memory_order_relaxed) || CatalogSuspended() || TourOverBuildCap()) {
         return;
     }
     std::unique_lock lock{g_feed.mutex, std::try_to_lock};

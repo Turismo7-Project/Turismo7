@@ -322,10 +322,13 @@ std::string ReadTourState(const std::filesystem::path& path) {
 }
 
 bool WriteTourState(const std::filesystem::path& path, const char* state) {
-    std::FILE* f = _wfopen(path.c_str(), L"wb");
+    auto tmp = path;
+    tmp += ".tmp";
+    std::FILE* f = _wfopen(tmp.c_str(), L"wb");
     if (!f) return false;
     const bool ok = std::fputs(state, f) >= 0;
-    return std::fclose(f) == 0 && ok;
+    if (std::fclose(f) != 0 || !ok) return false;
+    return MoveFileExW(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
 }
 
 // Under no lock: reads the store's folder. Returns allowed, fresh.
@@ -436,13 +439,16 @@ void NoteTourProgress(u32 upto, u32 steps, const std::vector<u32>& missed) {
                                  g_tour_progress.missed == missed)) {
         return;
     }
-    g_tour_progress = {upto, steps, missed};
     std::string text = fmt::format("pending {} of {}", upto, steps);
     if (!missed.empty()) {
         text += " missed";
         for (const u32 step : missed) text += fmt::format(" {}", step);
     }
-    WriteTourState(g_tour_state, text.c_str());
+    if (WriteTourState(g_tour_state, text.c_str())) {
+        g_tour_progress = {upto, steps, missed};
+    } else {
+        LOG_WARNING(Render_Vulkan, "T7-MAP: checkpoint write failed at {}/{}", upto, steps);
+    }
 }
 
 void SetTourStoreCheck(std::function<TourStore()> check) {
