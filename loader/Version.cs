@@ -10,9 +10,9 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        // Isolated table allocation test.
+        // Shader preparation test.
         public const string Value = "2.2.2";
-        public const string Semantic = Value + "-rc.2";
+        public const string Semantic = Value + "-rc.3";
         public const string Banner = Product + " " + Semantic;
     }
 }

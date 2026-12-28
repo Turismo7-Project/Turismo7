@@ -3032,6 +3032,39 @@ namespace Turismo7
             return (int)(100L * step / total);
         }
 
+        internal static string ArchiveDriverCache(string home)
+        {
+            string dir = Path.Combine(home, "shaders");
+            if (!Directory.Exists(dir)) return null;
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) throw new IOException(dir);
+            string backup = Path.Combine(home, "T7-cache-" + Guid.NewGuid().ToString("N"));
+            var moved = new Stack<string>();
+            try {
+                foreach (string file in Directory.GetFiles(dir)) {
+                    string name = Path.GetFileName(file);
+                    if (name != "T7-prewarm.txt" && !((name.StartsWith("CUSA24769-", StringComparison.Ordinal) || name.StartsWith("CUSA24767-", StringComparison.Ordinal)) &&
+                        (name.EndsWith(".vkpipelinecache", StringComparison.Ordinal) || name.EndsWith(".precompiled", StringComparison.Ordinal)))) continue;
+                    if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) != 0) throw new IOException(file);
+                    Directory.CreateDirectory(backup);
+                    File.Move(file, Path.Combine(backup, name));
+                    moved.Push(file);
+                }
+            } catch {
+                foreach (string file in moved) File.Move(Path.Combine(backup, Path.GetFileName(file)), file);
+                throw;
+            }
+            return moved.Count == 0 ? null : backup;
+        }
+
+        static long ShaderBytes(DirectoryInfo dir)
+        {
+            if (!dir.Exists || (dir.Attributes & FileAttributes.ReparsePoint) != 0) return 0;
+            long bytes = 0;
+            foreach (var f in dir.GetFiles()) bytes += f.Length;
+            foreach (var child in dir.GetDirectories()) bytes += ShaderBytes(child);
+            return bytes;
+        }
+
         void ShaderProgress(TableLayoutPanel page)
         {
             var box = Section(page, "Shader preparation");
@@ -3039,17 +3072,26 @@ namespace Turismo7
             var bar = new ProgressBar { Width = 320, Height = 12, Visible = false };
             box.Controls.Add(label);
             box.Controls.Add(bar);
+            var usage = Hint("");
+            DateTime measured = DateTime.MinValue;
+            box.Controls.Add(usage);
             var timer = new System.Windows.Forms.Timer { Interval = 2000 };
             Action read = delegate {
                 int value = -1;
                 bool pending = false;
                 try {
                     string folder = Path.Combine(root, "shaders");
+                    if ((DateTime.UtcNow - measured).TotalSeconds >= 30) {
+                        measured = DateTime.UtcNow;
+                        var place = new DirectoryInfo(folder);
+                        System.Threading.Tasks.Task.Factory.StartNew(() => ShaderBytes(place)).ContinueWith(t => {
+                            if (t.IsFaulted) { GC.KeepAlive(t.Exception); return; }
+                            if (!usage.IsDisposed) usage.Text = Translate("Shader storage used") + " · " + (t.Result / 1048576.0).ToString("N1") + " MiB";
+                        }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
+                    }
                     if (Directory.Exists(folder)) {
-                        var file = Directory.GetDirectories(folder, "CUSA24769*")
-                            .Select(dir => Path.Combine(dir, "rygt-prepare.txt"))
-                            .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
-                        if (file != null && new FileInfo(file).Length <= 16384) {
+                        var file = Path.Combine(folder, "T7-prewarm.txt");
+                        if (File.Exists(file) && new FileInfo(file).Length <= 16384) {
                             string line = File.ReadAllText(file).Trim();
                             value = ShaderStepPercent(line);
                             pending = line.StartsWith("pending", StringComparison.Ordinal);
@@ -3058,9 +3100,9 @@ namespace Turismo7
                 } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 bar.Visible = value >= 0;
                 if (value >= 0) bar.Value = value;
-                label.Text = pending ? Translate("Preparation pending") + (value >= 0 ? " · " + value + "%" : "")
-                    : value == 100 ? Translate("Preparation completed")
-                    : Translate("No preparation data yet. Progress appears when the game reports its steps.");
+                label.Text = pending ? Translate("Last pipeline progress") + (value >= 0 ? " · " + value + "%" : "")
+                    : value == 100 ? Translate("Last pipeline preparation completed")
+                    : Translate("No stored pipeline progress yet.");
             };
             timer.Tick += delegate { read(); };
             page.VisibleChanged += delegate {
@@ -3105,22 +3147,25 @@ namespace Turismo7
             else
             {
                 shaders = Section(shadersPage, "Compiling");
-                // FEAT-GTS-290: ryGT7 had this one on its Graphics page, off unless checked.
-                // PERF-GT7-111/117: shader pre-translation (RYGT_MANIFEST_RECORD / RYGT_MANIFEST_PRETRANSLATE).
-                AddOption(shaders, "Rebuild translated shaders in the background after a renderer update (about 30 MB a track)", "GPU", "shader_pretranslate", false);
-                // FIX-RT-022: GT Sport's option (GPU.precompile_shaders, which GT7 follows from shadGT's
-                // PERF-GT7-137): every stored pipeline is built while the splash screen shows. Off for GT7
-                // (EnsureGT7Defaults): after a driver or renderer update the splash waited 9 to 14 minutes
-                // for ~15,000 pipelines (RTX 4070), and with a warm cache races ran no smoother. It replaces
-                // the compile pack option (PERF-GT7-108), which compiled nothing: the pack holds shader
-                // object sets, and GT7 runs without shader objects.
-                AddOption(shaders, "Precompile shaders on the splash screen", "GPU", "precompile_shaders", false);
-                shaders.Controls.Add(Hint("The splash screen waits until every stored shader is built: up to 15 minutes after a driver or renderer update."));
-                // FEAT-SGT-400: the preparation tour (SHADGT_PREPARE_SHADERS). On, the launcher sets auto and
-                // the renderer runs it with a new shader store only (FEAT-SGT-322); off sets nothing. Off by
-                // default: with its code in the game, the load of a race hangs now and then.
-                AddOption(shaders, "Prepare shaders with a new shader store (experimental)", "GPU", "prepare_shaders", false);
-                shaders.Controls.Add(Hint("Behind the menus, the game loads every car and track once so dealerships and races compile no shaders later. Pauses during races. A race may hang while it loads."));
+                var prep = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 285, FlatStyle = FlatStyle.Flat };
+                prep.Items.AddRange(new object[] { "Automatic (recommended)", "All known pipelines", "On demand only" });
+                int savedMode = ReadIntSetting("GPU", "t7_shader_mode", 0);
+                prep.SelectedIndex = savedMode >= 0 && savedMode <= 2 ? savedMode : 0;
+                prep.SelectedIndexChanged += delegate {
+                    if (prep.SelectedIndex < 0) return;
+                    try { WriteSetting("GPU", "t7_shader_mode", prep.SelectedIndex); }
+                    catch (Exception e) { MessageBox.Show(this, e.Message); }
+                };
+                shaders.Controls.Add(new SettingRow("Startup preparation", prep));
+                shaders.Controls.Add(Hint("Automatic prepares new entries and reuses compatible results. Full preparation checks all known pipelines at each start. On demand skips preparation. New content can still compile during play."));
+                shaders.Controls.Add(OpenRow("Driver cache", delegate {
+                    if (busy || IsGameRunning()) { MessageBox.Show(this, Translate("Close the game first.")); return; }
+                    if (MessageBox.Show(this, Translate("Back up the driver cache and rebuild it on next use? Known shaders and saves are preserved."), "Turismo7", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    try {
+                        string backup = ArchiveDriverCache(root);
+                        MessageBox.Show(this, backup == null ? Translate("No driver cache found.") : Translate("Backup saved in") + " " + backup);
+                    } catch (Exception e) { MessageBox.Show(this, e.Message); }
+                }, "Rebuild cache"));
             }
             // What the game does while a new shader compiles during play (GPU.compile_mode): GT Sport
             // slows down by default, GT7 keeps going.

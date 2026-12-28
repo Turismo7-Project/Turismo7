@@ -738,6 +738,17 @@ namespace Turismo7
         }
 
         /// A GPU section setting from the game's settings file, or null.
+        internal static void ConfigurePreparation(ProcessStartInfo start, object setting)
+        {
+            int value;
+            if (!int.TryParse(Convert.ToString(setting), out value) || value < 0 || value > 2) value = 0;
+            var env = start.EnvironmentVariables;
+            env["TURISMO7_SHADER_MODE"] = new[] { "auto", "full", "demand" }[value];
+            foreach (var key in new[] { "PREWARM", "MANIFEST_PRETRANSLATE", "PRECOMPILE_COMPUTE",
+                                        "WARM_COMPUTE", "PRECOMPILE_ONCE" })
+                if (!env.ContainsKey("SHADGT_" + key)) env["SHADGT_" + key] = value == 2 ? "0" : "1";
+        }
+
         static object GpuSetting(string root, string key)
         {
             object value;
@@ -1744,28 +1755,11 @@ namespace Turismo7
                     // Shader cache size from the Graphics page. (FIX-RT-037: the AMD graphics fix is no
                     // longer set from the old setting; the switch stays on the Advanced page for tests.)
                     start.EnvironmentVariables["RYGT_DRIVER_CACHE_MAX_MB"] = DriverCacheMaxMb(root).ToString();
-                    // PERF-GT7-111/117 from the Graphics page: each shader translation leaves a record
-                    // (shaders\<serial>.manifest) and its code (shaders\<serial>.capture, this PC's only);
-                    // at start, the ones the shader store lacks (after a renderer update) are translated
-                    // again in the background, so the races after an update start as warm ones.
-                    // Only when checked (like the compile pack below): a launcher script that
-                    // sets them itself keeps its setting.
-                    if (GpuSetting(root, "shader_pretranslate") is bool && (bool)GpuSetting(root, "shader_pretranslate"))
-                    {
-                        start.EnvironmentVariables["RYGT_MANIFEST_RECORD"] = "1";
-                        start.EnvironmentVariables["RYGT_MANIFEST_PRETRANSLATE"] = "1";
-                    }
                     // FIX-GT7-269
                     if (!start.EnvironmentVariables.ContainsKey("SHADGT_DLSSG_FRAMES"))
                         start.EnvironmentVariables["SHADGT_DLSSG_FRAMES"] = DlssgFrames(root).ToString();
                     if (!start.EnvironmentVariables.ContainsKey("SHADGT_UPSCALE_QUALITY"))
                         start.EnvironmentVariables["SHADGT_UPSCALE_QUALITY"] = GpuSetting(root, "upscale_quality") as string ?? "auto";
-                    // FEAT-SGT-400 from the Shaders page: the preparation tour. On, the renderer runs it with a
-                    // new shader store only (FEAT-SGT-322); off sets nothing, which is off, so the Advanced page
-                    // can still force it on.
-                    if (GpuSetting(root, "prepare_shaders") is bool && (bool)GpuSetting(root, "prepare_shaders") &&
-                        !start.EnvironmentVariables.ContainsKey("SHADGT_PREPARE_SHADERS"))
-                        start.EnvironmentVariables["SHADGT_PREPARE_SHADERS"] = "auto";
                     // FEAT-RT-318: keep both Turismo7 texture bias aliases in sync with Picture settings.
                     PictureSettings.Apply(GameKind.GT7, key => GpuSetting(root, key), start.EnvironmentVariables);
                     ConfigureTextureDetail(start, root);
@@ -1783,6 +1777,9 @@ namespace Turismo7
                     TrophyStore.ApplyEnvironment(root, start);
                     var customEnv = new Settings(GameInfo.GT7.IniPath(root)).Env;
                     ConfigureDisplayLaunch(start, root, GameInfo.GT7, customEnv);
+                    ConfigurePreparation(start, GpuSetting(root, "t7_shader_mode"));
+                    AppendSetupLog(root, GameInfo.GT7.TitleId, "T7-SHADER mode=" + start.EnvironmentVariables["TURISMO7_SHADER_MODE"] +
+                        " prewarm=" + start.EnvironmentVariables["SHADGT_PREWARM"]);
                     start.EnvironmentVariables["TURISMO7_LANGUAGE"] = state.Language;
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.

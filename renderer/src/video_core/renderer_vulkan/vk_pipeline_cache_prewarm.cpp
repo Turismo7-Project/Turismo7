@@ -287,6 +287,11 @@ void PipelineCache::LoadPrecompiled() {
                                 : "The graphics driver or the settings changed: all shaders are built once");
         return;
     }
+    if (std::getenv("TURISMO7_SHADER_MODE") &&
+        (!record->holding || now_holding < record->holding)) {
+        LOG_WARNING(Render_Vulkan, "Turismo7: cache coverage uncertain, preparing stored pipelines");
+        return;
+    }
     SetPrecompileReason("Shaders that are new or not built yet are built once");
     std::scoped_lock lk{precompiled_mutex};
     precompiled.reserve(record->names.size());
@@ -468,7 +473,11 @@ void PipelineCache::PrewarmRead(std::stop_token stop) {
             known.swap(precompiled);
         }
         const size_t listed = keys.size();
-        const u64 keep = PrecompileKeep();
+        const char* mode = std::getenv("TURISMO7_SHADER_MODE");
+        const bool smart = mode && std::string_view(mode) == "auto";
+        // Change scheduling only. Keep live pipeline residency unchanged.
+        const u64 keep = smart ? 0 : PrecompileKeep();
+        if (mode && std::string_view(mode) == "full") known.clear();
         // PERF-GT7-806
         static const bool stored_lane = [] {
             const char* env = std::getenv("SHADGT_STORED_LANE");
@@ -503,6 +512,11 @@ void PipelineCache::PrewarmRead(std::stop_token stop) {
 #ifndef NDEBUG
     prewarm_total = keys.size();
 #endif
+    if (std::getenv("TURISMO7_SHADER_MODE") && !driver_cache_path.empty()) {
+        std::ofstream status{driver_cache_path.parent_path() / "T7-prewarm.txt"};
+        if (keys.empty()) status << "done";
+        else status << "pending 0 of " << keys.size();
+    }
     g_precompile_total = keys.size(); // PERF-098
     g_precompile_done = 0;
     LOG_WARNING(Render_Vulkan, "PERF-038: building {} stored pipelines in the background",
@@ -689,6 +703,18 @@ void PipelineCache::IdlePrewarm(bool splash) {
         static T7Progress::Watch watch;
         const auto now = steady_clock::now();
         const auto progress = GetPrecompileProgress();
+        if (progress.total && !driver_cache_path.empty() && std::getenv("TURISMO7_SHADER_MODE")) {
+            static auto next_report = steady_clock::time_point{};
+            static bool finished = false;
+            const bool done = prewarm_reader_done && !progress.active;
+            if (!finished && (done || now >= next_report)) {
+                std::ofstream status{driver_cache_path.parent_path() / "T7-prewarm.txt"};
+                if (done) status << "done";
+                else status << "pending " << progress.done << " of " << progress.total;
+                finished = done && status.good();
+                next_report = now + seconds(1);
+            }
+        }
         const auto translation = GetPretranslateProgress();
         const auto compute = GetComputeAheadProgress();
         // A pending translation alone is not a heartbeat. Only actual advances reset the timer.
