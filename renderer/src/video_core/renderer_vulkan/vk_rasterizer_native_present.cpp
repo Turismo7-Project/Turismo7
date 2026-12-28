@@ -117,6 +117,7 @@ void NativeRenderer::Splice(std::source_location where) {
     }
     {
         std::scoped_lock chunk_lock{chunk_mutex};
+        s.table_window = {};
         RetireUploadChunks(s.chunks, retiring_chunks, s.chunk_used, tick, ChunkSize());
     }
     UploadMemoFor(this).Clear(); // bindings expire before upload chunks can be recycled

@@ -1216,6 +1216,7 @@ void NativeRenderer::SpliceStream(Stream& s, u64 tick) {
             retiring_chunks.push_back(std::move(chunk));
         }
     }
+    s.table_window = {};
     s.chunks.clear();
     s.chunk_used = 0;
     LeaveBindPart(s, tick);

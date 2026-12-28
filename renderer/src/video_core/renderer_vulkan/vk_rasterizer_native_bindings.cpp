@@ -4127,16 +4127,10 @@ bool NativeRenderer::UploadTables(DrawBindings& b, std::span<const std::vector<u
     namespace Backend = Shader::Backend;
     Stream& s = Ctx().stream;
     BindlessHeap* const heap = BindlessHeap::Get(r.instance.GetDevice());
-    // The tables go to the open list's upload chunk and are read as uniform buffers: a window
-    // slot covers 64 KB of the chunk from a 32 KB step, so a table up to 32 KB fits in the
-    // window of its start. A thread keeps its window while the list and the chunk stay.
-    struct OpenWindow {
-        VkBuffer buffer = VK_NULL_HANDLE;
-        u64 index = ~0ull;
-        u64 tick = 0;
-        u32 slot = 0;
-    };
-    static thread_local OpenWindow window;
+    // Reserve the entire range so unrelated uploads cannot consume the next row.
+    // The stream drops its cursor when its chunks retire. Keep the original GPU fence.
+    static_assert(TableWindowCursor::Capacity == BindlessHeap::WindowBytes);
+    auto& window = s.table_window;
     const u64 list_tick = r.scheduler.CurrentTick() + 1;
     for (u32 set = 0; set < Backend::MaxDescriptorSets; ++set) {
         if (!(used & (1u << set))) continue;
@@ -4150,32 +4144,30 @@ bool NativeRenderer::UploadTables(DrawBindings& b, std::span<const std::vector<u
             b.failed = true;
             return false;
         }
-        const auto [buffer, offset, data] = Allocate(bytes, 16);
-        if (!data) {
-            b.failed = true;
-            return false;
-        }
-        std::memcpy(data, tables[set].data(), bytes);
-        const u64 index = offset / BindlessHeap::WindowStride;
-        if (window.buffer != VkBuffer(buffer) || window.index != index || window.tick != list_tick) {
-            const u64 start = index * BindlessHeap::WindowStride;
-            // Allocate took the table from the stream's newest chunk.
-            const u64 whole = s.chunks.empty() ? 0 : s.chunks.back().buffer->Size();
-            const u64 range = std::min<u64>(BindlessHeap::WindowBytes,
-                                            whole > start ? whole - start : offset + bytes - start);
-            const u32 slot = heap->TableWindow(buffer, start, range, list_tick,
+        if (!window.Fits(list_tick, bytes)) {
+            const auto [buffer, offset, data] =
+                Allocate(BindlessHeap::WindowBytes, 256); // Vulkan uniform buffer alignment
+            if (!data) {
+                b.failed = true;
+                return false;
+            }
+            const u32 slot = heap->TableWindow(buffer, offset, BindlessHeap::WindowBytes, list_tick,
                                                [this](u64 tick) { return r.scheduler.IsFree(tick); });
             if (slot == 0) {
+                // Nothing was published. Retry in this same range instead of growing the stream.
+                s.chunk_used = offset;
                 static std::atomic<u32> logged{};
                 if (logged.fetch_add(1) < 4) {
-                    LOG_ERROR(Render_Vulkan, "FEAT-SGT-082: no table window slot left");
+                    LOG_ERROR(Render_Vulkan, "FEAT-SGT-082: no table window slot left, tick {}, table bytes {}, previous window used {}",
+                              list_tick, bytes, window.used);
                 }
                 b.failed = true;
                 return false;
             }
-            window = {VkBuffer(buffer), index, list_tick, slot};
+            window = {data, list_tick, slot, 0};
         }
-        const u64 in_window = offset - index * BindlessHeap::WindowStride;
+        const u64 in_window = window.Take(bytes);
+        std::memcpy(window.data + in_window, tables[set].data(), bytes);
         b.push.SetBindlessTable(set, u64(window.slot) | (in_window << 32));
     }
     return true;
@@ -4230,14 +4222,9 @@ u32 NativeRenderer::KeptAllocate(u32 bytes) {
         }
         page.handle = vk::Buffer{Handle<VkBuffer_T>(page.buffer->NativeHandle())};
         page.mapped = static_cast<u8*>(page.buffer->Mapped());
-        for (u32 w = 0; w < page.windows.size(); ++w) {
-            const u64 start = u64(w) * BindlessHeap::WindowStride;
-            page.windows[w] = heap->KeptWindow(
-                page.handle, start, std::min<u64>(BindlessHeap::WindowBytes, RetainedArena::PageBytes - start));
-            if (page.windows[w] == 0) {
-                ++a.refused; // (the window slots already taken stay unused)
-                return ~0u;
-            }
+        if (!heap->KeptWindows(page.handle, RetainedArena::PageBytes, page.windows)) {
+            ++a.refused;
+            return ~0u;
         }
         a.pages.push_back(std::move(page));
         a.bump = 0;

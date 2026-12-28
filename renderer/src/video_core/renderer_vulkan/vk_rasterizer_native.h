@@ -1,3 +1,4 @@
+#include "video_core/renderer_vulkan/table_window_cursor.h"
 #include "video_core/renderer_vulkan/per_frame_shadow.h"
 #include "common/read_once.h"
 #include "shader_recompiler/gt7_map.h"
@@ -649,6 +650,7 @@ private:
         } level_run;
         std::vector<Chunk> chunks;
         u64 chunk_used = 0;
+        TableWindowCursor table_window{};
         u64 upload_incarnation = 1;
         // Flattened user data is read-only. Keep the last immutable upload for each
         // stage until this command list retires; compare bytes, never just addresses.

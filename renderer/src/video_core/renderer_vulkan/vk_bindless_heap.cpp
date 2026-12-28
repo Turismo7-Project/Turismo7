@@ -1,3 +1,4 @@
+#include "video_core/renderer_vulkan/table_window_cursor.h"
 // SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
@@ -423,23 +424,29 @@ bool BindlessHeap::SlotsHold(u64 sequence) const {
            drop_sequence.load(std::memory_order_acquire) == sequence;
 }
 
-u32 BindlessHeap::KeptWindow(vk::Buffer buffer, u64 offset, u64 range) {
+bool BindlessHeap::KeptWindows(vk::Buffer buffer, u64 bytes, std::span<u32> slots_out) {
     std::scoped_lock lock{mutex};
-    const u32 slot = Allocate(Window, 0, [](u64) { return false; });
-    if (slot == 0) {
+    // Retiring slots are not available. Hold the same lock through the entire reservation.
+    if (bytes != slots_out.size() * WindowStride ||
+        !CanReserveTablePage(free[Window].size(), next[Window], Capacity[Window], slots_out.size())) {
         ++stats.full;
-        return 0;
+        return false;
     }
-    const vk::DescriptorBufferInfo info{buffer, offset, range};
-    const vk::WriteDescriptorSet write{.dstSet = set,
-                                       .dstBinding = u32(Window),
-                                       .dstArrayElement = slot,
-                                       .descriptorCount = 1,
-                                       .descriptorType = Types[Window],
-                                       .pBufferInfo = &info};
-    device.updateDescriptorSets(1u, &write, 0, nullptr);
-    ++stats.written;
-    return slot;
+    u64 offset = 0;
+    for (auto& slot : slots_out) {
+        slot = Allocate(Window, 0, [](u64) { return false; });
+        const vk::DescriptorBufferInfo info{buffer, offset, std::min<u64>(WindowBytes, bytes-offset)};
+        const vk::WriteDescriptorSet write{.dstSet = set,
+                                           .dstBinding = u32(Window),
+                                           .dstArrayElement = slot,
+                                           .descriptorCount = 1,
+                                           .descriptorType = Types[Window],
+                                           .pBufferInfo = &info};
+        device.updateDescriptorSets(1u, &write, 0, nullptr);
+        ++stats.written;
+        offset += WindowStride;
+    }
+    return true;
 }
 
 BindlessHeap::Stats BindlessHeap::TakeStats() {

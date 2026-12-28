@@ -1373,6 +1373,7 @@ void NativeRenderer::SubmitAsync() {
     }
     {
         std::scoped_lock chunk_lock{chunk_mutex};
+        s.table_window = {};
         RetireUploadChunks(s.chunks, retiring_chunks, s.chunk_used, tick, ChunkSize());
     }
     if (Ctx().snapshot_upload_memo) Ctx().snapshot_upload_memo->Clear();
