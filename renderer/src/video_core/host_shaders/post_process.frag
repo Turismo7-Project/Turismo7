@@ -284,6 +284,17 @@ void main() {
             color_linear.rgb *= mapped / peak;
         }
     }
+    if (!bar && pp.hdr == 0u && pp.hdr_saturation < 0.0) {
+        // Boost muted paint and scenery only. Bound chroma at both gamut
+        // edges so saturated tail lights and white glints retain their hue.
+        vec3 c = clamp(color_linear.rgb, 0.0, 1.0);
+        float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float lo = min(c.r, min(c.g, c.b));
+        float hi = max(c.r, max(c.g, c.b));
+        float boost = 0.22 * (1.0 - smoothstep(0.15, 0.70, hi - lo));
+        float room = min(lo / max(y - lo, 0.0001), (1.0 - hi) / max(hi - y, 0.0001));
+        color_linear.rgb = c + min(boost, room) * (c - y);
+    }
     if (pp.hud != 0u && !bar) {
         // Where on the 16:9 HUD this pixel shows: a placed piece's, else the centred HUD's
         // (but not what a piece shows elsewhere).

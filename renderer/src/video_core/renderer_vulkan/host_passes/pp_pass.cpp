@@ -869,6 +869,15 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         settings.sdr_input = frame.is_hdr && !settings.hdr ? 1 : 0;
         settings.hdr = frame.is_hdr ? 1 : 0;
         dlss_sharpening = dlss_scaled ? sharpening : 0.0f;
+        static const bool fidelity = [] {
+            const char* value = std::getenv("TURISMO7_FIDELITY");
+            return value && *value == '1';
+        }();
+        if (fidelity && !frame.is_hdr && RytyGtsInRace()) {
+            // SDR does not otherwise use the HDR saturation constant.
+            settings.hdr_saturation = -1.0f;
+            if (!dlss_scaled) dlss_sharpening = 0.24f;
+        }
     }
 #endif
     float side_dim = 1.0f;

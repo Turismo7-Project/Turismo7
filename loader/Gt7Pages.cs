@@ -753,12 +753,13 @@ namespace Turismo7
                 };
                 box.Controls.Add(new SettingRow(label,combo));
             };
-            add("t7_profile","Graphics profile",new[]{"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom"},0);
+            add("t7_profile","Graphics profile",new[]{"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom","Fidelity"},0);
             add("t7_af","Anisotropic filtering",new[]{"Follow profile","Game default","4x","8x","16x"},0);
             add("t7_highlights","SDR highlight reduction",new[]{"Off","Moderate","Strong"},1);
             add("t7_tone","SDR color",new[]{"Original","Soft contrast","Warm contrast"},0);
             add("t7_wide","FSR 3.1 at 2560 x 1080",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)"},0);
             add("t7_parallel","Parallel Vulkan recording",new[]{"Off","Experimental"},0);
+            box.Controls.Add(Hint("Fidelity uses Ultra settings with richer SDR race colors and native sharpening. FPS may drop."));
             box.Controls.Add(Hint("Profiles override shadows, reflections, texture bias and detail at launch. Custom keeps your settings. Adaptive uses the last measured race at the next launch."));
             box.Controls.Add(Hint("Wide FSR requires FSR 3.1, SDR and frame generation off. Parallel recording may cause artifacts. Car reflections above 256 require Pro mode."));
             int fps=PreviousRaceFps(root);
@@ -801,12 +802,13 @@ namespace Turismo7
             Func<string,int,int> choice=delegate(string key,int max){
                 int i;return int.TryParse(Convert.ToString(get(key)),out i)&&i>=0&&i<=max?i:0;
             };
-            int profile=choice("t7_profile",5),af=choice("t7_af",4),wide=choice("t7_wide",3);
+            int profile=choice("t7_profile",6),af=choice("t7_af",4),wide=choice("t7_wide",3);
             int gb=InstalledVramGb(),threads=Environment.ProcessorCount,fps=PreviousRaceFps(home);
             Size output=OutputSize(get);
-            int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile;
+            int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile==6?4:profile;
             var e=start.EnvironmentVariables;
             e["TURISMO7_GRAPHICS"]=tier.ToString();
+            e["TURISMO7_FIDELITY"]=profile==6?"1":"0";
             e["TURISMO7_SDR_HIGHLIGHTS"]=get("t7_highlights")==null?"1":choice("t7_highlights",2).ToString();
             e["TURISMO7_SDR_TONE"]=choice("t7_tone",2).ToString();
             if(tier!=5) {
@@ -838,7 +840,7 @@ namespace Turismo7
                 e["SHADGT_PARALLEL_WORKERS"]=Math.Max(1,Math.Min(4,threads/4)).ToString();
             }
             AppendSetupLog(home,GameInfo.GT7.TitleId,"T7-GFX profile="+profile+" tier="+tier+" previousFPS="+fps+
-                " threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" highlights="+e["TURISMO7_SDR_HIGHLIGHTS"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
+                " fidelity="+e["TURISMO7_FIDELITY"]+" shadows="+e["SHADGT_GT7_SHADOW_MAP_SIZE"]+" wet="+e["SHADGT_GT7_WET_MIRROR_SMOOTH"]+" cube="+e["SHADGT_GT7_CUBE_PIXELS"]+" threads="+threads+" memoryGB="+gb+" AF="+e["SHADGT_ANISOTROPY"]+" highlights="+e["TURISMO7_SDR_HIGHLIGHTS"]+" SDR="+e["TURISMO7_SDR_TONE"]+" FSR="+e["T7_FSR_MODE"]);
         }
 
         internal static void ConfigurePreparation(ProcessStartInfo start, object setting)
