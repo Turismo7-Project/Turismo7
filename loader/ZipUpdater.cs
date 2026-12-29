@@ -21,6 +21,7 @@ namespace Turismo7
         const string InvalidPackage = "This is not a valid Turismo7 Windows release package.";
         static readonly string[] UserPaths = {
             "user/accounts", "user/savedata", "user/custom_configs", "user/input_config", "user/users.json",
+            "ryty-input.ini", "ryty-wheel.ini", "CUSA24769.ryty-wheel.ini", "CUSA24767.ryty-wheel.ini", "CUSA03220.ryty-wheel.ini",
             "launcher/profiles", "Turismo7-Launcher.ini", "RyGT-Launcher.ini",
             "CUSA24769.Turismo7.ini", "CUSA03220.Turismo7.ini", "CUSA24769.RyGT.ini",
             "CUSA03220.RyGT.ini", "RyGT.ini", "RyGT7.ini"

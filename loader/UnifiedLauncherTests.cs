@@ -1958,6 +1958,31 @@ namespace Turismo7
             Check(new Wheel(folder, GameInfo.GT7).Smoothing == 40, "Smoothing is saved and read back");
         }
 
+        static void WheelRestart(string root)
+        {
+            string dir = Path.Combine(root, "wheel-restart");
+            Directory.CreateDirectory(dir);
+            var wheel = new Wheel(dir, GameInfo.GT7);
+            wheel.OnProbeLine("device 1 x x 1 1 x x x USB Wheel");
+            wheel.OnProbeLine("state 1 0 - -");
+            wheel.StartDetect(wheel.RowOf("Steering"));
+            wheel.OnProbeLine("state 1 30000 - -");
+            Check(wheel.StepDetect(), "Steering detected");
+            wheel.Rotation = 720;
+            wheel.Gain = 81;
+            wheel.Save();
+            wheel.Gain = 83;
+            wheel.Save();
+            var next = new Wheel(dir, GameInfo.GT7);
+            next.OnProbeLine("device 2 x x 1 1 x x x Different Wheel");
+            next.OnProbeLine("device 7 x x 1 1 x x x USB Wheel");
+            next.OnProbeLine("state 2 -30000 - -");
+            next.OnProbeLine("state 7 30000 - -");
+            var row = next.RowOf("Steering");
+            Check(row.DeviceName == "USB Wheel" && next.Live(row) > 800, "Steering stays on the same wheel");
+            Check(next.Rotation == 720 && next.Gain == 83, "Wheel settings survive restart");
+        }
+
         static void WheelBindingChecks(string root)
         {
             var folder = Path.Combine(root, "wheel-bindings");
@@ -2367,6 +2392,7 @@ namespace Turismo7
                 DistributionChecks(root);
                 SettingsChecks(root);
                 WheelSettingsChecks(root);
+                WheelRestart(root);
                 WheelBindingChecks(root);
                 SimucubeChecks(root);
                 PowerPackChecks(root);

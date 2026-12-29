@@ -247,7 +247,7 @@ namespace Turismo7
             }
         }
 
-        void OnProbeLine(string line)
+        internal void OnProbeLine(string line)
         {
             var parts = line.Split(new[] { ' ' }, 10);
             lock (Gate)
@@ -498,8 +498,9 @@ namespace Turismo7
             var row = detecting;
             detecting = null;
             row.Source = source;
-            var primary = Primary();
-            row.DeviceName = primary != null && primary.Instance == device.Instance ? null : device.Name;
+            // SDL instance IDs and enumeration order can change after a reboot.
+            string name = (device.Name ?? "").Trim();
+            row.DeviceName = name.Length == 0 || name.IndexOfAny(new[] { '#', ';', '\r', '\n' }) >= 0 ? null : name;
             row.Invert = false;
             Status = row.Label + ": " + Describe(row) + ".";
         }
@@ -644,6 +645,19 @@ namespace Turismo7
             return line;
         }
 
+        static void SaveLines(string path, List<string> lines)
+        {
+            if (File.Exists(path) && File.ReadAllLines(path).SequenceEqual(lines)) return;
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                File.WriteAllLines(temp, lines, new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(temp, path, null);
+                else File.Move(temp, path);
+            }
+            finally { if (File.Exists(temp)) File.Delete(temp); }
+        }
+
         public void Save()
         {
             // ryty-input.ini. While the file is still ours, the rows' lines keep their original
@@ -706,9 +720,9 @@ namespace Turismo7
                 }
                 // FIX-RT-067: the next normal save must start from what this one wrote, or it
                 // matches the old OwnedLine, keeps the stale line and appends the new one again.
+                SaveLines(inputPath, kept);
                 lastWritten = new List<string>(kept);
                 originalLines = new List<string>(kept);
-                File.WriteAllLines(inputPath, kept, new UTF8Encoding(false));
             }
             else
             {
@@ -799,7 +813,7 @@ namespace Turismo7
                 appendBlock = block;
                 inputLines.AddRange(block);
                 lastWritten = inputLines;
-                File.WriteAllLines(inputPath, inputLines, new UTF8Encoding(false));
+                SaveLines(inputPath, inputLines);
             }
 
             // ryty-wheel.ini: the settings edited here are replaced in place; others stay.
@@ -828,7 +842,7 @@ namespace Turismo7
                 written.Add(match);
             }
             foreach (var pair in values) if (!written.Contains(pair.Key)) lines.Add(pair.Key + " = " + pair.Value);
-            File.WriteAllLines(wheelPath, lines, new UTF8Encoding(false));
+            SaveLines(wheelPath, lines);
         }
     }
 }

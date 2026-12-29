@@ -305,18 +305,14 @@ bool write_blob(const std::filesystem::path& path, const void* data, std::size_t
             file.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
         }
         file.flush();
+        file.close();
         if (!file) {
             return false;
         }
     }
     error.clear();
     std::filesystem::rename(temporary, path, error);
-    if (error) {
-        std::error_code ignored;
-        std::filesystem::remove(path, ignored);
-        error.clear();
-        std::filesystem::rename(temporary, path, error);
-    }
+    // Never remove the previous save on a failed replacement (e.g. sharing violation).
     std::error_code leftovers;
     std::filesystem::remove(temporary, leftovers);
     return !error;
@@ -1102,6 +1098,24 @@ int set_memory_internal(const SaveDataMemorySet2* set_param) {
     }
     updated.param.mtime = static_cast<std::int64_t>(std::time(nullptr));
     updated.dirty = true;
+    // GT7 closes the process without a final sync. Acknowledge a memory update
+    // only after the new snapshot is on disk. The state mutex serializes sync,
+    // commit and set. Keep the original asynchronous path for GT Sport.
+    const auto serial = save_root().parent_path().filename();
+    if (serial == "CUSA24769" || serial == "CUSA24767") {
+        const auto directory = memory_directory(set_param->user_id, set_param->slot_id);
+        if (!write_blob(directory / "memory.dat", updated.data.data(), updated.data.size())) {
+            std::fprintf(stderr, "[SAVEDATA:core] GT7 memory replacement failed, previous file retained\n");
+            return SD_ERROR_INTERNAL;
+        }
+        it->second = std::move(updated);
+        if (!write_blob(save_param_path(directory), &it->second.param, sizeof(it->second.param))) {
+            std::fprintf(stderr, "[SAVEDATA:core] GT7 parameter write failed\n");
+            return SD_ERROR_INTERNAL;
+        }
+        it->second.dirty = false;
+        return SD_OK;
+    }
     it->second = std::move(updated);
     // On a PS4 a memory save's set reaches storage by itself; GT Sport never calls the sync
     // (or a commit), so nothing it saved survived a restart. A copy is written on a background
