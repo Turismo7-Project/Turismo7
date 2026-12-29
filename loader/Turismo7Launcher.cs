@@ -673,7 +673,7 @@ namespace Turismo7
             }
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var r = new RectangleF(1f, 1f, button.Width - 2f, button.Height - 2f);
-            float corner=Math.Min(7f,r.Height/2);
+            float corner=Math.Min(14f,r.Height/2);
             using(var surface=RoundedRect(r,corner)){
                 if(!accent && !play && !icon && button.Enabled)
                     Glass(g,surface,fill.IsEmpty ? Color.FromArgb(155,45,45,47) : fill,hover?52:28);
@@ -1186,15 +1186,22 @@ namespace Turismo7
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (active || hover || (Focused && ShowFocusCues))
             {
-                using(var surface=new SolidBrush(active?Dark.Field:Dark.Card))
-                    g.FillRectangle(surface,ClientRectangle);
-                if(active)using(var line=new SolidBrush(Dark.Apex))
-                    g.FillRectangle(line,0,Height-3,Width,3);
-                if(Focused && ShowFocusCues)
-                    ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,Width-6,Height-7),Dark.Text,Dark.Field);
+                var box=new RectangleF(1.5f,2.5f,Width-3,Height-5);
+                using(var shape=Dark.RoundedRect(box,box.Height/2))
+                using(var surface=new LinearGradientBrush(box,active?Color.White:Dark.ButtonHover,
+                    active?Color.FromArgb(202,202,205):Dark.Card,90f))
+                using(var rim=new Pen(Focused && ShowFocusCues?Dark.Text:active?Dark.Apex:Dark.Border)){
+                    g.FillPath(surface,shape);
+                    g.DrawPath(rim,shape);
+                }
+                if(Focused && ShowFocusCues){
+                    using(var focus=new Pen(active?Dark.Back:Dark.Text){DashStyle=DashStyle.Dot})
+                    using(var inner=Dark.RoundedRect(new RectangleF(4,5,Width-8,Height-10),(Height-10)/2f))
+                        g.DrawPath(focus,inner);
+                }
             }
             TextRenderer.DrawText(g,Text,Font,ClientRectangle,
-                active || hover ? Dark.Text : Color.FromArgb(216,216,218),CaptionFlags);
+                active?Dark.Back:hover?Dark.Text:Color.FromArgb(216,216,218),CaptionFlags);
         }
 
         internal const TextFormatFlags CaptionFlags = TextFormatFlags.HorizontalCenter |
@@ -1206,7 +1213,7 @@ namespace Turismo7
             int room=bar.ClientSize.Width-bar.Padding.Horizontal-2;
             var widths=tabs.Select(t=>TextRenderer.MeasureText(t.Text,t.Font,Size.Empty,CaptionFlags).Width).ToArray();
             int h=Math.Max(40,tabs.Max(t=>t.Font.Height)+18);
-            int pad=Math.Max(10,Math.Min(26,(room-widths.Sum())/tabs.Length-4));
+            int pad=Math.Max(14,Math.Min(26,(room-widths.Sum())/tabs.Length-4));
             int rows=0;
             bar.SuspendLayout();
             try {
@@ -1338,23 +1345,32 @@ namespace Turismo7
             float inset=pressing?3f:1.5f;
             var box=new RectangleF(inset,inset,Width-2*inset,Height-2*inset);
             if(box.Width<=0 || box.Height<=0)return;
-            using(var shape=Dark.RoundedRect(box,10))
-            using(var fill=new SolidBrush(Anim.Mix(Color.FromArgb(19,19,20),Dark.Field,motion)))
-            using(var edge=new Pen(Focused && ShowFocusCues?Dark.Text:Enabled?Dark.Apex:Dark.Border,2f)){
-                g.FillPath(fill,shape);
-                g.DrawPath(edge,shape);
+            float u=Enabled?motion:0;
+            using(var shape=Dark.RoundedRect(box,box.Height/2)){
+                Dark.Glass(g,shape,Anim.Mix(Color.FromArgb(232,12,12,13),Color.FromArgb(245,46,46,48),u),37);
+                var state=g.Save();
+                g.SetClip(shape,CombineMode.Intersect);
+                float end=49+u*6;
+                using(var edge=new SolidBrush(Enabled?Color.FromArgb(241,241,242):Dark.Disabled))
+                    g.FillPolygon(edge,new[]{new PointF(0,0),new PointF(end+11,0),new PointF(end-11,Height),new PointF(0,Height)});
+                for(int k=0;k<3;k++){
+                    float x=end+8+k*(6+u);
+                    using(var stripe=new Pen(Color.FromArgb((int)((145+90*u)*(1-k*.29f)),255,255,255),3))
+                        g.DrawLine(stripe,x+11,0,x-11,Height);
+                }
+                g.Restore(state);
+                using(var line=new Pen(Focused && ShowFocusCues?Color.White:Color.FromArgb(160,215,215,217),Focused && ShowFocusCues?2f:1f))
+                    g.DrawPath(line,shape);
             }
-            var flags=SettingsTab.CaptionFlags;
-            string caption=Text.ToUpperInvariant();
-            int span=TextRenderer.MeasureText(caption,Font,Size.Empty,flags).Width;
-            int shift=span+56<Width?12:0;
-            if(shift!=0){
-                float x=(Width-span)/2f-10+motion*3,y=Height/2f;
-                using(var ink=new SolidBrush(Enabled?Dark.Apex:Dark.Disabled))
-                    g.FillPolygon(ink,new[]{new PointF(x,y-8),new PointF(x+12,y),new PointF(x,y+8)});
-            }
-            TextRenderer.DrawText(g,caption,Font,new Rectangle(shift*2,0,Width-shift*2,Height),
-                Enabled?Dark.Text:Dark.Disabled,flags);
+            float cx=27+u*4,cy=Height/2f;
+            using(var pen=new Pen(Dark.Back,3.2f){LineJoin=LineJoin.Round})
+                g.DrawLines(pen,new[]{new PointF(cx-5,cy-8),new PointF(cx+4,cy),new PointF(cx-5,cy+8)});
+            var label=new Rectangle(78,0,Width-94,Height);
+            string title=Text.ToUpperInvariant();
+            string spaced=Dark.Spaced(title);
+            if(TextRenderer.MeasureText(spaced,Font).Width<=label.Width)title=spaced;
+            TextRenderer.DrawText(g,title,Font,label,Enabled?Dark.Text:Dark.Disabled,
+                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1367,7 +1383,7 @@ namespace Turismo7
             Color fill=!Enabled?Dark.Panel:pressing?Dark.ButtonDown:hover?Dark.ButtonHover:Dark.Card;
             Color text = Enabled ? Dark.Text : Dark.Disabled;
             var bounds = new RectangleF(1f, 1f, Width - 2f, Height - 2f);
-            using (var shape = Dark.RoundedRect(bounds, Math.Min(7f,bounds.Height/2)))
+            using (var shape = Dark.RoundedRect(bounds, Math.Min(20f,bounds.Height/2)))
             using (var brush = new SolidBrush(fill))
             using (var pen = new Pen(Focused && ShowFocusCues ? Dark.Text : Primary && Enabled ? fill : Dark.Border))
             {
@@ -1394,12 +1410,52 @@ namespace Turismo7
         readonly List<Image> pictures;
         readonly HomeButton play, settings;
         readonly System.Windows.Forms.Timer ticker;
+        readonly System.Windows.Forms.Timer lights=new System.Windows.Forms.Timer { Interval=33 };
+        readonly Stopwatch lightClock=new Stopwatch();
+        public bool InForeground;
+        public void SyncLights(){
+            if(IsDisposed || Disposing)return;
+            bool run=InForeground && Visible && IsHandleCreated && play.Enabled && pictures.Count>0 &&
+                SystemInformation.IsMenuAnimationEnabled && !SystemInformation.TerminalServerSession;
+            lights.Enabled=run;
+            if(run)lightClock.Start();else lightClock.Stop();
+        }
+
+        // Vanishing point between the two cars. Trails accelerate toward the viewer.
+        internal static void RoadLights(Graphics g,Rectangle area,double seconds){
+            if(area.Width<2 || area.Height<2)return;
+            var state=g.Save();
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            for(int i=0;i<20;i++){
+                double phase=(seconds*(.26+.037*(i%6))+i*.618034)%1;
+                float depth=(float)(phase*phase);
+                float dir=i%2==0?1:-1;
+                float x=area.Width*(.565f+dir*(.10f+.70f*depth));
+                float y=area.Height*(.45f+(.13f+.057f*(i%7))*depth);
+                float length=area.Width*(.012f+.18f*depth);
+                var start=new PointF(x-dir*length,y-length*.24f);
+                var end=new PointF(x,y);
+                var hue=i%3==0?Color.FromArgb(255,77,30):Color.FromArgb(255,202,114);
+                int alpha=(int)(155*Math.Sin(phase*Math.PI));
+                using(var beam=new LinearGradientBrush(start,end,Color.FromArgb(0,hue),Color.FromArgb(alpha,hue)))
+                using(var core=new Pen(beam,.65f+depth*2))
+                using(var glow=new LinearGradientBrush(start,end,Color.FromArgb(0,hue),Color.FromArgb(alpha/7,hue)))
+                using(var halo=new Pen(glow,4+depth*10)){
+                    g.DrawLine(halo,start,end);
+                    g.DrawLine(core,start,end);
+                }
+            }
+            g.Restore(state);
+        }
+
         readonly Font statusFont = Dark.Semibold(10.5f);
         readonly Font captionFont = Dark.Semibold(10f);
         readonly Font versionFont = Dark.Ui(9f);
         public Image Logo, PlayerLogo;
         public string Status = "", Caption = "", Version = "", Player = "";
         int pictureIndex;
+        Bitmap cachedPhoto;
+        Image cachedSource;
         const int BottomInset = 30;
 
         public HomeView(List<Image> pictures, HomeButton play, HomeButton settings)
@@ -1411,7 +1467,10 @@ namespace Turismo7
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Dark.Back;
             Controls.AddRange(new Control[] { play, settings });
-            play.EnabledChanged += delegate { Invalidate(); };
+            lights.Tick+=delegate { Invalidate(true); };
+            HandleCreated+=delegate {SyncLights();};
+            HandleDestroyed+=delegate {lights.Stop();lightClock.Stop();};
+            play.EnabledChanged += delegate { SyncLights(); Invalidate(); };
             ticker = new System.Windows.Forms.Timer { Interval = 10000 };
             ticker.Tick += delegate
             {
@@ -1423,7 +1482,7 @@ namespace Turismo7
             UpdateTicker();
         }
 
-        void UpdateTicker() { ticker.Enabled = Visible && pictures.Count > 1; }
+        void UpdateTicker() { SyncLights(); ticker.Enabled = Visible && pictures.Count > 1; }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
@@ -1448,6 +1507,8 @@ namespace Turismo7
         {
             if (disposing)
             {
+                if(cachedPhoto!=null)cachedPhoto.Dispose();
+                lights.Dispose();
                 ticker.Dispose();
                 foreach (var picture in pictures) picture.Dispose();
                 if (Logo != null) Logo.Dispose();
@@ -1479,7 +1540,17 @@ namespace Turismo7
             float scale = Math.Max(area.Width / (float)picture.Width, area.Height / (float)picture.Height);
             float width = picture.Width * scale, height = picture.Height * scale;
             // FEAT-RT-181: keep the foreground cars in frame when a wide window crops the sky.
-            g.DrawImage(picture, (area.Width - width) / 2f, area.Height - height, width, height);
+            if(cachedPhoto==null || cachedSource!=picture || cachedPhoto.Size!=area.Size){
+                if(cachedPhoto!=null)cachedPhoto.Dispose();
+                cachedPhoto=new Bitmap(area.Width,area.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using(var buffer=Graphics.FromImage(cachedPhoto)){
+                    buffer.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                    buffer.DrawImage(picture,(area.Width-width)/2f,area.Height-height,width,height);
+                }
+                cachedSource=picture;
+            }
+            g.DrawImageUnscaled(cachedPhoto,0,0);
+            if(!raw && lights.Enabled)RoadLights(g,area,lightClock.Elapsed.TotalSeconds);
             if (raw) return;
             Color clear = Color.FromArgb(0, Dark.Back), shade = Color.FromArgb(166, Dark.Back);
             using (var fade = new LinearGradientBrush(area, clear, shade, 90f))
@@ -1561,8 +1632,12 @@ namespace Turismo7
             var g = e.Graphics;
             if (picture != null) g.DrawImageUnscaled(picture, 0, 0);
             else g.Clear(Dark.Back);
-            using (var shade = new SolidBrush(Color.FromArgb((int)(255 * Math.Max(0, Math.Min(1, dark))), 6, 7, 9)))
-                g.FillRectangle(shade, ClientRectangle);
+            float x=(Width+Height*.42f)*dark;
+            g.SmoothingMode=SmoothingMode.AntiAlias;
+            for(int n=0;n<3;n++){
+                using(var edge=new Pen(Color.FromArgb(190-50*n,Dark.Apex),n==0?4:2))
+                    g.DrawLine(edge,x+n*7,0,x+n*7-Height*.42f,Height);
+            }
         }
     }
 
@@ -2457,6 +2532,13 @@ namespace Turismo7
             homeSettings = new HomeButton { Size = new Size(43, 40), SettingsIcon = true, Name = "LauncherSettings" };
             homeSettings.Click += delegate { ShowSettings(lastPage); };
             home = new HomeView(pictures, (HomeButton)play, homeSettings) { Dock = DockStyle.Fill };
+            Action syncMotion=delegate {
+                home.InForeground=Form.ActiveForm==this && WindowState!=FormWindowState.Minimized;
+                home.SyncLights();
+            };
+            Activated+=delegate {syncMotion();};
+            Deactivate+=delegate {home.InForeground=false;home.SyncLights();};
+            Resize+=delegate {syncMotion();};
             var homeMenu = new ContextMenuStrip { BackColor = Dark.Card, ForeColor = Dark.Text, ShowImageMargin = false };
             settingsItem = new ToolStripMenuItem { ShortcutKeyDisplayString = "F2" };
             settingsItem.Click += delegate { ShowSettings(lastPage); };
@@ -2485,10 +2567,6 @@ namespace Turismo7
 
             // FEAT-RT-180: one horizontal category bar across the settings workspace.
             var settingsHeader = new Panel { Dock = DockStyle.Top, Height = 112, BackColor = Dark.Back };
-            settingsHeader.Paint += delegate(object sender, PaintEventArgs e) {
-                using (var border = new Pen(Dark.Border))
-                    e.Graphics.DrawLine(border, 0, settingsHeader.Height - 1, settingsHeader.Width, settingsHeader.Height - 1);
-            };
             var headerLogo = EmbeddedPicture("turismo7-logo.png");
             if (headerLogo != null)
             {
@@ -2511,7 +2589,25 @@ namespace Turismo7
             var release = new Label { AutoSize = true, Text = LauncherVersion.Semantic,
                 Font = Dark.Mono(9.5f), ForeColor = Dark.DimText, Tag = "heading" };
             settingsHeader.Controls.Add(release);
+            settingsHeader.Paint += delegate(object sender, PaintEventArgs e) {
+                var g=e.Graphics;
+                g.SmoothingMode=SmoothingMode.AntiAlias;
+                // Carry the angled edge of the launch button across the header.
+                int left=overviewButton.Visible?overviewButton.Right+24:205;
+                int right=release.Left-20;
+                if(right-left>110){
+                    using(var rule=new Pen(Dark.Line))
+                        g.DrawLine(rule,left,35,right-75,35);
+                    for(int n=0;n<7;n++){
+                        float x=right-66+n*9;
+                        using(var brush=new SolidBrush(Color.FromArgb(48+26*n,Dark.Apex)))
+                            g.FillPolygon(brush,new[]{new PointF(x,44),new PointF(x+8,26),
+                                new PointF(x+13,26),new PointF(x+5,44)});
+                    }
+                }
+            };
             settingsHeader.Resize += delegate {
+                settingsHeader.Invalidate();
                 settingsBack.Location = new Point(settingsHeader.Width - 34 - settingsBack.Width, 18);
                 release.Location = new Point(settingsBack.Left - release.Width - 18, 26);
             };
@@ -2753,6 +2849,7 @@ namespace Turismo7
             showAdvanced = null;
             bool ready = RootReady(target);
             overviewButton.Visible = ready && target == GameKind.GT7;
+            overviewButton.Parent.Invalidate();
             overviewButton.Text = LocalText("Overview","Visão geral");
             SwitchWalker.Game = target;
             CustomEnvironment.ExeName = info.ExeName;
@@ -3494,6 +3591,10 @@ namespace Turismo7
         public void ShowSettings(string page, bool animate = true)
         {
             if (pagesStale) BuildPages();
+            if(animate && settingsView.Visible && page!=lastPage && !fading){
+                Fade(settingsView,delegate {ShowSettings(page,false);},settingsView,true);
+                return;
+            }
             if (page == "About" && aboutEdition != null)
                 aboutEdition.Text = EditionSummary(RootReady(target));
             if (page == "Graphics" && target == GameKind.GT7) {
@@ -4095,50 +4196,51 @@ namespace Turismo7
         bool fading;
 
 
-        /// Changes views behind the curtain: the old view darkens (120 ms), then the new one
-        /// comes up out of the dark (220 ms).
-        void Fade(Control from, Action change, Control to, bool animate)
+        // Reveal the live destination with the same slant as the Turismo7 launch key.
+        void Fade(Control from,Action change,Control to,bool animate)
         {
-            if (!animate || fading || !IsHandleCreated || !Visible || !from.Visible || ClientSize.Width <= 0 || ClientSize.Height <= 0)
-            {
-                change();
-                return;
+            if(!animate || fading || !IsHandleCreated || !Visible || !from.Visible ||
+               !SystemInformation.IsMenuAnimationEnabled || SystemInformation.TerminalServerSession ||
+               ClientSize.Width<=0 || ClientSize.Height<=0){
+                change();return;
             }
-            fading = true;
-            var before = new Bitmap(ClientSize.Width, ClientSize.Height);
-            from.DrawToBitmap(before, new Rectangle(Point.Empty, from.Size));
-            curtain.Show(before, 0);
-            curtain.Visible = true;
+            var before=new Bitmap(ClientSize.Width,ClientSize.Height);
+            try {from.DrawToBitmap(before,new Rectangle(Point.Empty,from.Size));}
+            catch(ArgumentException){before.Dispose();change();return;}
+            fading=true;
+            curtain.Region=null;
+            curtain.Show(before,0);
+            curtain.Visible=true;
             curtain.BringToFront();
-            change();
-            Bitmap after = null;
-            int start = Environment.TickCount;
-            const int Out = 120, In = 220;
-            Anim.Run(() =>
-            {
-                int t = Environment.TickCount - start;
-                if (t < Out)
-                {
-                    curtain.Show(before, t / (float)Out);
-                    return true;
+            Action finish=delegate {
+                if(!curtain.IsDisposed){
+                    curtain.Visible=false;
+                    curtain.Region=null;
+                    curtain.Show(null,0);
                 }
-                if (after == null)
-                {
-                    after = new Bitmap(ClientSize.Width, ClientSize.Height);
-                    to.DrawToBitmap(after, new Rectangle(Point.Empty, to.Size));
-                }
-                float k = Anim.Ease((t - Out) / (float)In);
-                curtain.Show(after, 1 - k);
-                if (k < 1) return true;
-                curtain.Visible = false;
-                curtain.Show(null, 0);
                 before.Dispose();
-                after.Dispose();
-                fading = false;
-                return false;
+                fading=false;
+            };
+            try {change();}
+            catch {finish();throw;}
+            var clock=Stopwatch.StartNew();
+            float duration=from==to?165f:275f;
+            Anim.Run(delegate {
+                float t=clock.ElapsedMilliseconds/duration;
+                if(t>=1 || IsDisposed || !Visible || curtain.IsDisposed || ClientSize!=before.Size){
+                    finish();return false;
+                }
+                float k=Anim.Ease(t);
+                float x=(curtain.Width+curtain.Height*.42f)*k;
+                using(var mask=new GraphicsPath()){
+                    mask.AddPolygon(new[]{new PointF(x,0),new PointF(curtain.Width+curtain.Height,0),
+                        new PointF(curtain.Width+curtain.Height,curtain.Height),new PointF(x-curtain.Height*.42f,curtain.Height)});
+                    curtain.Region=new Region(mask);
+                }
+                curtain.Show(before,k);
+                return true;
             });
         }
-
 
         /// A settings page: a scrolling column with its title and the line under it.
         TableLayoutPanel NewPage(string name, string title, string subtitle)
