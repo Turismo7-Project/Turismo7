@@ -5541,6 +5541,74 @@ namespace Turismo7
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
         static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
+        sealed class StartupLogo : Form
+        {
+            readonly Image logo;
+            readonly Stopwatch clock = new Stopwatch();
+            readonly System.Windows.Forms.Timer frames = new System.Windows.Forms.Timer { Interval = 16 };
+            const int Duration = 1550;
+
+            public StartupLogo(Image image)
+            {
+                logo = image;
+                Text = LauncherVersion.Product;
+                FormBorderStyle = FormBorderStyle.None;
+                StartPosition = FormStartPosition.CenterScreen;
+                ShowInTaskbar = false;
+                BackColor = Color.Black;
+                DoubleBuffered = true;
+                AutoScaleMode = AutoScaleMode.None;
+                var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+                int width = Math.Min(620, Math.Min(area.Width * 3 / 4, area.Height * 3 / 2));
+                ClientSize = new Size(width, width * 7 / 16);
+                frames.Tick += delegate {
+                    if (clock.ElapsedMilliseconds >= Duration) Close();
+                    else Invalidate();
+                };
+                Shown += delegate { clock.Start(); frames.Start(); };
+                MouseDown += delegate { Close(); };
+                KeyDown += delegate(object sender, KeyEventArgs e) {
+                    if (e.KeyCode == Keys.Escape || e.KeyCode == Keys.Space || e.KeyCode == Keys.Enter) {
+                        e.SuppressKeyPress = true;
+                        Close();
+                    }
+                };
+            }
+
+            internal static float Alpha(long ms)
+            {
+                float t = Math.Max(0f, Math.Min(1f, Math.Min(ms / 475f, (Duration - ms) / 425f)));
+                return t * t * (3f - 2f * t);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+                float scale = Math.Min(ClientSize.Width * .72f / logo.Width, ClientSize.Height * .67f / logo.Height);
+                int w = Math.Max(1,(int)(logo.Width * scale)), h = Math.Max(1,(int)(logo.Height * scale));
+                var target = new Rectangle((ClientSize.Width-w)/2,(ClientSize.Height-h)/2,w,h);
+                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                using (var attr = new System.Drawing.Imaging.ImageAttributes()) {
+                    attr.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = Alpha(clock.ElapsedMilliseconds) });
+                    e.Graphics.DrawImage(logo,target,0,0,logo.Width,logo.Height,GraphicsUnit.Pixel,attr);
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) frames.Dispose();
+                base.Dispose(disposing);
+            }
+        }
+
+        static void ShowStartupLogo()
+        {
+            using (var logo = EmbeddedPicture("turismo7-logo.png")) {
+                if (logo == null) return;
+                using (var splash = new StartupLogo(logo)) splash.ShowDialog();
+            }
+        }
+
         static int RunLauncher(string[] args)
         {
             try { SetCurrentProcessExplicitAppUserModelID("Turismo7.Project.Launcher"); }
@@ -5677,6 +5745,7 @@ namespace Turismo7
                 return 0;
             }
             autoPlay = args.Contains("--play"); // FEAT-RT-078
+            if (!autoPlay && Environment.UserInteractive) ShowStartupLogo();
             var launcher = new LoaderForm(forced, null, false); // FIX-RT-076: --game opens that game
             mainForm = launcher; // FIX-RT-074: GameEnded closes it, hidden or not
             launcher.Shown += delegate { launcher.AnnounceRig(); }; // FIX-GT7-851
