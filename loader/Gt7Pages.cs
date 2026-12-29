@@ -1936,7 +1936,7 @@ namespace Turismo7
         void EnsureGT7Defaults()
         {
             var first=ReadGpuSettings(root,GameInfo.GT7);
-            if(!first.ContainsKey("t7_profile") && !first.ContainsKey("shadow_map_size") &&
+            if(!first.ContainsKey("t7_profile") && !PreviewKeys.Any(first.ContainsKey) &&
                !first.ContainsKey("native_resolution") && !first.ContainsKey("upscale_quality")) {
                 bool light=NeedsLightDefaults(PreviewAdapter(root),Environment.ProcessorCount);
                 var cfg=LoadConfig();
