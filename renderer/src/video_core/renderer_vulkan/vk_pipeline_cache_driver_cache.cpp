@@ -371,16 +371,13 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         // FIX-SGT-139: GCN code leaves out the shared memory barriers of a 64-thread workgroup,
         // one wave there. RX 7000/9000 on AMD's driver (LLPC) need them too, though their compute
         // runs 64 wide (RyGT #92: GT7 sky flicker on an RX 9050, gone with them); so do they on
-        // RADV (FIX-SGT-410).
-        // SHADGT_LDS_BARRIERS=1: on for any GPU, other value: off; part of the store key.
+        // RADV (FIX-SGT-410). FEAT-SGT-541: on for every GPU, as in driveclub-recomp: a compiler may
+        // reorder the accesses on any of them. (Intel gets memory barriers only: EmitBarrier.)
+        // SHADGT_LDS_BARRIERS=0: off; part of the store key.
         .needs_lds_barriers =
-            [&] {
-                if (const char* env = std::getenv("SHADGT_LDS_BARRIERS"); env && *env) {
-                    return env[0] == '1';
-                }
-                return instance.GetDriverID() == vk::DriverId::eNvidiaProprietary ||
-                       instance.GetDriverID() == vk::DriverId::eMesaKosmickrisp ||
-                       AmdLdsBarriersByDefault();
+            [] {
+                const char* env = std::getenv("SHADGT_LDS_BARRIERS");
+                return !(env && *env) || env[0] == '1';
             }(),
         .intel_arc_workarounds = instance.IsIntel(),
         .needs_buffer_offsets = instance.StorageMinAlignment() > 4,

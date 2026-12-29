@@ -898,7 +898,7 @@ namespace Turismo7
                     var s = pair.Value;
                     bool changed = values.ContainsKey(s.Name);
                     bool visible = (showDiagnostics.Checked || !s.Diagnostic || changed) && (!onlyChanged.Checked || changed) &&
-                                   (text.Length == 0 || s.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                   (text.Length == 0 || s.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 || s.Name.Replace("RYGT_","TURISMO7_").IndexOf(text,StringComparison.OrdinalIgnoreCase)>=0 ||
                                     s.Tooltip.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0);
                     if (visible) { matched.Add(pair.Key); ++shown; visibleGroups.Add(SectionOf(s.Name) + s.Group); visibleGroups.Add(SectionOf(s.Name)); }
                 }
@@ -918,7 +918,7 @@ namespace Turismo7
                 foreach (var header in sections) header.Key.Visible = sortColumn < 0 && visibleGroups.Contains(header.Value);
                 grid.ResumeLayout();
                 count.Text = walkError != null ? "Could not read " + SwitchWalker.RendererFile + ": " + walkError
-                           : catalog.Count == 0 ? "No SHADGT_, RYGT_ or SHARED_ switches found in " + SwitchWalker.RendererFile
+                           : catalog.Count == 0 ? "No advanced switches found in " + SwitchWalker.RendererFile
                            : shown + " of " + catalog.Count + " switches, " + values.Count + " changed" + rendererDate;
                 lastShown = shown;
             };
@@ -1062,6 +1062,11 @@ namespace Turismo7
             };
             grid.CellFormatting += (sender, e) =>
             {
+                // Keep the actual environment keys unchanged for settings and imports.
+                if(e.ColumnIndex==0 && e.Value is string){
+                    e.Value=((string)e.Value).Replace("RYGT_","TURISMO7_");
+                    e.FormattingApplied=true;
+                }
                 if (e.ColumnIndex == 0 && e.RowIndex >= 0 && sortColumn < 0 && familyOf.ContainsKey(grid.Rows[e.RowIndex]))
                     e.CellStyle.Padding = new Padding(SwitchIndent + 22, 0, 0, 0);
             };
@@ -1427,7 +1432,7 @@ namespace Turismo7
         static string Tip(RendererSwitch s)
         {
             if (!s.Described)
-                return Wrap(s.Name + " is read by this renderer build (" + SwitchWalker.RendererFile + ") but has no description in it. " +
+                return Wrap(s.Name.Replace("RYGT_","TURISMO7_") + " is read by this renderer build (" + SwitchWalker.RendererFile + ") but has no description in it. " +
                             "Most switches take 1 to turn on and 0 to turn off.", 72);
             var text = new StringBuilder(Wrap(s.Tooltip, 72));
             if (s.IsChoice)

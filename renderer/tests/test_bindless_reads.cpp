@@ -12,6 +12,7 @@
 #include <set>
 #include <gtest/gtest.h>
 #include <spirv/unified1/spirv.hpp11>
+#include "common/game_title.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/bindless_rows.h"
 #include "shader_recompiler/frontend/translate/translate.h"
@@ -22,6 +23,14 @@
 #include "shader_recompiler/profile.h"
 #include "shader_recompiler/recompiler.h"
 #include "video_core/renderer_vulkan/vk_bindless_heap.h"
+
+// FIX-GT7-912
+namespace Common {
+static GameTitle test_title = GameTitle::GtSport;
+GameTitle CurrentGameTitle() {
+    return test_title;
+}
+} // namespace Common
 
 // PERF-GTS-533: a GPU that lacks one thing the heap needs keeps descriptor sets.
 TEST(BindlessHeap, RefusesAGpuThatLacksOneThing) {
@@ -475,8 +484,9 @@ TEST(BindlessReads, ConstantsByAddress) {
 
 // PERF-SGT-479: V_MAC, V_MAD and V_MADMK as one operation in graphics stages, two in compute.
 TEST(BindlessReads, MultiplyAddsJoined) {
-    const auto translate = [](HwStage hw, SwStage sw) {
+    const auto translate = [](HwStage hw, SwStage sw, u64 hash = 0) {
         Info info{};
+        info.pgm_hash = hash;
         info.hw_stage = hw;
         info.sw_stage = sw;
         IR::Program program{info};
@@ -514,5 +524,14 @@ TEST(BindlessReads, MultiplyAddsJoined) {
     EXPECT_EQ(translate(HwStage::Compute, SwStage::Compute), two);
     EXPECT_EQ(translate(HwStage::Fragment, SwStage::Fragment), JoinedMad() ? one : two);
     EXPECT_EQ(translate(HwStage::Hull, SwStage::TessellationControl), JoinedMad() ? one : two);
+    // FIX-GT7-912
+    EXPECT_EQ(translate(HwStage::Vertex, SwStage::Vertex, 0xe2352221), JoinedMad() ? one : two);
+    Common::test_title = Common::GameTitle::Gt7;
+    for (const u64 hash : {0xe2352221u, 0xfb48e7efu, 0xaa11f7b2u}) {
+        EXPECT_EQ(translate(HwStage::Vertex, SwStage::Vertex, hash), two);
+    }
+    EXPECT_EQ(translate(HwStage::Vertex, SwStage::Vertex), JoinedMad() ? one : two);
+    EXPECT_EQ(translate(HwStage::Fragment, SwStage::Fragment, 0xfb48e7ef), JoinedMad() ? one : two);
+    Common::test_title = Common::GameTitle::GtSport;
 }
 } // namespace

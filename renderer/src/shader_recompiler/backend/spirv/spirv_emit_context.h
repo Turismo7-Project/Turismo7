@@ -308,6 +308,7 @@ public:
     Id image_u32{};
     Id image_f32{};
 
+    u32 shared_memory_checked{}; ///< FEAT-SGT-540: its size in bytes when accesses are checked, else 0
     Id shared_memory_u16{};
     Id shared_memory_u32{};
     Id shared_memory_u64{};

@@ -76,6 +76,7 @@
 #include "video_core/renderer_vulkan/frame_copy.h"
 #include "video_core/renderer_vulkan/second_queue.h"
 #include "video_core/renderer_vulkan/vk_common.h"
+#include "video_core/renderer_vulkan/vertex_bind_memory.h"
 #include "video_core/renderer_vulkan/vk_pipeline_common.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/texture_cache/image_info.h"
@@ -544,7 +545,7 @@ private:
         std::vector<vk::DescriptorPool> pools; ///< for pipelines without push descriptors
         u64 serial = 0;                        ///< diagnosis: tells the lists apart
     };
-    struct Stream {
+    struct Stream : VertexBindMemory { ///< OPT-005, FIX-SGT-538
         std::unique_ptr<BindPart> bind = std::make_unique<BindPart>(); ///< never null (PERF-GT7-422)
         std::unique_ptr<Native::Rhi::CommandList> wrapped_list;
         Native::Rhi::CommandList* list = nullptr;
@@ -561,19 +562,6 @@ private:
         /// FEAT-SGT-022: binding_commands is to be forgotten at the next PushBindings (set by a
         /// shader-object bind; the binder may be using binding_commands meanwhile).
         bool binding_commands_stale = false;
-        /// OPT-005: the vertex input layout, vertex buffers and index buffer last recorded in
-        /// this list (the same ones are not recorded again).
-        bool vertex_state_known = false;
-        boost::container::static_vector<vk::VertexInputBindingDescription2EXT, 32> input_bindings;
-        boost::container::static_vector<vk::VertexInputAttributeDescription2EXT, 32> attributes;
-        boost::container::static_vector<vk::Buffer, 32> vertex_buffers;
-        boost::container::static_vector<vk::DeviceSize, 32> vertex_offsets;
-        boost::container::static_vector<vk::DeviceSize, 32> vertex_sizes;
-        boost::container::static_vector<vk::DeviceSize, 32> vertex_strides;
-        u32 vertex_layout = 0; ///< FEAT-SGT-090: input_bindings and attributes are this one (0: ?)
-        vk::Buffer index_buffer{};
-        u64 index_offset = 0;
-        vk::IndexType index_type = vk::IndexType::eUint32;
         std::shared_ptr<WritebackPlan> open_writeback; ///< PERF-GT7-833: of the round's jobs so far, still to be recorded
         ImageUses<0> written; ///< since the last barrier
         /// PERF-GT7-043: `foreign` says something else than a dispatch wrote them.
@@ -2132,7 +2120,7 @@ private:
     void FillVertexState(const VertexRecord& record, VertexIndexState& v);
     /// RecordVertexIndex from a record (the one FindVertexRecord gave this draw).
     void BindVertexRecord(const VertexRecord& record, const VertexIndexState& indices);
-    void RecordIndexBuffer(const VertexIndexState& v, bool known);
+    void RecordIndexBuffer(const VertexIndexState& v);
     /// The V#s FindVertexRecord read for this draw (null: none).
     const AmdGpu::Buffer* RawVertexSharps();
     bool OwnsSource(VertexSource& source); ///< finds a source's region or mirror

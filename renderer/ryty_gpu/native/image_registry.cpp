@@ -122,7 +122,7 @@ Rhi::ImageDesc DescOf(const VideoCore::ImageInfo& info, bool render_target, bool
             desc.usage |= Rhi::ImageUsageStorage; // compute shaders write pictures too
         }
     }
-    (void)render_target;
+    desc.render_target = render_target;
     return desc;
 }
 
@@ -509,6 +509,14 @@ ImageEntry* ImageRegistry::Find(const VideoCore::ImageInfo& info, bool render_ta
             // texel size) that is at least as large is drawn into again: GT Sport's dynamic
             // resolution changes target sizes a little from frame to frame (depth 354x150, then
             // 336x150), and the next pass reads what the last one drew there.
+            // FIX-SGT-523: of one colour format, too. GT7 draws the wet road's mirror into 512x256 B10G11R11 at an address of its
+            // scratch pool; with a 512x512 A2B10G10R10 target another pass had left there the mirror went into that one. It is no
+            // level of the texture the smaller levels are made in: all of them stayed black, and the road, while it was drawn.
+            const auto texels = [](vk::Format format) {
+                return format == vk::Format::eR8G8B8A8Srgb   ? vk::Format::eR8G8B8A8Unorm
+                       : format == vk::Format::eB8G8R8A8Srgb ? vk::Format::eB8G8R8A8Unorm
+                                                             : format;
+            };
             ImageEntry* best = nullptr;
             for (auto it = first; it != last; ++it) {
                 const auto& c = it->second->info;
@@ -527,7 +535,7 @@ ImageEntry* ImageRegistry::Find(const VideoCore::ImageInfo& info, bool render_ta
                     CompatibleLayerStrides(c, info) &&
                     c.size.width >= info.size.width && c.size.height >= info.size.height &&
                     (!require_format || c.pixel_format == info.pixel_format) &&
-                    (!info.props.is_depth || c.pixel_format == info.pixel_format) &&
+                    (info.props.is_depth ? c.pixel_format == info.pixel_format : texels(c.pixel_format) == texels(info.pixel_format)) &&
                     (!best || u64(c.size.width) * c.size.height <
                                   u64(best->info.size.width) * best->info.size.height)) {
                     best = it->second.get();

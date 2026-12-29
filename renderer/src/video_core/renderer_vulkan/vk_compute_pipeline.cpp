@@ -221,6 +221,7 @@ u64 RecipeSignature(const Instance& instance, const Shader::Profile& p) {
     // M1d: uniform tables; PERF-SGT-476, 478. Only when on: a zero added changes the number too, and the recipes
     // made before it are then not found.
     if (p.bindless) add(u64((Shader::Backend::SPIRV::BindlessWalkBranchEnabled() ? 5 : 4) + (Shader::BindlessConstantsByAddress() ? 8 : 0)));
+    if (Shader::SharedRangeChecks()) add(540); // FEAT-SGT-540: only when on, for the same reason
     const std::array<const char*, 4> policies{std::getenv("SHADGT_DISABLE_PERF"),
         std::getenv("SHADGT_FMASK_KEY"), std::getenv("SHADGT_UNNORMALIZED_MIP"),
         std::getenv("SHADGT_FLOAT_ATOMIC_EXACT")};

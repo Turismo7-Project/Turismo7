@@ -785,6 +785,7 @@ public:
     [[nodiscard]] bool IsFormatSupported(vk::Format format, vk::FormatFeatureFlags2 flags) const;
 
 private:
+    void WriteDeviceFault() const; ///< LogDeviceFault's report (FIX-SGT-543)
     /// Creates the logical device opportunistically enabling extensions
     bool CreateDevice();
 
@@ -910,9 +911,6 @@ private:
 enum class StoreGpuFamily { Other, AmdRdna3, AmdRdna4, AmdLegacy };
 StoreGpuFamily GetStoreGpuFamily();
 
-/// FIX-SGT-139: shared memory barriers in 64-thread compute shaders are on by default for Radeon
-/// RX 7000 and RX 9000 cards on AMD's driver (RyGT #92: sky and background flicker in GT7 without
-/// them on an RX 9050). Their translations get a store of their own (cache_storage.cpp).
 /// FIX-SGT-143 (RyGT #86): extra per-vertex attributes hull and domain shaders declare between
 /// them. On AMD's driver a hull shader with 16 attributes per control point (GT7's lamp lenses)
 /// had the end of the last patch of each 16-patch group overwritten: six tessellation-factor-like
@@ -929,15 +927,11 @@ inline u32 TessAttrPad() {
     return pad;
 }
 
-/// FIX-SGT-410: RDNA3 and RDNA4 GPUs (RX 7000/9000, RDNA3 integrated) on Mesa's RADV driver, as on
-/// Linux and under Proton. GetStoreGpuFamily() covers AMD's own driver only.
-bool IsRadvRdna3OrNewer();
-
-inline bool AmdLdsBarriersByDefault() {
-    const StoreGpuFamily family = GetStoreGpuFamily();
-    return family == StoreGpuFamily::AmdRdna3 || family == StoreGpuFamily::AmdRdna4 ||
-           IsRadvRdna3OrNewer(); // FIX-SGT-410
-}
+/// FEAT-SGT-541: shared memory barriers in compute shaders of up to 64 threads are on by default on every
+/// GPU (before: NVIDIA, KosmicKrisp, and RDNA3/RDNA4 since FIX-SGT-139 and 410, for RyGT #92's flicker in
+/// GT7). Whether this GPU's stores say so in their version: NVIDIA's and KosmicKrisp's always had the
+/// barriers and never did, so those stay in use (cache_storage.cpp).
+bool LdsBarriersInStoreVersion();
 
 /// FIX-SGT-145: hand-made pixel shader interpolation (AMD-315) is on by default for Radeon RX 7000
 /// and RX 9000 cards too (RyGT #108: flat, single-colour triangles on GT Sport's grass, asphalt and

@@ -605,7 +605,7 @@ constexpr const char* BuildType() {
 std::string BuildWatermark() {
     const char* env = std::getenv("SHADGT_WATERMARK");
     if (env && env[0]=='0') return {};
-    if (Common::IsGt7()) return T7Progress::Text("Turismo7 3.0 Estável", "Turismo7 3.0 Stable");
+    if (Common::IsGt7()) return "Turismo7 3.0.1-rc.1";
     if (Common::g_is_release) return {};
     return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
 }

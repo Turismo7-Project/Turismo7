@@ -186,6 +186,21 @@ target_include_directories(shadps4_depth_attachment_test PRIVATE ${CMAKE_SOURCE_
 target_link_libraries(shadps4_depth_attachment_test PRIVATE GTest::gtest_main fmt::fmt Vulkan::Headers)
 gtest_discover_tests(shadps4_depth_attachment_test)
 
+# FIX-SGT-543: a lost GPU is reported once, and no thread ends the game before the report is written.
+find_package(Threads REQUIRED)
+add_executable(shadgt_report_once_test test_report_once.cpp)
+target_include_directories(shadgt_report_once_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_report_once_test PRIVATE cxx_std_20)
+target_link_libraries(shadgt_report_once_test PRIVATE GTest::gtest_main Threads::Threads)
+gtest_discover_tests(shadgt_report_once_test)
+
+# FIX-SGT-538: a new command list keeps nothing of the vertex and index buffers bound in the last.
+add_executable(shadgt_vertex_bind_memory_test test_vertex_bind_memory.cpp)
+target_include_directories(shadgt_vertex_bind_memory_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_vertex_bind_memory_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_vertex_bind_memory_test PRIVATE GTest::gtest_main Boost::headers Vulkan::Headers)
+gtest_discover_tests(shadgt_vertex_bind_memory_test)
+
 add_executable(shadgt_upload_chunk_trim_test test_upload_chunk_trim.cpp)
 target_include_directories(shadgt_upload_chunk_trim_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(shadgt_upload_chunk_trim_test PRIVATE GTest::gtest_main)
@@ -947,6 +962,7 @@ set(GCN_TEST_SOURCES
     test_color_export.cpp
     test_tess_lds_shader.cpp
     test_bindless_reads.cpp
+    test_shader_guards.cpp
     test_srt_walker_registry.cpp
     test_seen_plan.cpp
     test_descriptor_guards.cpp

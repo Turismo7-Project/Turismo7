@@ -461,6 +461,8 @@ namespace Turismo7
     abstract class Diagram : Control
     {
         protected const float DW = 700, DH = 470;
+        /// The part of the design that is shown.
+        protected RectangleF Frame = new RectangleF(0, 0, DW, DH);
 
         protected class Part
         {
@@ -517,9 +519,9 @@ namespace Turismo7
 
         Matrix View()
         {
-            scale = Math.Min(Width / DW, Height / DH);
-            ox = (Width - DW * scale) / 2;
-            oy = (Height - DH * scale) / 2;
+            scale = Math.Min(Width / Frame.Width, Height / Frame.Height);
+            ox = (Width - Frame.Width * scale) / 2 - Frame.X * scale;
+            oy = (Height - Frame.Height * scale) / 2 - Frame.Y * scale;
             var m = new Matrix();
             m.Translate(ox, oy);
             m.Scale(scale, scale);
@@ -542,11 +544,12 @@ namespace Turismo7
         string TargetAt(Point point)
         {
             var p = ToDesign(point);
-            foreach (var part in parts)
+            foreach (var part in parts.Where(Shown))
                 if (part.ChipPicking && !part.ChipRect.IsEmpty && part.ChipRect.Contains(p)) return part.Target;
             for (int i = parts.Count - 1; i >= 0; --i)
             {
                 var part = parts[i];
+                if (!Shown(part)) continue;
                 var q = part.Group ? Turn(p, Pivot, -Angle) : p;
                 if (part.Shape.IsVisible(q)) return part.Target;
             }
@@ -579,6 +582,8 @@ namespace Turismo7
         protected virtual void PaintOver(Graphics g) { }
         protected virtual void PaintGroupUnder(Graphics g) { }
         protected virtual void PaintGroupOver(Graphics g) { }
+        /// Whether a part belongs to what is shown now.
+        protected virtual bool Shown(Part part) { return true; }
         /// Dim a part (a wheel control nothing is mapped to).
         protected virtual bool Dim(string target) { return false; }
 
@@ -592,8 +597,8 @@ namespace Turismo7
             // A soft blue light behind the drawing.
             using (var glow = new GraphicsPath())
             {
-                glow.AddEllipse(DW / 2 - 330, DH / 2 - 210, 660, 400);
-                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(32, 192, 192, 192), SurroundColors = new[] { Color.FromArgb(0, 196, 196, 198) } })
+                glow.AddEllipse(Frame.X + Frame.Width * 0.03f, Frame.Y + Frame.Height * 0.05f, Frame.Width * 0.94f, Frame.Height * 0.85f);
+                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(46, 40, 70, 160), SurroundColors = new[] { Color.FromArgb(0, 40, 70, 160) } })
                     g.FillPath(brush, glow);
             }
             PaintBody(g);
@@ -602,12 +607,12 @@ namespace Turismo7
             turned.RotateAt(Angle, Pivot);
             g.Transform = turned;
             PaintGroupUnder(g);
-            foreach (var part in parts.Where(p => p.Group)) PaintPart(g, part);
+            foreach (var part in parts.Where(p => p.Group && Shown(p))) PaintPart(g, part);
             PaintGroupOver(g);
             g.Transform = plain;
-            foreach (var part in parts.Where(p => !p.Group)) PaintPart(g, part);
+            foreach (var part in parts.Where(p => !p.Group && Shown(p))) PaintPart(g, part);
             PaintOver(g);
-            foreach (var part in parts) PaintChip(g, part);
+            foreach (var part in parts.Where(Shown)) PaintChip(g, part);
             turned.Dispose();
             plain.Dispose();
         }
@@ -889,6 +894,17 @@ namespace Turismo7
         public Func<string, string> Label = t => null;
         public Func<string, float> Live = t => 0;
         public Func<string, bool> Mapped = t => true;
+
+        /// FEAT-RT-176: one of the three is shown at a time, on the Rig page's tab for it.
+        public enum View_ { Wheel, Pedals, Shifter }
+        static readonly RectangleF[] Frames = { new RectangleF(-10, 0, 560, 470), new RectangleF(420, 145, 360, 310), new RectangleF(420, -33, 360, 310) };
+        View_ kind;
+        public View_ Kind { get { return kind; } set { kind = value; Frame = Frames[(int)value]; hover = null; Invalidate(); } }
+        protected override bool Shown(Part part)
+        {
+            return kind == (Pedals.Contains(part.Target) ? View_.Pedals : Wheel.GearActions.Contains(part.Target) ? View_.Shifter : View_.Wheel);
+        }
+
         static readonly PointF C = new PointF(270, 228);
         static readonly float[] PedalX = { 545, 600, 655 };
         static readonly string[] Pedals = { "Clutch", "Brake", "Throttle" };
@@ -901,6 +917,7 @@ namespace Turismo7
         public WheelDiagram()
         {
             Pivot = C;
+            Kind = View_.Wheel;
             // Behind the rim: the paddles.
             Part part;
             part = Add("L1", Rect(C.X - 188, C.Y - 62, 34, 124, 14), true); part.Chip = new PointF(56, 112); part.Anchor = new PointF(C.X - 176, C.Y - 62);
@@ -948,11 +965,13 @@ namespace Turismo7
         protected override void PaintBody(Graphics g)
         {
             // FEAT-RT-056: the shifter's gate, drawn behind its clickable positions.
-            DrawShifterGate(g);
+            if (kind == View_.Shifter) DrawShifterGate(g);
             // The pedals' base plate.
+            if (kind == View_.Pedals)
             using (var fill = new LinearGradientBrush(new RectangleF(510, 210, 180, 190), Color.FromArgb(44, 46, 53), Color.FromArgb(26, 28, 33), 90f))
-            using (var path = Rect(512, 214, 176, 160, 14))
+            using (var path = Rect(512, 214, 176, 182, 14))
                 g.FillPath(fill, path);
+            if (kind != View_.Wheel) return;
             // The right stick's frame, around its four directions.
             using (var pen = new Pen(Color.FromArgb(84, 88, 100), 1.2f))
                 g.DrawPath(pen, Dark.RoundedRect(new RectangleF(106, 378, 88, 66), 10));
@@ -998,6 +1017,7 @@ namespace Turismo7
 
         protected override void PaintGroupUnder(Graphics g)
         {
+            if (kind != View_.Wheel) return;
             using (var spoke = new LinearGradientBrush(new RectangleF(C.X - 140, C.Y - 60, 280, 200), Color.FromArgb(52, 55, 63), Color.FromArgb(32, 34, 40), 90f))
             {
                 using (var path = Rect(C.X - 142, C.Y - 22, 284, 44, 16)) g.FillPath(spoke, path);
@@ -1056,7 +1076,13 @@ namespace Turismo7
                 using (var value = new SolidBrush(Mapped(part.Target) ? Color.White : Dark.DimText))
                 using (var format = new StringFormat { Alignment = StringAlignment.Center })
                 {
-                    g.DrawString(part.Target.ToUpperInvariant(), SmallFont, name, b.X + b.Width / 2, b.Bottom + 8, format);
+                    string caption=Localize(part.Target).ToUpperInvariant();
+                    float width=g.MeasureString(caption,SmallFont).Width;
+                    var labelState=g.Save();
+                    g.TranslateTransform(b.X+b.Width/2,b.Bottom+8);
+                    g.ScaleTransform(Math.Min(1f,52f/Math.Max(1f,width)),1f);
+                    g.DrawString(caption, SmallFont, name, 0, 0, format);
+                    g.Restore(labelState);
                     g.DrawString(Label(part.Target) ?? "-", ChipFont, value, b.X + b.Width / 2, b.Bottom + 22, format);
                 }
                 return;
@@ -1123,8 +1149,11 @@ namespace Turismo7
         readonly SlotRow[] slots = new SlotRow[5];
         readonly Button rebind, reset;
         readonly Label cardHint;
+        readonly Font askFont = Dark.Ui(12f, FontStyle.Bold);
         readonly ToggleRow invert;
-        readonly TableLayoutPanel padExtras, keyExtras, wheelExtras;
+        readonly TableLayoutPanel padExtras, keyExtras, wheelExtras, pedalExtras, shifterExtras;
+        readonly bool rig;          // the Rig page; else Controls (controller and keyboard)
+        readonly Control programs;  // the Rig page's last tab, GT7 only
         readonly TriggerMeter l2Meter, r2Meter;
         readonly Label rawInput;
         readonly ComboBox keyboardPlayer;
@@ -1135,7 +1164,8 @@ namespace Turismo7
         readonly FeelTest feelTest;
         readonly Label feelStatus;
 
-        string padTarget = "cross", wheelTarget = "Steering";
+        string padTarget = "cross";
+        readonly string[] rigTargets = { "Steering", "Throttle", "Gear1", null };
         bool filling;
         string error;
 
@@ -1159,9 +1189,11 @@ namespace Turismo7
         // FEAT-RT-257: localize custom drawings and live status independently of binding IDs.
         readonly Func<string,string> T;
         public ControlsPage(string root, GameInfo game, Func<string, string, int, int> readInt, Action<string, string, object> write, Action openPorts,
-                            Func<string,string> translate, Action changedTab)
+                            Func<string,string> translate, Action changedTab, bool rig=false, Control programs=null)
         {
             T=translate;
+            this.rig=rig;
+            this.programs=programs;
             this.readInt = readInt;
             this.write = write;
             this.openPorts = openPorts;
@@ -1170,14 +1202,17 @@ namespace Turismo7
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Dark.Panel;
 
-            title = new Label { Text = T("Controls"), AutoSize = true, Font = Dark.Light(22f), BackColor = Color.Transparent };
-            subtitle = new Label { Text = "Changes save at once.", AutoSize = true, ForeColor = Dark.DimText, Tag = "heading", BackColor = Color.Transparent };
-            tabs = new Segmented(T("CONTROLLER"), T("KEYBOARD"), T("WHEEL"));
+            title = new Label { Text = T(rig ? "Wheel and pedals" : "Controls"), AutoSize = true, Font = Dark.Light(22f), BackColor = Color.Transparent };
+            subtitle = new Label { Text = rig ? "Changes made count at the next game start." : "Changes save at once.", AutoSize = true, ForeColor = Dark.DimText, Tag = "heading", BackColor = Color.Transparent };
+            tabs = !rig ? new Segmented(T("CONTROLLER"), T("KEYBOARD"))
+                 : programs == null ? new Segmented(T("WHEEL"), T("PEDALS"), T("SHIFTER"))
+                 : new Segmented(T("WHEEL"), T("PEDALS"), T("SHIFTER"), T("GT7 EXTRAS"));
             pill = new DevicePill();
             pad = new PadDiagram { BackColor = Dark.Panel };
             wheelView = new WheelDiagram { Localize=T, BackColor = Dark.Panel, Visible = false };
             hint = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Dark.DimText, Tag = "heading", BackColor = Color.Transparent };
             Controls.AddRange(new Control[] { title, subtitle, tabs, pill, pad, wheelView, hint });
+            if (programs != null) { programs.Dock = DockStyle.None; programs.Padding = new Padding(0, 0, 10, 0); Controls.Add(programs); }
 
             // ---- the side: the card of the picked control, then the tab's settings
             side = new Panel { AutoScroll = true, BackColor = Dark.Panel };
@@ -1202,8 +1237,8 @@ namespace Turismo7
             invert.CheckedChanged += delegate
             {
                 if (filling) return;
-                var row = wheel.RowOf(wheelTarget);
-                if (row == null) return;
+                var row = wheel.RowOf(RigTarget);
+                if (row == null || row.Source == null) return;
                 row.Invert = invert.Checked;
                 SaveWheel();
             };
@@ -1227,86 +1262,66 @@ namespace Turismo7
             card.Controls.Add(cardHint);
             column.Controls.Add(card);
 
-            // Controller: the sticks' and triggers' deadzones, what the game reads, trigger feedback, ports.
-            padExtras = Column(column);
-            padExtras.Controls.Add(new Heading(T("Sticks")));
-            padExtras.Controls.Add(new SettingRow(T("Left deadzone"), DeadzoneSlider(() => bindings.LeftDeadzone, v => bindings.LeftDeadzone = v)));
-            padExtras.Controls.Add(new SettingRow(T("Right deadzone"), DeadzoneSlider(() => bindings.RightDeadzone, v => bindings.RightDeadzone = v)));
-            padExtras.Controls.Add(new Heading(T("Triggers"), T("Game reads")));
-            padExtras.Controls.Add(l2Meter = new TriggerMeter("L2"));
-            padExtras.Controls.Add(new SettingRow(T("L2 deadzone"), DeadzoneSlider(() => bindings.L2Deadzone, v => bindings.L2Deadzone = v)));
-            padExtras.Controls.Add(r2Meter = new TriggerMeter("R2"));
-            padExtras.Controls.Add(new SettingRow(T("R2 deadzone"), DeadzoneSlider(() => bindings.R2Deadzone, v => bindings.R2Deadzone = v)));
-            // FEAT-RT-062: the adaptive triggers and GT Sport's HD rumble (FEAT-GTS-280's window), for
-            // both games, saved to the shared user\input_config\controller.json (SharedControls).
-            feelTest = new FeelTest(root);
-            padExtras.Controls.Add(new Heading(T("Adaptive triggers")));
-            AddFeel(SharedControls.Triggers);
-            padExtras.Controls.Add(Note(T("Pedal feel on L2 and R2. With ABS or wheelspin at 0%, the pedal keeps its resistance instead of vibrating.")));
-            padExtras.Controls.Add(new Heading(T("HD rumble")));
-            AddFeel(SharedControls.Rumble);
-            padExtras.Controls.Add(Note(T("On the controller's body, from the car's telemetry, on top of the normal rumble. Needs a DualSense on a USB cable: if it was on Bluetooth, turn it off first (hold PS for 10 s), then plug it in.")));
-            feelStatus = Note(feelTest.Available ? T("100% standard, 200% boosted, 0% off. Shared with ") + Other(game) + T("; updates while playing.")
-                                                 : T("The steering-wheel vibration test tool is missing. The settings still apply in game."));
-            padExtras.Controls.Add(feelStatus);
-            padExtras.Controls.Add(new Heading(T("Players")));
-            padExtras.Controls.Add(ActionRow(T("Controller ports"), T("Open"), openPorts));
-            padExtras.Controls.Add(Note(T("Ports are ") + game.Short + T("'s own. In game, F3 or holding Share + Options changes controllers.")));
-            padExtras.Controls.Add(ActionRow(T("Every button"), T("Reset all"), ResetAll));
-
-            // Keyboard: which player it is.
-            keyExtras = Column(column);
-            keyExtras.Controls.Add(new Heading(T("Keyboard")));
-            keyboardPlayer = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 120 };
-            keyboardPlayer.Items.AddRange(new object[] { T("Player 1"), T("Player 2") });
-            keyboardPlayer.SelectedIndex = Math.Max(0, Math.Min(PortsForm.Players - 1, readInt("Input", "keyboard_player", 1) - 1));
-            keyboardPlayer.SelectedIndexChanged += delegate { Try(() => write("Input", "keyboard_player", keyboardPlayer.SelectedIndex + 1)); SaveBindings(); };
-            keyExtras.Controls.Add(new SettingRow(T("Plays as"), keyboardPlayer));
-            keyExtras.Controls.Add(Note(T("Player 2 on the keyboard: no second controller needed. Every key can have a second one: pick it next to the first.")));
-            keyExtras.Controls.Add(new Heading(T("Reset")));
-            keyExtras.Controls.Add(ActionRow(T("Every key"), T("Reset all"), ResetAll));
-
-            // Wheel: force feedback and how the game sees the wheel, and what the probe reads.
-            wheelExtras = Column(column);
-            wheelExtras.Controls.Add(new Heading(T("Wheel")));
-            wheelExtras.Controls.Add(new SettingRow(T("Rotation"), WheelSlider(90, 2880, 10, (char)0xB0 + "", () => wheel.Rotation, v => wheel.Rotation = v)));
-            wheelExtras.Controls.Add(Note(T("Degrees, as set in your wheel's software. Wheel settings are ") + game.Short + T("'s own.")));
-            wheelExtras.Controls.Add(new Heading(T("Force feedback")));
-            wheelExtras.Controls.Add(new SettingRow(T("Strength"), WheelSlider(0, 200, 5, "%", () => wheel.Gain, v => wheel.Gain = v)));
-            wheelExtras.Controls.Add(new SettingRow(T("Damping"), WheelSlider(0, 100, 5, "%", () => wheel.Damping, v => wheel.Damping = v)));
-            wheelExtras.Controls.Add(new SettingRow(T("Road detail"), WheelSlider(0, 200, 5, "%", () => wheel.Detail, v => wheel.Detail = v)));
-            if (game.TitleId == GameInfo.GT7.TitleId) // FEAT-GT7-450: the renderer plays GT7's force
+            if (!rig)
             {
-                wheelExtras.Controls.Add(new SettingRow(T("Smoothing"), WheelSlider(0, 100, 5, "%", () => wheel.Smoothing, v => wheel.Smoothing = v)));
-                wheelExtras.Controls.Add(Note(T("Joins the steps in the game's force. Higher is smoother but a little later: 50% adds about a hundredth of a second.")));
+                // Controller: the sticks' and triggers' deadzones, what the game reads, trigger feedback, ports.
+                padExtras = Column(column);
+                padExtras.Controls.Add(new Heading("Sticks"));
+                padExtras.Controls.Add(new SettingRow("Left deadzone", DeadzoneSlider(() => bindings.LeftDeadzone, v => bindings.LeftDeadzone = v)));
+                padExtras.Controls.Add(new SettingRow("Right deadzone", DeadzoneSlider(() => bindings.RightDeadzone, v => bindings.RightDeadzone = v)));
+                padExtras.Controls.Add(new Heading("Triggers", "Game reads"));
+                padExtras.Controls.Add(l2Meter = new TriggerMeter("L2"));
+                padExtras.Controls.Add(new SettingRow("L2 deadzone", DeadzoneSlider(() => bindings.L2Deadzone, v => bindings.L2Deadzone = v)));
+                padExtras.Controls.Add(r2Meter = new TriggerMeter("R2"));
+                padExtras.Controls.Add(new SettingRow("R2 deadzone", DeadzoneSlider(() => bindings.R2Deadzone, v => bindings.R2Deadzone = v)));
+                // FEAT-RT-062: the adaptive triggers and GT Sport's HD rumble (FEAT-GTS-280's window), for
+                // both games, saved to the shared user\input_config\controller.json (SharedControls).
+                feelTest = new FeelTest(root);
+                padExtras.Controls.Add(new Heading("Adaptive triggers"));
+                AddFeel(SharedControls.Triggers);
+                padExtras.Controls.Add(Note("Pedal feel on L2 and R2. With ABS or wheelspin at 0%, the pedal keeps its resistance instead of vibrating."));
+                padExtras.Controls.Add(new Heading("HD rumble"));
+                AddFeel(SharedControls.Rumble);
+                padExtras.Controls.Add(Note("On the controller's body, from the car's telemetry, on top of the normal rumble. Needs a DualSense on a USB cable: if it was on Bluetooth, turn it off first (hold PS for 10 s), then plug it in."));
+                feelStatus = Note(feelTest.Available ? "100% standard, 200% boosted, 0% off. Shared with " + Other(game) + "; updates while playing."
+                                                     : "tools\\ryty-feel-test.exe is missing, so Test cannot play anything. The settings still apply in game.");
+                padExtras.Controls.Add(feelStatus);
+                padExtras.Controls.Add(new Heading("Players"));
+                padExtras.Controls.Add(ActionRow("Controller ports", "Open", openPorts));
+                padExtras.Controls.Add(Note("Ports are " + game.Short + "'s own. In game, F3 or holding Share + Options changes controllers."));
+                padExtras.Controls.Add(ActionRow("Every button", "Reset all", ResetAll));
+
+                // Keyboard: which player it is.
+                keyExtras = Column(column);
+                keyExtras.Controls.Add(new Heading("Keyboard"));
+                keyboardPlayer = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 120 };
+                keyboardPlayer.Items.AddRange(new object[] { "Player 1", "Player 2" });
+                keyboardPlayer.SelectedIndex = Math.Max(0, Math.Min(PortsForm.Players - 1, readInt("Input", "keyboard_player", 1) - 1));
+                keyboardPlayer.SelectedIndexChanged += delegate { Try(() => write("Input", "keyboard_player", keyboardPlayer.SelectedIndex + 1)); SaveBindings(); };
+                keyExtras.Controls.Add(new SettingRow("Plays as", keyboardPlayer));
+                keyExtras.Controls.Add(Note("Player 2 on the keyboard: no second controller needed. Every key can have a second one: pick it next to the first."));
+                keyExtras.Controls.Add(new Heading("Reset"));
+                keyExtras.Controls.Add(ActionRow("Every key", "Reset all", ResetAll));
             }
-            var reverse = new ToggleRow { Text = T("Reverse the force direction"), Checked = wheel.InvertForces };
-            reverse.CheckedChanged += delegate { wheel.InvertForces = reverse.Checked; SaveWheel(); };
-            wheelExtras.Controls.Add(reverse);
-            var present = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 150 };
-            // FEAT-RT-257: preserve model indices and localize display names only.
-            foreach (string model in Wheel.PresentNames) present.Items.Add(T(model));
-            present.SelectedIndex = Math.Max(0, Math.Min(Wheel.PresentNames.Length - 1, wheel.Present));
-            present.SelectedIndexChanged += delegate { wheel.Present = present.SelectedIndex; SaveWheel(); };
-            wheelExtras.Controls.Add(new SettingRow(T("Game sees"), present));
-            wheelExtras.Controls.Add(Note(T(Wheel.T300ModeHint)));
-            wheelExtras.Controls.Add(Note(T("The wheel model the game is told it has; it uses that model's force feedback.")));
-            var padIsWheel = new ToggleRow { Text = T("Pad reports as the wheel (experimental)"), Checked = wheel.PadIsWheel };
-            padIsWheel.CheckedChanged += delegate { wheel.PadIsWheel = padIsWheel.Checked; SaveWheel(); };
-            wheelExtras.Controls.Add(padIsWheel);
-            wheelExtras.Controls.Add(Note(T("Leave off: the game then ignores the wheel's forces and input.")));
-            // FEAT-RT-056: the H-shifter is drawn above the pedals. Its positions are WheelDiagram
-            // parts, so picking and detecting a gear works exactly like the wheel buttons and pedals.
-            wheelExtras.Controls.Add(new Heading(T("Live input")));
-            rawInput = new Label { AutoSize = true, MaximumSize = new Size(260, 0), ForeColor = Dark.DimText, Tag = "heading", Font = Dark.Mono(8f), Margin = new Padding(0, 8, 0, 0) };
-            wheelExtras.Controls.Add(rawInput);
+
+            if (rig)
+            {
+                BuildWheel(wheelExtras = Column(column), game);
+                BuildPedals(pedalExtras = Column(column));
+                BuildShifter(shifterExtras = Column(column));
+                // What the probe reads, on each of the three.
+                var live = Column(column);
+                live.Controls.Add(new Heading("Live input"));
+                rawInput = new Label { AutoSize = true, MaximumSize = new Size(260, 0), ForeColor = Dark.DimText, Tag = "heading", Font = Dark.Mono(8f), Margin = new Padding(0, 8, 0, 0) };
+                live.Controls.Add(rawInput);
+            }
 
             tabs.SelectedIndexChanged += delegate { OnTab(); if(Visible)changedTab(); };
             pad.Label = PadLabel;
             pad.Live = PadLive;
             pad.Picked += target => Pick(target);
-            wheelView.Label = target => { var row = wheel.RowOf(target); return row == null ? null : Wheel.Short(row); };
-            wheelView.Mapped = target => { var row = wheel.RowOf(target); return row != null && row.Source != null; };
+            wheelView.Label = target => { var row = EffectiveRow(target); return row == null ? null : T(Wheel.Short(row)); };
+            wheelView.Mapped = target => { var row = EffectiveRow(target); return row != null && row.Source != null; };
             wheelView.Live = WheelLive;
             wheelView.Picked += target => Pick(target);
 
@@ -1435,24 +1450,46 @@ namespace Turismo7
 
         // ---------------------------------------------------------------- tabs and layout
 
-        int Tab { get { return tabs.SelectedIndex; } }
+        // The Controls page: 0 controller, 1 keyboard. The Rig page: 2 wheel, 3 pedals, 4 shifter, 5 the programs for GT7.
+        const int Programs = 5;
+        int Tab { get { return tabs.SelectedIndex + (rig ? 2 : 0); } }
+
+        string RigTarget { get { return rigTargets[tabs.SelectedIndex]; } set { rigTargets[tabs.SelectedIndex] = value; } }
+
+        Wheel.Row EffectiveRow(string target)
+        {
+            lock (wheel.Gate) return wheel.Effective(wheel.RowOf(target));
+        }
         bool Xbox { get { return active != null && active.Xbox; } }
 
-        /// For --snapshot: 0 controller, 1 keyboard, 2 wheel.
+        /// For --snapshot: the tab, from the left.
         public void ShowTab(int index) { tabs.SelectedIndex = index; }
 
         void OnTab()
         {
             StopListening();
-            pad.KeyboardLayout(Tab == 1);
-            pad.Visible = Tab != 2;
-            wheelView.Visible = Tab == 2;
-            padExtras.Visible = Tab == 0;
-            keyExtras.Visible = Tab == 1;
-            wheelExtras.Visible = Tab == 2;
-            hint.Text = Tab == 2
-                ? T("Click a part of the wheel or a pedal, then Detect and use it on your wheel.")
-                : T("Click a control to see it on your ") + (Tab == 0 ? T("controller") : T("keyboard")) + T(". Click it again to rebind it.");
+            pad.KeyboardLayout(!rig && Tab==1);
+            pad.Visible = !rig;
+            wheelView.Visible = rig && Tab != Programs;
+            side.Visible = hint.Visible = pill.Visible = Tab != Programs;
+            if (programs != null) programs.Visible = Tab == Programs;
+            if (rig)
+            {
+                wheelExtras.Visible = Tab == 2;
+                pedalExtras.Visible = Tab == 3;
+                shifterExtras.Visible = Tab == 4;
+                wheelView.Kind = Tab == 3 ? WheelDiagram.View_.Pedals : Tab == 4 ? WheelDiagram.View_.Shifter : WheelDiagram.View_.Wheel;
+                side.AutoScrollPosition = Point.Empty;
+            }
+            else
+            {
+                padExtras.Visible = Tab == 0;
+                keyExtras.Visible = Tab == 1;
+            }
+            hint.Text = Tab == 2 ? "Click a part of the wheel, then Detect and use it on your wheel."
+                : Tab == 3 ? "Click a pedal, then Detect and press it."
+                : Tab == 4 ? "Click a gear, then Detect and put your shifter in it."
+                : "Click a control to see it on your " + (Tab == 0 ? "controller" : "keyboard") + ". Click it again to rebind it.";
             OnShown();
             Fill();
             PerformLayout();
@@ -1462,7 +1499,7 @@ namespace Turismo7
         {
             bool shown = Visible && IsHandleCreated;
             if (shown) timer.Start(); else timer.Stop();
-            if (shown && Tab == 2) wheel.StartProbe(); else if (wheel.Probing) wheel.StopProbe();
+            if (shown && rig && Tab != Programs) wheel.StartProbe(); else if (wheel.Probing) wheel.StopProbe();
             if (!shown && feelTest != null) feelTest.Stop();
         }
 
@@ -1470,7 +1507,7 @@ namespace Turismo7
 
         protected override void Dispose(bool disposing)
         {
-            if (disposing) { timer.Dispose(); wheel.StopProbe(); feelTest.Stop(); }
+            if (disposing) { timer.Dispose(); wheel.StopProbe(); if (feelTest != null) feelTest.Stop(); }
             base.Dispose(disposing);
         }
 
@@ -1490,6 +1527,7 @@ namespace Turismo7
             wheelView.Bounds = area;
             hint.SetBounds(0, area.Bottom, area.Width, 30);
             hint.AutoEllipsis=true;
+            if (programs != null) programs.SetBounds(0, top - 14, Width, Math.Max(100, Height - top + 14));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1501,10 +1539,10 @@ namespace Turismo7
 
         void Pick(string target)
         {
-            if (Tab == 2)
+            if (rig)
             {
-                if (target == wheelTarget && wheel.Detecting == null) { StartRebind(); return; }
-                wheelTarget = target;
+                if (target == RigTarget && wheel.Detecting == null) { StartRebind(); return; }
+                RigTarget = target;
             }
             else
             {
@@ -1515,7 +1553,7 @@ namespace Turismo7
             Fill();
         }
 
-        string Target { get { return Tab == 2 ? wheelTarget : padTarget; } }
+        string Target { get { return rig ? RigTarget : padTarget; } }
 
         static string StickSide(string target) { return target == "stick_left" ? "left" : target == "stick_right" ? "right" : null; }
 
@@ -1531,7 +1569,7 @@ namespace Turismo7
 
         string TargetName(string target)
         {
-            if (Tab == 2) { var row = wheel.RowOf(target); return row != null ? row.Label : target; }
+            if (rig) { var row = wheel.RowOf(target); return row != null ? row.Label : target; }
             switch (target)
             {
                 case "stick_left": return T("Left stick");
@@ -1551,12 +1589,12 @@ namespace Turismo7
             var tile = new RectangleF(0, 6, 56, 56);
             Dark.FillRounded(g, Color.FromArgb(20, 22, 27), tile, 8);
             using (var edge = new Pen(Dark.Border)) using (var path = Dark.RoundedRect(tile, 8)) g.DrawPath(edge, path);
-            if (Tab == 2) wheelView.PaintIcon(g, tile, wheelTarget); else pad.PaintIcon(g, tile, padTarget);
+            if (rig) wheelView.PaintIcon(g, tile, RigTarget); else pad.PaintIcon(g, tile, padTarget);
             using (var big = Dark.Ui(15f))
                 TextRenderer.DrawText(g, T(TargetName(Target)), big, new Rectangle(70, 8, header.Width - 70, 30), Dark.Text,
                                       TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             string tag;
-            if (Tab == 2) { var row = wheel.RowOf(wheelTarget); tag = row != null && row.Source != null ? T("Mapped") : T("Not mapped"); }
+            if (rig) { var row = EffectiveRow(RigTarget); tag = row == null || row.Source == null ? "Not mapped" : row.Automatic ? "Automatic" : "Mapped"; }
             else tag = Outputs(padTarget).All(o => bindings.IsDefault(o)) ? "Default" : "Custom";
             TextRenderer.DrawText(g, Dark.Spaced(T(tag).ToUpperInvariant()), Dark.Caps(8f), new Rectangle(71, 40, header.Width - 70, 18), Dark.Heading, TextFormatFlags.Left | TextFormatFlags.NoPrefix);
             using (var line = new Pen(Dark.Line)) g.DrawLine(line, 0, header.Height - 1, header.Width, header.Height - 1);
@@ -1596,9 +1634,9 @@ namespace Turismo7
             filling = true;
             foreach (var slot in slots) slot.Visible = false;
             invert.Visible = false;
-            if (Tab == 2)
+            if (rig)
             {
-                var row = wheel.RowOf(wheelTarget);
+                var row = EffectiveRow(RigTarget);
                 var slot = slots[0];
                 slot.Name_.Text = T("Mapped to");
                 slot.Meter = true;
@@ -1606,7 +1644,7 @@ namespace Turismo7
                 slot.Visible = true;
                 slot.PerformLayout();
                 // The invert is offered in any row that carries an axis (analog, d-pad or stick).
-                invert.Visible = row != null && row.Source != null && row.Source.StartsWith("JOYAXIS");
+                invert.Visible = row != null && row.Source != null && !row.Automatic && row.Source.StartsWith("JOYAXIS");
                 invert.Checked = row != null && row.Invert;
                 rebind.Text = T("Detect");
                 reset.Text = T("Clear");
@@ -1638,7 +1676,7 @@ namespace Turismo7
             filling = false;
             header.Invalidate();
             pad.Selected = padTarget;
-            wheelView.Selected = wheelTarget;
+            wheelView.Selected = rig ? RigTarget : null;
             pad.Invalidate();
             wheelView.Invalidate();
             ShowHint();
@@ -1674,7 +1712,7 @@ namespace Turismo7
 
         void OnSlotChanged(int n, int which)
         {
-            if (filling || Tab == 2) return;
+            if (filling || rig) return;
             var box = which == 0 ? slots[n].First : slots[n].Second;
             var choice = box.SelectedItem as Choice;
             var value = choice != null ? choice.Value : null;
@@ -1685,11 +1723,23 @@ namespace Turismo7
             if (!slotPad[n]) Fill(); // the second key moves up when the first is cleared
         }
 
+        /// The line on the card; what the player has to do now stands out.
+        void Say(string text, bool asks)
+        {
+            var color = asks ? Color.FromArgb(255, 210, 64) : Dark.DimText;
+            if (cardHint.ForeColor != color)
+            {
+                cardHint.ForeColor = color;
+                cardHint.Font = asks ? askFont : null;
+            }
+            if (cardHint.Text != text) cardHint.Text = text;
+        }
+
         void ShowHint()
         {
             string text;
             if (error != null) text = error;
-            else if (Tab == 2)
+            else if (rig)
             {
                 text = wheel.Detecting != null ? T(wheel.Status) + " (" + wheel.SecondsLeft + ")" : wheel.Status.Length > 0 && wheel.Status != "Looking for wheels..." ? T(wheel.Status) : T("Click or tap the part again to detect it.");
             }
@@ -1702,9 +1752,9 @@ namespace Turismo7
             {
                 text = T("Press the key for ") + (StickSide(padTarget) != null ? T(StickKeyNames[4 - keyQueue.Count]).ToLowerInvariant() : T(TargetName(padTarget))) + T(". Esc cancels.");
             }
-            else text = T("Click or tap the button again to rebind it.");
-            if (cardHint.Text != text) cardHint.Text = text;
-            rebind.Text = Tab == 2 ? (wheel.Detecting != null ? T("Waiting") : T("Detect")) : listening != Listen.None ? T("Waiting") : T("Rebind");
+            else text = "Click or tap the button again to rebind it.";
+            Say(text, error == null && (rig ? wheel.Detecting != null : listening != Listen.None));
+            rebind.Text = rig ? (wheel.Detecting != null ? "Waiting" : "Detect") : listening != Listen.None ? "Waiting" : "Rebind";
         }
 
         // ---------------------------------------------------------------- rebinding
@@ -1712,9 +1762,9 @@ namespace Turismo7
         void StartRebind()
         {
             error = null;
-            if (Tab == 2)
+            if (rig)
             {
-                var row = wheel.RowOf(wheelTarget);
+                var row = wheel.RowOf(RigTarget);
                 if (row != null) wheel.StartDetect(row);
             }
             else if (Tab == 0)
@@ -1746,9 +1796,9 @@ namespace Turismo7
         void ResetTarget()
         {
             StopListening();
-            if (Tab == 2)
+            if (rig)
             {
-                var row = wheel.RowOf(wheelTarget);
+                var row = wheel.RowOf(RigTarget);
                 // OwnedLine stays: the save removes the row's line (or rewrites it in place if the row
                 // is re-mapped before saving).
                 if (row != null) { row.Source = null; row.DeviceName = null; row.Invert = false; }
@@ -1773,7 +1823,7 @@ namespace Turismo7
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (listening == Listen.None && (Tab != 2 || wheel.Detecting == null)) return base.ProcessCmdKey(ref msg, keyData);
+            if (listening == Listen.None && (!rig || wheel.Detecting == null)) return base.ProcessCmdKey(ref msg, keyData);
             if ((keyData & Keys.KeyCode) == Keys.Escape) { StopListening(); ShowHint(); return true; }
             if (listening != Listen.Keys) return base.ProcessCmdKey(ref msg, keyData);
             var key = InputNames.FromKeys(keyData, msg.LParam);
@@ -1841,7 +1891,7 @@ namespace Turismo7
         float WheelLive(string target)
         {
             var row = wheel.RowOf(target);
-            if (row == null || row.Source == null) return 0;
+            if (row == null) return 0;
             lock (wheel.Gate) return wheel.Live(row) / 1000f;
         }
 
@@ -1854,7 +1904,7 @@ namespace Turismo7
 
         void Tick()
         {
-            if (Tab == 2) { TickWheel(); return; }
+            if (rig) { TickWheel(); return; }
             if (--rescan <= 0)
             {
                 rescan = 60;
@@ -1923,8 +1973,181 @@ namespace Turismo7
             ShowHint();
         }
 
+        // FEAT-RT-176: the Rig page's Wheel, Pedals and Shifter tabs. Each has a list of what is connected: any device can be
+        // picked, so a new one does not have to be on RyGT's list first.
+
+        /// Force feedback, and how the game sees the wheel.
+        void BuildWheel(TableLayoutPanel to, GameInfo game)
+        {
+            to.Controls.Add(new Heading("Wheel"));
+            AddPicker(to, Wheel.Role.Device, "My wheel is");
+            to.Controls.Add(new SettingRow("Rotation", WheelSlider(90, 2880, 10, (char)0xB0 + "", () => wheel.Rotation, v => wheel.Rotation = v)));
+            to.Controls.Add(Note("Degrees, as set in your wheel's software."));
+            to.Controls.Add(new Heading("Force feedback"));
+            to.Controls.Add(new SettingRow("Strength", WheelSlider(0, 200, 5, "%", () => wheel.Gain, v => wheel.Gain = v)));
+            to.Controls.Add(new SettingRow("Damping", WheelSlider(0, 100, 5, "%", () => wheel.Damping, v => wheel.Damping = v)));
+            to.Controls.Add(new SettingRow("Road detail", WheelSlider(0, 200, 5, "%", () => wheel.Detail, v => wheel.Detail = v)));
+            if (game.TitleId == GameInfo.GT7.TitleId) // FEAT-GT7-450: the renderer plays GT7's force
+            {
+                to.Controls.Add(new SettingRow("Smoothing", WheelSlider(0, 100, 5, "%", () => wheel.Smoothing, v => wheel.Smoothing = v)));
+                to.Controls.Add(Note("Joins the steps in the game's force. Higher is smoother but a little later: 50% adds about a hundredth of a second."));
+            }
+            to.Controls.Add(WheelSwitch("Reverse the force direction", () => wheel.InvertForces, on => wheel.InvertForces = on));
+            to.Controls.Add(WheelSwitch("Fix a force that drops out", () => wheel.RestartForce, on => wheel.RestartForce = on));
+            to.Controls.Add(Note("Only for a wheel whose force stops now and then, such as the Simagic Alpha Mini: starts it again 20 times a second. On other wheels the force can feel rougher with it."));
+            to.Controls.Add(new Heading("Compatibility"));
+            present = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 150, DropDownWidth = 260 };
+            present.Items.AddRange(Wheel.PresentNames);
+            present.SelectedIndex = Math.Max(0, Math.Min(Wheel.PresentNames.Length - 1, wheel.Present));
+            presentNote = Note("");
+            present.SelectedIndexChanged += delegate { if (wheel.Present == present.SelectedIndex) return; wheel.Present = present.SelectedIndex; SaveWheel(); };
+            to.Controls.Add(new SettingRow("Game sees", present));
+            to.Controls.Add(presentNote);
+            if (wheel.PadIsWheel) // a test switch that takes the game's forces away: only shown to turn it off
+            {
+                to.Controls.Add(WheelSwitch("Gamepad stands in for the wheel", () => wheel.PadIsWheel, on => wheel.PadIsWheel = on));
+                to.Controls.Add(Note("This is on, and it stops your wheel: the game takes the gamepad of player 1 for the steering wheel, so your real wheel gets no force feedback and does not steer in a race. It was made for testing. Turn it off to drive with your wheel; it is then no longer shown here."));
+            }
+        }
+
+        ComboBox present;
+        Label presentNote;
+
+        /// The model follows the picked wheel; the note says what suits the one that is used.
+        void ShowPresent(Wheel.Device used)
+        {
+            if (!present.DroppedDown && present.SelectedIndex != wheel.Present) present.SelectedIndex = wheel.Present;
+            int suits = Wheel.PresentFor(wheel.Choice.Length > 0 ? wheel.Choice : used != null ? used.Id : "");
+            string note = suits != wheel.Present ? "For your wheel, " + Wheel.PresentNames[suits] + " fits best. Picking your wheel at the top sets it."
+                : "Set for you when you pick your wheel." + (suits == 0 ? " The game gives a Fanatec base its finest force, so every make without a profile of its own gets this one."
+                                                             : " The game's button layout is then your wheel's own.");
+            if (wheel.Present == 2) note += " " + Wheel.T300ModeHint;
+            if (presentNote.Text != note) presentNote.Text = note;
+        }
+
+        void BuildPedals(TableLayoutPanel to)
+        {
+            to.Controls.Add(new Heading(T("Pedals")));
+            AddPicker(to, Wheel.Role.Pedals, "My pedals are");
+            to.Controls.Add(ActionRow(T("All pedals"), T("Detect all"), delegate { DetectAll(Wheel.Role.Pedals); }));
+            to.Controls.Add(Note("Asks for the throttle, the brake and the clutch in turn. Leave out a pedal you don't have: it is passed over after 10 seconds."));
+            to.Controls.Add(new SettingRow("Deadzone", WheelSlider(0, 20, 1, "%", () => wheel.PedalDeadzone, v => wheel.PedalDeadzone = v)));
+            to.Controls.Add(Note("Raise it if a pedal is not at zero while your foot is off it."));
+        }
+
+        void BuildShifter(TableLayoutPanel to)
+        {
+            to.Controls.Add(new Heading(T("Shifter")));
+            AddPicker(to, Wheel.Role.Shifter, "My shifter is");
+            to.Controls.Add(ActionRow(T("All gears"), T("Detect all"), delegate { DetectAll(Wheel.Role.Shifter); }));
+            to.Controls.Add(Note("Asks for each gear in turn. A gear you don't have is passed over after 10 seconds."));
+            to.Controls.Add(Note("A sequential shifter: on the Wheel tab, click a paddle, then Detect, and move the lever. The lever then takes that paddle's place."));
+        }
+
+        ToggleRow WheelSwitch(string text, Func<bool> get, Action<bool> set)
+        {
+            var row = new ToggleRow { Text = text, Checked = get() };
+            row.CheckedChanged += delegate { set(row.Checked); SaveWheel(); };
+            return row;
+        }
+
+        void DetectAll(Wheel.Role role)
+        {
+            error = null;
+            wheel.DetectAll(role);
+            FollowDetect();
+        }
+
+        /// Shows the pedal or gear that is asked for now.
+        void FollowDetect()
+        {
+            if (wheel.Detecting != null) RigTarget = wheel.Detecting.Action;
+            Fill();
+        }
+
+        class Picker
+        {
+            public Wheel.Role Role;
+            public DarkComboBox Box;
+            public Label Note;
+            public List<string> Ids = new List<string>();
+        }
+        readonly List<Picker> pickers = new List<Picker>();
+        bool fillingPicker;
+
+        void AddPicker(TableLayoutPanel to, Wheel.Role role, string text)
+        {
+            var picker = new Picker { Role = role, Note = Note(""), Box = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 160, DropDownWidth = 340, Name = "Pick" + role } };
+            picker.Box.SelectedIndexChanged += delegate
+            {
+                if (fillingPicker || picker.Box.SelectedIndex < 0) return;
+                StopListening();
+                wheel.Choose(role, picker.Ids[picker.Box.SelectedIndex]);
+                SaveWheel();
+                Fill();
+            };
+            to.Controls.Add(new SettingRow(T(text), picker.Box));
+            to.Controls.Add(picker.Note);
+            pickers.Add(picker);
+            FillPicker(picker, new List<Wheel.Device>());
+        }
+
+        /// The connected devices to pick from; a picked one stays in the list while it is unplugged.
+        void FillPicker(Picker picker, List<Wheel.Device> found)
+        {
+            if (picker.Box.DroppedDown) return;
+            var choice = wheel.ChoiceOf(picker.Role);
+            var ids = new List<string> { "" };
+            var names = new List<string> { T(picker.Role == Wheel.Role.Shifter ? "Any device" : "Automatic") };
+            foreach (var device in found)
+            {
+                if (device.Id.Length == 0 || ids.Contains(device.Id)) continue;
+                ids.Add(device.Id);
+                names.Add(device.Name + " (" + device.Id + ")" + (picker.Role == Wheel.Role.Device && device.Haptic ? ", force feedback" : ""));
+            }
+            if (!ids.Contains(choice))
+            {
+                ids.Add(choice);
+                names.Add(T("Not connected")+" (" + choice + ")");
+            }
+            fillingPicker = true;
+            if (!names.SequenceEqual(picker.Box.Items.Cast<string>()))
+            {
+                picker.Ids = ids;
+                picker.Box.Items.Clear();
+                picker.Box.Items.AddRange(names.ToArray());
+            }
+            int index = picker.Ids.IndexOf(choice);
+            if (picker.Box.SelectedIndex != index) picker.Box.SelectedIndex = index;
+            fillingPicker = false;
+            var note = NoteOf(picker.Role, choice, found.FirstOrDefault(d => choice.Length > 0 && d.Id == choice));
+            note=T(note);
+            if (picker.Note.Text != note) picker.Note.Text = note;
+        }
+
+        static string NoteOf(Wheel.Role role, string choice, Wheel.Device picked)
+        {
+            const string Saved = "Your own choice, saved on this PC.";
+            switch (role)
+            {
+                case Wheel.Role.Device:
+                    if (choice.Length == 0) return "No force feedback, or it goes to the wrong device? Pick your wheel base here. If it is not in the list, switch it to PC mode: in Xbox mode Windows takes it for a gamepad, without force feedback.";
+                    return picked != null && !picked.Haptic
+                        ? "Windows reports no force feedback for this device, so it can only steer. Install its driver, or pick another one."
+                        : Saved;
+                case Wheel.Role.Pedals:
+                    return choice.Length == 0 ? "Looks for pedals on the wheel first, then on other devices. Pick yours if it takes the wrong ones."
+                        : Saved + " Press each pedal: if the wrong one fills, use Detect all.";
+                default:
+                    return choice.Length == 0 ? "Pick your shifter, then use Detect all once." : Saved + " Use Detect all once to set its gears.";
+            }
+        }
+
+        string shownMapping = "";
+
         void TickWheel()
         {
+            if (Tab == Programs) return;
             wheel.WatchGame(); // FIX-GT7-790
             List<Wheel.Device> found;
             Wheel.Device primary;
@@ -1934,24 +2157,30 @@ namespace Turismo7
             lock (wheel.Gate)
             {
                 found = wheel.Devices;
-                primary = wheel.Primary();
+                primary = wheel.DeviceOf((Wheel.Role)(Tab - 2));
                 detected = wheel.StepDetect();
                 raw = wheel.RawInput();
                 var row = wheel.RowOf("Steering");
-                if (row.Source != null) steering = wheel.Live(row) / 1000f - 0.5f;
+                if (wheel.Effective(row).Source != null) steering = wheel.Live(row) / 1000f - 0.5f;
             }
-            pill.Show(primary != null, primary != null ? primary.Name : T("No wheel found"),
-                      primary != null ? (primary.IsWheel ? T("Wheel connected") : T("Joystick connected")) : wheel.Paused ? T("Paused while the game runs") : wheel.Probing ? T("Plug it in and start its software") : T("Probe not running"));
-            if (rawInput.Text != raw) rawInput.Text = raw.Length > 0 ? raw : T("Nothing yet.");
+            pill.Show(primary != null, primary != null ? primary.Name : T(Tab == 3 ? "No pedals found" : Tab == 4 ? "No shifter picked" : "No wheel found"),
+                      T(primary != null ? (Tab != 2 ? "Connected" : primary.IsWheel ? "Wheel connected" : "Joystick connected") : wheel.Paused ? "Paused while the game runs" : wheel.Probing ? "Plug it in and start its software" : "Probe not running"));
+            foreach (var picker in pickers) FillPicker(picker, found);
+            if (Tab == 2) ShowPresent(primary);
+            if (rawInput.Text != raw) rawInput.Text = raw.Length > 0 ? raw : "Nothing yet.";
             // The drawn wheel turns as far as yours (half the rotation each way).
             wheelView.WheelAngle = steering * wheel.Rotation;
             wheelView.Invalidate();
             if (slots[0].Visible && slots[0].Meter)
             {
-                slots[0].Bar.Value = (int)(WheelLive(wheelTarget) * 1000);
+                slots[0].Bar.Value = (int)(WheelLive(RigTarget) * 1000);
             }
-            if (detected) { SaveWheel(); Fill(); }
+            // What the game finds by itself changes as devices come and report where they rest.
+            var mapping = Wheel.Describe(EffectiveRow(RigTarget));
+            if (detected) { SaveWheel(); FollowDetect(); }
+            else if (mapping != shownMapping) Fill();
             else ShowHint();
+            shownMapping = mapping;
         }
     }
 }

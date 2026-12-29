@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include "common/diagnostics.h"
 #include "common/elf_info.h"
+#include "common/game_title.h"
 #include "common/io_file.h"
 #include "common/polyfill_thread.h"
 #include "common/scm_rev.h"
@@ -264,10 +265,10 @@ void DataBase::Open() {
                         parts += fmt::format(", {}={}", name, env[0]);
                     }
                 }
-                // FIX-SGT-139: RX 7000/9000 stores made before were translated without the
-                // shared memory barriers that are now on by default there.
+                // FIX-SGT-139, FEAT-SGT-541: stores made before were translated without the shared
+                // memory barriers that are now on by default (RX 7000/9000 first, then every GPU).
                 if (const char* env = std::getenv("SHADGT_LDS_BARRIERS");
-                    !(env && *env) && Vulkan::AmdLdsBarriersByDefault()) {
+                    !(env && *env) && Vulkan::LdsBarriersInStoreVersion()) {
                     parts += ", lds barriers";
                 }
                 // PERF-SGT-151: AMD's older compiler interpolates by hand only the attributes
@@ -339,10 +340,17 @@ void DataBase::Open() {
                     parts += ", relaxed float";
                 }
                 if (Shader::JoinedMad()) { // PERF-SGT-479
-                    parts += ", joined mad";
+                    // FIX-GT7-912
+                    parts += Common::IsGt7() ? ", joined mad v2" : ", joined mad";
                 }
                 if (Shader::InterpByAttribute()) {
                     parts += ", interp by attribute (switch)";
+                }
+                if (const u32 cap = Shader::LoopCap(); cap != 0) { // FEAT-SGT-539
+                    parts += fmt::format(", loop cap {}", cap);
+                }
+                if (Shader::SharedRangeChecks()) { // FEAT-SGT-540
+                    parts += ", shared range checks";
                 }
                 // PERF-SGT-257: fragment reads without the direct path (read in place by
                 // descriptor) are translations of their own.

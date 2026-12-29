@@ -297,7 +297,7 @@ TourMode Mode() {
     return mode;
 }
 constexpr size_t FreshStorePipelines = 500;
-constexpr const char* TourStateFile = "rygt-prepare.txt";
+constexpr const char* TourStateFile = "turismo7-prepare.txt";
 std::atomic<bool> g_enabled{Mode() == TourMode::On};
 std::mutex g_decision_mutex;
 std::optional<std::pair<bool, bool>> g_decision; // allowed, fresh
@@ -336,7 +336,9 @@ std::pair<bool, bool> DecideTour(const std::filesystem::path& store_dir) {
     if (Mode() == TourMode::On) return {true, false};
     if (Mode() == TourMode::Off || store_dir.empty()) return {false, false};
     const auto state_path = store_dir / TourStateFile;
-    const std::string state = ReadTourState(state_path);
+    std::error_code state_error;
+    const bool use_legacy = !std::filesystem::exists(state_path,state_error) && !state_error;
+    const std::string state = ReadTourState(use_legacy ? store_dir / "rygt-prepare.txt" : state_path);
     if (state == "done") {
         LOG_INFO(Render_Vulkan, "FEAT-SGT-322: this shader store's preparation has run: no tour");
         return {false, false};

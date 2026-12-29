@@ -83,7 +83,7 @@ namespace Turismo7
                 new System.Threading.Thread(delegate ()
                 {
                     string error = null;
-                    string zip = Path.Combine(Path.GetTempPath(), "RyGT-XeSS-3.0.2.zip");
+                    string zip = Path.Combine(Path.GetTempPath(), "Turismo7-XeSS-3.0.2.zip");
                     try
                     {
                         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
@@ -130,7 +130,7 @@ namespace Turismo7
                 {
                     string error = null;
                     const string sdk = "https://raw.githubusercontent.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/v2.4.0/";
-                    string temp = Path.Combine(Path.GetTempPath(), "RyGT-FSR4-" + Guid.NewGuid().ToString("N"));
+                    string temp = Path.Combine(Path.GetTempPath(), "Turismo7-FSR4-" + Guid.NewGuid().ToString("N"));
                     try
                     {
                         Directory.CreateDirectory(temp);
@@ -335,7 +335,7 @@ namespace Turismo7
                 new System.Threading.Thread(delegate ()
                 {
                     string error = null;
-                    string temp = Path.Combine(Path.GetTempPath(), "RyGT-NVIDIA");
+                    string temp = Path.Combine(Path.GetTempPath(), "Turismo7-NVIDIA");
                     try
                     {
                         Directory.CreateDirectory(temp);

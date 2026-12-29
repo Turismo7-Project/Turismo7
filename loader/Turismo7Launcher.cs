@@ -2031,7 +2031,7 @@ namespace Turismo7
             if (hidden < 0) return;
             int value = text.IndexOf('"', text.IndexOf(':', hidden)) + 1;
             if (String.CompareOrdinal(text, value, "TRUE", 0, 4) != 0) return;
-            File.Copy(list, list + ".rygt-unhide-backup", true);
+            File.Copy(list, list + ".turismo7-unhide-backup", true);
             File.WriteAllText(list, text.Substring(0, value) + "FALSE" + text.Substring(value + 4), new UTF8Encoding(false));
         }
 
@@ -2761,7 +2761,7 @@ namespace Turismo7
             pathBoxes.Clear();
             log = null;
             setup = addDlss = downloadDlss = null;
-            controls = null;
+            controls = rig = null;
             uiHiresBox = null;
             rendererCombo = null;
             showAdvanced = null;
@@ -2773,7 +2773,7 @@ namespace Turismo7
             CustomEnvironment.ExeName = info.ExeName;
             pageNames = !ready ? new[] { "Game", "About" }
                       : target == GameKind.GT7 ? new[] { "Game", "Display", "Units", "Graphics", "Shaders", "Controls", "Rig", "Account", "Trophies", "Online", "Advanced", "About" }
-                      : new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Advanced", "About" };
+                      : new[] { "Game", "Display", "Graphics", "Shaders", "Controls", "Rig", "Advanced", "About" };
 
             foreach (var name in pageNames)
             {
@@ -2808,7 +2808,7 @@ namespace Turismo7
                 else
                     BuildGtsPages(graphicsPage, pro, upscaling, frameGen);
                 BuildShadersPage(shadersPage);
-                if (target == GameKind.GT7) BuildRigPage(); // FEAT-GT7-793
+                BuildRigPage(); // FEAT-GT7-793
             }
             BuildAboutPage(ready);
             if (ready) BuildAdvancedPage();
@@ -3153,7 +3153,7 @@ namespace Turismo7
                     if (Directory.Exists(folder)) {
                         string stateFile = Directory.GetDirectories(folder, "CUSA247*")
                             .Where(dir => (File.GetAttributes(dir) & FileAttributes.ReparsePoint) == 0)
-                            .Select(dir => Path.Combine(dir, "rygt-prepare.txt"))
+                            .Select(dir => File.Exists(Path.Combine(dir, "turismo7-prepare.txt")) ? Path.Combine(dir, "turismo7-prepare.txt") : Path.Combine(dir, "rygt-prepare.txt"))
                             .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
                         catalog.Visible = stateFile != null;
                         if (stateFile != null) {
@@ -4041,7 +4041,7 @@ namespace Turismo7
             } finally {fittingTabs=false;}
         }
 
-        string SettingsTitle(string key) { return Translate(key == "Game" ? "Installation" : key); }
+        string SettingsTitle(string key) { return Translate(key == "Game" ? "Installation" : key == "Rig" ? "Wheel and pedals" : key); }
 
         void LocalizeNavigation()
         {
@@ -4306,6 +4306,7 @@ namespace Turismo7
         /// For --snapshot: the Controls page's tab (0 controller, 1 keyboard, 2 wheel).
         public void ShowControlsTab(int index)
         {
+            if(index==2 && rig!=null){ShowSettings("Rig",false);rig.ShowTab(0);return;}
             if (controls != null) controls.ShowTab(index);
         }
 
@@ -5555,15 +5556,12 @@ namespace Turismo7
                 FormBorderStyle = FormBorderStyle.None;
                 StartPosition = FormStartPosition.CenterScreen;
                 ShowInTaskbar = false;
-                BackColor = Color.Black;
-                DoubleBuffered = true;
                 AutoScaleMode = AutoScaleMode.None;
                 var area = Screen.FromPoint(Cursor.Position).WorkingArea;
                 int width = Math.Min(620, Math.Min(area.Width * 3 / 4, area.Height * 3 / 2));
                 ClientSize = new Size(width, width * 7 / 16);
                 frames.Tick += delegate {
-                    if (clock.ElapsedMilliseconds >= Duration) Close();
-                    else Invalidate();
+                    if (clock.ElapsedMilliseconds >= Duration || !PresentLogo()) Close();
                 };
                 Shown += delegate { clock.Start(); frames.Start(); };
                 MouseDown += delegate { Close(); };
@@ -5581,22 +5579,67 @@ namespace Turismo7
                 return t * t * (3f - 2f * t);
             }
 
-            protected override void OnPaint(PaintEventArgs e)
+            [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack=1)]
+            struct Blend { public byte Op, Flags, Alpha, Format; }
+
+            [System.Runtime.InteropServices.DllImport("user32.dll",SetLastError=true)]
+            static extern bool UpdateLayeredWindow(IntPtr window,IntPtr dst,ref Point origin,ref Size size,
+                IntPtr source,ref Point offset,uint key,ref Blend blend,uint flags);
+            [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+            static extern IntPtr CreateCompatibleDC(IntPtr device);
+            [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+            static extern IntPtr SelectObject(IntPtr dc,IntPtr image);
+            [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+            static extern bool DeleteObject(IntPtr value);
+            [System.Runtime.InteropServices.DllImport("gdi32.dll")]
+            static extern bool DeleteDC(IntPtr dc);
+            IntPtr source, bitmap, previous;
+
+            protected override CreateParams CreateParams {
+                get { var p=base.CreateParams; p.ExStyle|=0x80000; return p; }
+            }
+
+            internal static Bitmap Surface(Image image,Size size)
             {
-                base.OnPaint(e);
-                float scale = Math.Min(ClientSize.Width * .72f / logo.Width, ClientSize.Height * .67f / logo.Height);
-                int w = Math.Max(1,(int)(logo.Width * scale)), h = Math.Max(1,(int)(logo.Height * scale));
-                var target = new Rectangle((ClientSize.Width-w)/2,(ClientSize.Height-h)/2,w,h);
-                e.Graphics.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                using (var attr = new System.Drawing.Imaging.ImageAttributes()) {
-                    attr.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix33 = Alpha(clock.ElapsedMilliseconds) });
-                    e.Graphics.DrawImage(logo,target,0,0,logo.Width,logo.Height,GraphicsUnit.Pixel,attr);
+                var surface=new Bitmap(size.Width,size.Height,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+                using(var g=Graphics.FromImage(surface)){
+                    g.Clear(Color.Transparent);
+                    g.CompositingMode=CompositingMode.SourceCopy;
+                    g.InterpolationMode=InterpolationMode.HighQualityBicubic;
+                    float scale=Math.Min(size.Width*.72f/image.Width,size.Height*.67f/image.Height);
+                    int w=Math.Max(1,(int)(image.Width*scale)),h=Math.Max(1,(int)(image.Height*scale));
+                    g.DrawImage(image,new Rectangle((size.Width-w)/2,(size.Height-h)/2,w,h));
                 }
+                return surface;
+            }
+
+            bool PresentLogo()
+            {
+                if(source==IntPtr.Zero){
+                    source=CreateCompatibleDC(IntPtr.Zero);
+                    if(source==IntPtr.Zero)return false;
+                    using(var frame=Surface(logo,ClientSize))bitmap=frame.GetHbitmap(Color.FromArgb(0));
+                    previous=SelectObject(source,bitmap);
+                    if(previous==IntPtr.Zero || previous==new IntPtr(-1))return false;
+                }
+                var pos=Location;
+                var size=ClientSize;
+                var offset=Point.Empty;
+                var blend=new Blend {Alpha=(byte)Math.Round(255*Alpha(clock.ElapsedMilliseconds)),Format=1};
+                return UpdateLayeredWindow(Handle,IntPtr.Zero,ref pos,ref size,source,ref offset,0,ref blend,2);
             }
 
             protected override void Dispose(bool disposing)
             {
-                if (disposing) frames.Dispose();
+                if(disposing){
+                    frames.Dispose();
+                    if(source!=IntPtr.Zero){
+                        if(previous!=IntPtr.Zero && previous!=new IntPtr(-1))SelectObject(source,previous);
+                        DeleteDC(source);
+                        source=IntPtr.Zero;
+                    }
+                    if(bitmap!=IntPtr.Zero){DeleteObject(bitmap);bitmap=IntPtr.Zero;}
+                }
                 base.Dispose(disposing);
             }
         }
@@ -6391,7 +6434,7 @@ namespace Turismo7
                 {
                     try
                     {
-                        string folder = Path.Combine(parent, "RyGT-logs");
+                        string folder = Path.Combine(parent, "Turismo7-logs");
                         Directory.CreateDirectory(folder);
                         string path = Path.Combine(folder, "launcher-error-" + Guid.NewGuid().ToString("N") + ".txt");
                         File.WriteAllText(path, report);

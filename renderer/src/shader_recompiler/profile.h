@@ -64,6 +64,22 @@ inline bool InterpByAttribute() {
     return on;
 }
 
+/// FEAT-SGT-539 (SHADGT_LOOP_CAP=N, 0: off; 4096 by default): the most rounds a loop of a pixel shader runs each time
+/// it is entered. A loop whose end comes from bad data otherwise runs until Windows resets the GPU. After
+/// driveclub-recomp's DC_LOOP_CAP. Own shader store.
+inline u32 LoopCap() {
+    const char* env = std::getenv("SHADGT_LOOP_CAP");
+    return env && *env ? static_cast<u32>(std::strtoul(env, nullptr, 10)) : 4096u;
+}
+
+/// FEAT-SGT-540 (on by default; SHADGT_SHARED_RANGE_CHECKS=0: off): a compute shader's reads of shared memory past its
+/// end give zero and its writes there are dropped, as on the PS4; Vulkan leaves both undefined. Atomics are not
+/// checked. From driveclub-recomp. Own shader store.
+inline bool SharedRangeChecks() {
+    const char* env = std::getenv("SHADGT_SHARED_RANGE_CHECKS");
+    return !(env && env[0] == '0');
+}
+
 struct Profile {
     /// D2: guest buffers that are only read are read through the direct-memory page table.
     bool direct_buffers{};

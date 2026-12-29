@@ -38,6 +38,7 @@ bool NativeRenderer::MakeSmoothMirror(u32 samples) {
         desc.samples = samples;
         desc.usage = rhi_usage;
         desc.name = "smooth wet mirror";
+        desc.render_target = true; // FIX-SGT-542
         image = Native::Rhi::CreateVulkanImage(*device, static_cast<const VkImageCreateInfo&>(image_ci), desc);
         if (!image) {
             return false;

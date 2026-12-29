@@ -1606,12 +1606,8 @@ bool NativeRenderer::RepeatDraw(bool is_indexed, u32 index_offset, const Indirec
         else RecordVertexIndex(indices);
     }
     if (other_indices) {
-        if (is_indexed && (s.index_buffer != indices.index_buffer || s.index_offset != indices.index_offset ||
-                           s.index_type != indices.index_type)) {
+        if (is_indexed && s.TakeIndices(indices.index_buffer, indices.index_offset, indices.index_type)) { // FIX-SGT-538
             CmdBuf{s.cmd}.bindIndexBuffer(indices.index_buffer, indices.index_offset, indices.index_type);
-            s.index_buffer = indices.index_buffer;
-            s.index_offset = indices.index_offset;
-            s.index_type = indices.index_type;
         }
         last.index_base = index_base;
         last.num_indices = regs.num_indices;
