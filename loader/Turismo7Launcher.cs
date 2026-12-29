@@ -213,17 +213,17 @@ namespace Turismo7
         // FEAT-RT-180: the navigation and garage surfaces use the blue from the Turismo7 wordmark.
         // FEAT-RT-182: red actions and cobalt details taken from the Turismo7 wordmark.
         // FEAT-RT-256: graphite surfaces with neutral highlights.
-        public static readonly Color Back = Color.FromArgb(9, 13, 19);
-        public static readonly Color Panel = Color.FromArgb(15, 21, 30);
+        public static readonly Color Back = Color.FromArgb(8, 8, 9);
+        public static readonly Color Panel = Color.FromArgb(15, 15, 16);
         public static readonly Color Sidebar = Back;
-        public static readonly Color Apex = Color.FromArgb(255, 130, 56);
-        public static readonly Color Card = Color.FromArgb(24, 33, 46);
-        public static readonly Color Field = Color.FromArgb(33, 45, 60);
+        public static readonly Color Apex = Color.FromArgb(229, 229, 231);
+        public static readonly Color Card = Color.FromArgb(31, 31, 33);
+        public static readonly Color Field = Color.FromArgb(44, 44, 46);
         public static readonly Color Button = Field;
-        public static readonly Color ButtonHover = Color.FromArgb(49, 66, 87);
+        public static readonly Color ButtonHover = Color.FromArgb(60, 60, 63);
         public static readonly Color ButtonDown = Color.FromArgb(23, 23, 24);
-        public static readonly Color Hover = Color.FromArgb(39, 52, 69);
-        public static readonly Color Line = Color.FromArgb(48, 65, 83);
+        public static readonly Color Hover = Color.FromArgb(47, 47, 49);
+        public static readonly Color Line = Color.FromArgb(62, 62, 64);
         public static readonly Color Disabled = Color.FromArgb(135, 141, 150);
         public static readonly Color Ready = Color.FromArgb(106, 217, 162);
         // FEAT-GTS-290: the accent follows the target game and fades between
@@ -232,7 +232,7 @@ namespace Turismo7
         public static Color AccentHover = Color.FromArgb(206, 40, 52);
         public static Color AccentText = Color.FromArgb(240, 92, 76);
         public static readonly Color Heading = Color.FromArgb(223, 223, 225);
-        public static readonly Color Border = Color.FromArgb(79, 100, 123);
+        public static readonly Color Border = Color.FromArgb(91, 91, 94);
         public static readonly Color Text = Color.FromArgb(247, 248, 250);
         public static readonly Color DimText = Color.FromArgb(183, 183, 186);
         public const int Radius = 7;
@@ -620,7 +620,7 @@ namespace Turismo7
         /// "accent"), grey otherwise; Tag "nav" is a top bar tab and "nav-on" the open one.
         static void Round(Button button)
         {
-            MaskCorners(button,14f);
+            // Paint the entire background so translucent edge pixels blend with the parent.
             button.FlatStyle = FlatStyle.Flat;
             button.FlatAppearance.BorderSize = 0;
             button.UseVisualStyleBackColor = false;
@@ -672,8 +672,8 @@ namespace Turismo7
                 edge = hover ? Color.FromArgb(150, 156, 168) : Color.FromArgb(72, 77, 88);
             }
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new RectangleF(0.5f, 0.5f, button.Width - 1f, button.Height - 1f);
-            float corner=Math.Min(14f,r.Height/2);
+            var r = new RectangleF(1f, 1f, button.Width - 2f, button.Height - 2f);
+            float corner=Math.Min(7f,r.Height/2);
             using(var surface=RoundedRect(r,corner)){
                 if(!accent && !play && !icon && button.Enabled)
                     Glass(g,surface,fill.IsEmpty ? Color.FromArgb(155,45,45,47) : fill,hover?52:28);
@@ -683,7 +683,7 @@ namespace Turismo7
             using (var path = RoundedRect(r, corner))
             using (var pen = new Pen(edge))
                 g.DrawPath(pen, path);
-            string label = icon ? button.Text : play ? Spaced(button.Text.ToUpperInvariant()) : button.Text.ToUpperInvariant();
+            string label = icon ? button.Text : play ? Spaced(button.Text.ToUpperInvariant()) : button.Text;
             TextRenderer.DrawText(g, label, button.Font, button.ClientRectangle, text,
                                   TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
@@ -1186,22 +1186,55 @@ namespace Turismo7
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (active || hover || (Focused && ShowFocusCues))
             {
-                using (var shape = Dark.RoundedRect(new RectangleF(1, 1, Width - 2, Height - 2), 7))
-                {
-                    using(var surface=new SolidBrush(active?Color.FromArgb(52,38,33):Dark.Hover))g.FillPath(surface,shape);
-                    if(active)using(var stripe=new Pen(Dark.Apex,3f)){
-                        g.DrawLine(stripe,14,Height-10,20,10);
-                        g.DrawLine(stripe,20,Height-10,26,10);
-                    }
-                    using(var rim=new Pen(active?Color.FromArgb(141,77,44):Dark.Border))g.DrawPath(rim,shape);
-                    if (Focused && ShowFocusCues)
-                        using (var focus = new Pen(Dark.Heading)) g.DrawPath(focus, shape);
-                }
+                using(var surface=new SolidBrush(active?Dark.Field:Dark.Card))
+                    g.FillRectangle(surface,ClientRectangle);
+                if(active)using(var line=new SolidBrush(Dark.Apex))
+                    g.FillRectangle(line,0,Height-3,Width,3);
+                if(Focused && ShowFocusCues)
+                    ControlPaint.DrawFocusRectangle(g,new Rectangle(3,3,Width-6,Height-7),Dark.Text,Dark.Field);
             }
+            TextRenderer.DrawText(g,Text,Font,ClientRectangle,
+                active || hover ? Dark.Text : Color.FromArgb(216,216,218),CaptionFlags);
+        }
 
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(32,0,Math.Max(1,Width-36),Height),
-                                  active || hover ? Dark.Text : Dark.DimText,
-                                  TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+        internal const TextFormatFlags CaptionFlags = TextFormatFlags.HorizontalCenter |
+            TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+
+        internal static void ArrangeTabs(FlowLayoutPanel bar, SettingsTab[] tabs)
+        {
+            if(bar.ClientSize.Width<100 || tabs.Length==0)return;
+            int room=bar.ClientSize.Width-bar.Padding.Horizontal-2;
+            var widths=tabs.Select(t=>TextRenderer.MeasureText(t.Text,t.Font,Size.Empty,CaptionFlags).Width).ToArray();
+            int h=Math.Max(40,tabs.Max(t=>t.Font.Height)+18);
+            int pad=Math.Max(10,Math.Min(26,(room-widths.Sum())/tabs.Length-4));
+            int rows=0;
+            bar.SuspendLayout();
+            try {
+                for(int first=0;first<tabs.Length;){
+                    int count=1;
+                    int used=widths[first]+pad+4;
+                    while(first+count<tabs.Length && used+widths[first+count]+pad+4<=room){
+                        used+=widths[first+count]+pad+4;
+                        count++;
+                    }
+                    if(first+count<tabs.Length && tabs.Length-first<=count*2){
+                        int split=(tabs.Length-first+1)/2;
+                        if(widths.Skip(first+split).Sum(w=>w+pad+4)<=room)count=split;
+                    }
+                    int slack=Math.Max(0,room-widths.Skip(first).Take(count).Sum(w=>w+pad+4));
+                    for(int n=0;n<count;n++){
+                        var tab=tabs[first+n];
+                        int extra=tabs.Length<=2?0:slack/count+(n<slack%count?1:0);
+                        tab.Margin=new Padding(0,0,4,3);
+                        tab.Size=new Size(widths[first+n]+pad+extra,h);
+                        bar.SetFlowBreak(tab,n==count-1);
+                    }
+                    first+=count;
+                    rows++;
+                }
+                bar.Height=rows*(h+3);
+                if(bar.Parent!=null)bar.Parent.Height=66+bar.Height;
+            } finally {bar.ResumeLayout(true);}
         }
     }
 
@@ -1302,32 +1335,26 @@ namespace Turismo7
 
         void DrawStart(Graphics g)
         {
-            float inset=pressing?3f:1f;
+            float inset=pressing?3f:1.5f;
             var box=new RectangleF(inset,inset,Width-2*inset,Height-2*inset);
             if(box.Width<=0 || box.Height<=0)return;
-            float u=Enabled?motion:0;
-            using(var shape=Dark.RoundedRect(box,9)){
-                Dark.Glass(g,shape,Anim.Mix(Color.FromArgb(240,11,18,29),Color.FromArgb(250,39,53,72),u),37);
-                var state=g.Save();
-                g.SetClip(shape,CombineMode.Intersect);
-                float end=54+u*15;
-                using(var edge=new SolidBrush(Enabled?Dark.Apex:Dark.Disabled))
-                    g.FillPolygon(edge,new[]{new PointF(0,0),new PointF(end+11,0),new PointF(end-11,Height),new PointF(0,Height)});
-                for(int k=0;k<3;k++){
-                    float x=end+13+k*(7+u*3);
-                    using(var stripe=new Pen(Color.FromArgb((int)((145+90*u)*(1-k*.29f)),255,255,255),3))
-                        g.DrawLine(stripe,x+11,0,x-11,Height);
-                }
-                g.Restore(state);
-                using(var line=new Pen(Focused && ShowFocusCues?Color.White:Color.FromArgb(160,215,215,217),Focused && ShowFocusCues?2f:1f))
-                    g.DrawPath(line,shape);
+            using(var shape=Dark.RoundedRect(box,10))
+            using(var fill=new SolidBrush(Anim.Mix(Color.FromArgb(19,19,20),Dark.Field,motion)))
+            using(var edge=new Pen(Focused && ShowFocusCues?Dark.Text:Enabled?Dark.Apex:Dark.Border,2f)){
+                g.FillPath(fill,shape);
+                g.DrawPath(edge,shape);
             }
-            float cx=29+u*7,cy=Height/2f;
-            using(var pen=new Pen(Dark.Back,3.2f){LineJoin=LineJoin.Round})
-                g.DrawLines(pen,new[]{new PointF(cx-5,cy-8),new PointF(cx+4,cy),new PointF(cx-5,cy+8)});
-            var label=new Rectangle(82+(int)(u*10),0,Width-100,Height);
-            TextRenderer.DrawText(g,Text.ToUpperInvariant(),Font,label,Enabled?Dark.Text:Dark.Disabled,
-                TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+            var flags=SettingsTab.CaptionFlags;
+            string caption=Text.ToUpperInvariant();
+            int span=TextRenderer.MeasureText(caption,Font,Size.Empty,flags).Width;
+            int shift=span+56<Width?12:0;
+            if(shift!=0){
+                float x=(Width-span)/2f-10+motion*3,y=Height/2f;
+                using(var ink=new SolidBrush(Enabled?Dark.Apex:Dark.Disabled))
+                    g.FillPolygon(ink,new[]{new PointF(x,y-8),new PointF(x+12,y),new PointF(x,y+8)});
+            }
+            TextRenderer.DrawText(g,caption,Font,new Rectangle(shift*2,0,Width-shift*2,Height),
+                Enabled?Dark.Text:Dark.Disabled,flags);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -1339,8 +1366,8 @@ namespace Turismo7
             if(PlayIcon){DrawStart(g);return;}
             Color fill=!Enabled?Dark.Panel:pressing?Dark.ButtonDown:hover?Dark.ButtonHover:Dark.Card;
             Color text = Enabled ? Dark.Text : Dark.Disabled;
-            var bounds = new RectangleF(0.5f, 0.5f, Width - 1f, Height - 1f);
-            using (var shape = Dark.RoundedRect(bounds, Math.Min(20f,bounds.Height/2)))
+            var bounds = new RectangleF(1f, 1f, Width - 2f, Height - 2f);
+            using (var shape = Dark.RoundedRect(bounds, Math.Min(7f,bounds.Height/2)))
             using (var brush = new SolidBrush(fill))
             using (var pen = new Pen(Focused && ShowFocusCues ? Dark.Text : Primary && Enabled ? fill : Dark.Border))
             {
@@ -2489,10 +2516,10 @@ namespace Turismo7
                 release.Location = new Point(settingsBack.Left - release.Width - 18, 26);
             };
             settingsTabs = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 46,
-                Padding = new Padding(28, 0, 0, 0), BackColor = Dark.Back, WrapContents = false };
+                Padding = new Padding(16, 0, 12, 0), BackColor = Dark.Back, WrapContents = true };
             settingsHeader.Controls.Add(settingsTabs);
             settingsTabs.SizeChanged+=delegate { FitSettingsTabs(); };
-            settingsTabs.AutoScroll=true;
+            settingsTabs.AutoScroll=false;
             pagesHost = new Panel { Dock = DockStyle.Fill, BackColor = Dark.Panel };
             settingsView.Controls.Add(pagesHost);
             settingsView.Controls.Add(settingsHeader);
@@ -3988,14 +4015,15 @@ namespace Turismo7
         internal string Translate(string text) { return LauncherText.Translate(state.Language, text); }
 
         // FEAT-RT-255: retain all localized destinations at the minimum window width.
+        bool fittingTabs;
         void FitSettingsTabs()
         {
-            if(settingsTabs.Width<500 || pageItems.Count==0)return;
-            var tabs=pageItems.Where(pair=>!hiddenPages.Contains(pair.Key)).Select(pair=>pair.Value).ToArray();
-            if(tabs.Length==0)return;
-            int room=settingsTabs.ClientSize.Width-settingsTabs.Padding.Horizontal-12;
-            int padding=Math.Max(4,Math.Min(22,(room-tabs.Sum(t=>TextRenderer.MeasureText(t.Text,t.Font).Width+t.Margin.Horizontal))/tabs.Length));
-            foreach(var tab in tabs)tab.Width=TextRenderer.MeasureText(tab.Text,tab.Font).Width+padding;
+            if(fittingTabs || settingsTabs==null || settingsTabs.IsDisposed)return;
+            fittingTabs=true;
+            try {
+                SettingsTab.ArrangeTabs(settingsTabs,settingsTabs.Controls.OfType<SettingsTab>()
+                    .Where(t=>pageItems.Any(p=>p.Value==t && !hiddenPages.Contains(p.Key))).ToArray());
+            } finally {fittingTabs=false;}
         }
 
         string SettingsTitle(string key) { return Translate(key == "Game" ? "Installation" : key); }

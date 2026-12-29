@@ -593,7 +593,7 @@ namespace Turismo7
             using (var glow = new GraphicsPath())
             {
                 glow.AddEllipse(DW / 2 - 330, DH / 2 - 210, 660, 400);
-                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(38, 67, 151, 229), SurroundColors = new[] { Color.FromArgb(0, 196, 196, 198) } })
+                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(32, 192, 192, 192), SurroundColors = new[] { Color.FromArgb(0, 196, 196, 198) } })
                     g.FillPath(brush, glow);
             }
             PaintBody(g);
@@ -617,7 +617,7 @@ namespace Turismo7
             var bounds = part.Shape.GetBounds();
             float live = LiveOf(part.Target);
             bool dim = Dim(part.Target);
-            Color top = Color.FromArgb(54, 73, 94), bottom = Color.FromArgb(20, 29, 43);
+            Color top = Color.FromArgb(78, 78, 80), bottom = Color.FromArgb(30, 30, 32);
             if (part.Target == hover) { top = Color.FromArgb(76, 80, 90); bottom = Color.FromArgb(52, 55, 63); }
             if (live > 0) { top = Anim.Mix(top, Color.FromArgb(170, 176, 190), live); bottom = Anim.Mix(bottom, Color.FromArgb(130, 136, 150), live); }
             if (dim) { top = Color.FromArgb(40, 42, 48); bottom = Color.FromArgb(32, 34, 39); }
@@ -771,13 +771,13 @@ namespace Turismo7
                 g.DrawString("T7   /   INPUT",ChipFont,Brushes.White,112,65);
                 return;
             }
-            using (var fill = new LinearGradientBrush(new RectangleF(100,90,500,380),Color.FromArgb(102,130,155),Color.FromArgb(18,27,40),72f))
+            using (var fill = new LinearGradientBrush(new RectangleF(100,90,500,380),Color.FromArgb(130,130,132),Color.FromArgb(28,28,30),72f))
                 g.FillPath(fill, body);
             using (var top = new Pen(Color.FromArgb(40, 255, 255, 255), 1.2f)) g.DrawPath(top, body);
             var saved=g.Save();
             g.SetClip(body,CombineMode.Intersect);
             using(var accent=new Pen(Dark.Apex,7))
-            using(var grip=new HatchBrush(HatchStyle.DarkDownwardDiagonal,Color.FromArgb(40,94,124),Dark.Back)){
+            using(var grip=new HatchBrush(HatchStyle.DarkDownwardDiagonal,Color.FromArgb(73,73,75),Dark.Back)){
                 foreach(int side in new[]{-1,1}){
                     float x=350+side*213;
                     g.FillEllipse(grip,x-107,268,214,210);
@@ -791,7 +791,7 @@ namespace Turismo7
             foreach (var well in new[] { new PointF(300, 315), new PointF(400, 315) }) Well(g, well, 42);
             // The middle of the d-pad, Share and the PS button (not bindable).
             Dark.FillRounded(g, Color.FromArgb(44, 46, 54), new RectangleF(216, 191, 28, 28), 3);
-            Dark.FillRounded(g, Color.FromArgb(20, 29, 43), new RectangleF(274, 116, 12, 28), 6);
+            Dark.FillRounded(g, Color.FromArgb(30, 30, 32), new RectangleF(274, 116, 12, 28), 6);
             using (var ps = new SolidBrush(Color.FromArgb(36, 38, 44))) g.FillEllipse(ps, 341, 252, 18, 18);
         }
 
@@ -1018,7 +1018,7 @@ namespace Turismo7
             {
                 // The rim: a thick ring with a light grip line and the centre marker on top.
                 using (var rim = new Pen(Color.FromArgb(40, 42, 48), 26f)) g.DrawEllipse(rim, C.X - 147, C.Y - 147, 294, 294);
-                using (var shine = new Pen(Color.FromArgb(109, 148, 176), 2f)) g.DrawEllipse(shine, C.X - 158, C.Y - 158, 316, 316);
+                using (var shine = new Pen(Color.FromArgb(146, 146, 148), 2f)) g.DrawEllipse(shine, C.X - 158, C.Y - 158, 316, 316);
                 using (var inner = new Pen(Color.FromArgb(24, 25, 30), 2f)) g.DrawEllipse(inner, C.X - 135, C.Y - 135, 270, 270);
                 using(var grip=new Pen(Dark.Back,24f))
                 using(var seam=new Pen(Dark.Apex,2f){DashStyle=DashStyle.Dash}){
