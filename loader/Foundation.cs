@@ -487,7 +487,7 @@ namespace Turismo7
         }
 
         HomeButton overviewButton;
-        string LocalText(string en,string pt) {return state.Language==LauncherText.Portuguese ? pt : en;}
+        string LocalText(string en,string pt) {return state.Language==LauncherText.Portuguese ? pt : (en=="en" && pt=="pt-BR" ? state.Language : LauncherText.Translate(state.Language,en));}
         // FEAT-RT-197. Open from the existing settings navigation without changing Home.
         // FEAT-RT-206. Match saved settings, never infer a renderer result from a preset.
         Label qualityStatus, qualityDelta;

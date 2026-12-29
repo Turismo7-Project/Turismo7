@@ -481,13 +481,14 @@ namespace Turismo7
 
         /// The largest dedicated video memory of the display adapters, in GB (0 when unknown):
         /// the drivers' HardwareInformation.qwMemorySize (64-bit, unlike WMI's AdapterRAM).
+        internal static Func<List<VulkanDevice>> ProfileDevices = VulkanDevices.Enumerate;
         static VulkanDevice PreviewAdapter(string home)
         {
             try {
                 string path=GameInfo.GT7.ConfigPath(home);
                 var config=File.Exists(path)?new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Dictionary<string,object>>(
                     File.ReadAllText(path)):new Dictionary<string,object>();
-                return ProfileAdapter(VulkanDevices.Enumerate(),PortableProfile.Get(config,"Vulkan.device_uuid") as string,
+                return ProfileAdapter(ProfileDevices(),PortableProfile.Get(config,"Vulkan.device_uuid") as string,
                     PortableProfile.Get(config,"Vulkan.gpu_id") as int? ?? -1);
             } catch(Exception) { return null; }
         }
@@ -497,7 +498,10 @@ namespace Turismo7
             if(target!=GameKind.GT7)return false;
             var settings=ReadGpuSettings(root,GameInfo.GT7);
             Func<string,object> read=k=>settings.ContainsKey(k)?settings[k]:null;
-            return RenderResolution.UseNativeGt7Ultrawide(false,read("screen_aspect") as string??"auto",OutputSize(read));
+            var output=OutputSize(read);
+            string mode=RenderResolution.SavedMode(false,read,output);
+            return RenderResolution.PanelScene(false,RenderResolution.SavedShape(read,mode),output,mode,
+                RenderResolution.SavedStretch(read,mode),name=>RendererReads(root,name));
         }
 
         static bool CanUseDlss(VulkanDevice gpu)

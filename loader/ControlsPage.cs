@@ -483,7 +483,7 @@ namespace Turismo7
         public event Action<string> Picked;
 
         // FEAT-RT-256: graphite selection; retain device status colours.
-        protected static readonly Color SelectColor = Color.FromArgb(215, 215, 217);
+        protected static readonly Color SelectColor = Dark.Apex;
         protected static readonly Font ChipFont = new Font(Dark.Caps(9f).FontFamily, 11f, FontStyle.Regular, GraphicsUnit.Pixel);
         protected static readonly Font SmallFont = new Font(Dark.Caps(9f).FontFamily, 9f, FontStyle.Regular, GraphicsUnit.Pixel);
 
@@ -593,7 +593,7 @@ namespace Turismo7
             using (var glow = new GraphicsPath())
             {
                 glow.AddEllipse(DW / 2 - 330, DH / 2 - 210, 660, 400);
-                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(35, 196, 196, 198), SurroundColors = new[] { Color.FromArgb(0, 196, 196, 198) } })
+                using (var brush = new PathGradientBrush(glow) { CenterColor = Color.FromArgb(38, 67, 151, 229), SurroundColors = new[] { Color.FromArgb(0, 196, 196, 198) } })
                     g.FillPath(brush, glow);
             }
             PaintBody(g);
@@ -617,7 +617,7 @@ namespace Turismo7
             var bounds = part.Shape.GetBounds();
             float live = LiveOf(part.Target);
             bool dim = Dim(part.Target);
-            Color top = Color.FromArgb(62, 65, 74), bottom = Color.FromArgb(40, 42, 49);
+            Color top = Color.FromArgb(54, 73, 94), bottom = Color.FromArgb(20, 29, 43);
             if (part.Target == hover) { top = Color.FromArgb(76, 80, 90); bottom = Color.FromArgb(52, 55, 63); }
             if (live > 0) { top = Anim.Mix(top, Color.FromArgb(170, 176, 190), live); bottom = Anim.Mix(bottom, Color.FromArgb(130, 136, 150), live); }
             if (dim) { top = Color.FromArgb(40, 42, 48); bottom = Color.FromArgb(32, 34, 39); }
@@ -693,6 +693,36 @@ namespace Turismo7
         public PointF LeftStick, RightStick;
         readonly GraphicsPath body;
 
+        List<Part> controller, keys;
+        bool keyboard;
+        public void KeyboardLayout(bool enabled)
+        {
+            if(enabled==keyboard)return;
+            if(controller==null){
+                controller=new List<Part>(parts);
+                keys=new List<Part>();
+                for(int i=0;i<controller.Count;i++){
+                    float x=40+(i%4)*156, y=91+(i/4)*75;
+                    keys.Add(new Part{Target=controller[i].Target,Shape=Rect(x,y,150,67,8)});
+                }
+            }
+            keyboard=enabled;
+            parts.Clear();
+            parts.AddRange(enabled?keys:controller);
+            hover=null;
+            Invalidate();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if(disposing){
+                body.Dispose();
+                foreach(var p in controller??parts)p.Shape.Dispose();
+                if(keys!=null)foreach(var p in keys)p.Shape.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         public PadDiagram()
         {
             Add("l2", Rect(150, 30, 112, 28, 9)).Chip = new PointF(80, 44);
@@ -701,7 +731,7 @@ namespace Turismo7
             Add("r1", Rect(432, 62, 124, 24, 8)).Chip = new PointF(620, 74);
             foreach (var p in parts) p.Anchor = new PointF(p.Chip.X < 350 ? p.Shape.GetBounds().Left : p.Shape.GetBounds().Right, p.Chip.Y);
 
-            body = new GraphicsPath();
+            body = new GraphicsPath(FillMode.Winding);
             body.AddPath(Rect(112, 92, 476, 276, 86), false);
             foreach (bool right in new[] { false, true })
             {
@@ -711,7 +741,7 @@ namespace Turismo7
                 grip.AddBezier(x(170), 446, x(220), 462, x(258), 400, x(282), 340);
                 grip.AddLine(x(282), 340, x(250), 200);
                 grip.CloseFigure();
-                body.AddPath(grip, false);
+                if(!right)grip.Reverse(); body.AddPath(grip, false); grip.Dispose();
             }
 
             Part part;
@@ -734,15 +764,34 @@ namespace Turismo7
 
         protected override void PaintBody(Graphics g)
         {
-            using (var fill = new LinearGradientBrush(new RectangleF(100, 90, 500, 380), Color.FromArgb(58, 61, 69), Color.FromArgb(30, 32, 38), 90f))
+            if(keyboard){
+                Dark.FillRounded(g,Dark.Field,new RectangleF(22,46,656,366),19);
+                Dark.FillRounded(g,Dark.Back,new RectangleF(30,54,640,350),14);
+                using(var accent=new Pen(Dark.Apex,3))g.DrawLine(accent,46,72,100,72);
+                g.DrawString("T7   /   INPUT",ChipFont,Brushes.White,112,65);
+                return;
+            }
+            using (var fill = new LinearGradientBrush(new RectangleF(100,90,500,380),Color.FromArgb(102,130,155),Color.FromArgb(18,27,40),72f))
                 g.FillPath(fill, body);
             using (var top = new Pen(Color.FromArgb(40, 255, 255, 255), 1.2f)) g.DrawPath(top, body);
+            var saved=g.Save();
+            g.SetClip(body,CombineMode.Intersect);
+            using(var accent=new Pen(Dark.Apex,7))
+            using(var grip=new HatchBrush(HatchStyle.DarkDownwardDiagonal,Color.FromArgb(40,94,124),Dark.Back)){
+                foreach(int side in new[]{-1,1}){
+                    float x=350+side*213;
+                    g.FillEllipse(grip,x-107,268,214,210);
+                    g.DrawArc(accent,x-107,268,214,210,188,164);
+                }
+            }
+            g.Restore(saved);
+            g.DrawString("T7",ChipFont,Brushes.White,341,225);
             // The wells under the d-pad, the face buttons and the sticks.
             foreach (var well in new[] { new PointF(230, 205), new PointF(470, 205) }) Well(g, well, 70);
             foreach (var well in new[] { new PointF(300, 315), new PointF(400, 315) }) Well(g, well, 42);
             // The middle of the d-pad, Share and the PS button (not bindable).
             Dark.FillRounded(g, Color.FromArgb(44, 46, 54), new RectangleF(216, 191, 28, 28), 3);
-            Dark.FillRounded(g, Color.FromArgb(40, 42, 49), new RectangleF(274, 116, 12, 28), 6);
+            Dark.FillRounded(g, Color.FromArgb(20, 29, 43), new RectangleF(274, 116, 12, 28), 6);
             using (var ps = new SolidBrush(Color.FromArgb(36, 38, 44))) g.FillEllipse(ps, 341, 252, 18, 18);
         }
 
@@ -756,6 +805,10 @@ namespace Turismo7
 
         protected override void PaintPart(Graphics g, Part part)
         {
+            if(keyboard){
+                base.PaintPart(g,part);
+                return;
+            }
             if (part.Target == "stick_left" || part.Target == "stick_right")
             {
                 // The stick's cap, moved by the stick.
@@ -774,6 +827,16 @@ namespace Turismo7
 
         protected override void PaintSymbol(Graphics g, Part part, bool dim)
         {
+            if(keyboard){
+                var r=part.Shape.GetBounds();
+                using(var center=new StringFormat{Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center,Trimming=StringTrimming.EllipsisCharacter})
+                using(var ink=new SolidBrush(Dark.Apex)){
+                    string action=part.Target.Replace("touchpad_center","TOUCH").Replace("pad_up","▲").Replace("pad_down","▼").Replace("pad_left","◀").Replace("pad_right","▶").Replace("stick_left","L").Replace("stick_right","R").Replace("cross","×").Replace("triangle","△").Replace("circle","○").Replace("square","□").ToUpperInvariant();
+                    g.DrawString(action,SmallFont,ink,new RectangleF(r.X,r.Y+3,r.Width,20),center);
+                    g.DrawString(LabelOf(part.Target)??"—",ChipFont,Brushes.White,new RectangleF(r.X+3,r.Y+22,r.Width-6,40),center);
+                }
+                return;
+            }
             var b = part.Shape.GetBounds();
             float cx = b.X + b.Width / 2, cy = b.Y + b.Height / 2;
             Color symbol;
@@ -899,7 +962,8 @@ namespace Turismo7
 
         // FEAT-RT-056: 7-speed H-gate (1-2 | 3-4 | 5-6 | 7-R) in the box at (512,52). The gear dots
         // are the clickable parts added in the constructor, so the channels use their coordinates.
-        static void DrawShifterGate(Graphics g)
+        public Func<string,string> Localize = x => x;
+        void DrawShifterGate(Graphics g)
         {
             using (var fill = new LinearGradientBrush(new RectangleF(512, 52, 176, 140), Color.FromArgb(46, 48, 56), Color.FromArgb(28, 30, 36), 90f))
             using (var path = Rect(512, 52, 176, 140, 14))
@@ -929,7 +993,7 @@ namespace Turismo7
             }
             using (var heading = new SolidBrush(Dark.Heading))
             using (var format = new StringFormat { Alignment = StringAlignment.Center })
-                g.DrawString("SHIFTER", SmallFont, heading, new RectangleF(512, 56, 176, 16), format);
+                g.DrawString(Localize("SHIFTER"), SmallFont, heading, new RectangleF(512, 56, 176, 16), format);
         }
 
         protected override void PaintGroupUnder(Graphics g)
@@ -944,6 +1008,8 @@ namespace Turismo7
             using (var path = Rect(C.X - 66, C.Y - 48, 132, 100, 26))
                 g.DrawPath(hub, path);
             using (var logo = new SolidBrush(Color.FromArgb(30, 32, 38))) g.FillEllipse(logo, C.X - 18, C.Y - 6, 36, 36);
+            using(var ring=new Pen(Dark.Apex,2))g.DrawEllipse(ring,C.X-18,C.Y-6,36,36);
+            g.DrawString("T7",ChipFont,Brushes.White,C.X-8,C.Y+5);
         }
 
         protected override void PaintPart(Graphics g, Part part)
@@ -952,10 +1018,17 @@ namespace Turismo7
             {
                 // The rim: a thick ring with a light grip line and the centre marker on top.
                 using (var rim = new Pen(Color.FromArgb(40, 42, 48), 26f)) g.DrawEllipse(rim, C.X - 147, C.Y - 147, 294, 294);
-                using (var shine = new Pen(Color.FromArgb(62, 66, 76), 2f)) g.DrawEllipse(shine, C.X - 158, C.Y - 158, 316, 316);
+                using (var shine = new Pen(Color.FromArgb(109, 148, 176), 2f)) g.DrawEllipse(shine, C.X - 158, C.Y - 158, 316, 316);
                 using (var inner = new Pen(Color.FromArgb(24, 25, 30), 2f)) g.DrawEllipse(inner, C.X - 135, C.Y - 135, 270, 270);
+                using(var grip=new Pen(Dark.Back,24f))
+                using(var seam=new Pen(Dark.Apex,2f){DashStyle=DashStyle.Dash}){
+                    foreach(int angle in new[]{-35,145}){
+                        g.DrawArc(grip,C.X-147,C.Y-147,294,294,angle,70);
+                        g.DrawArc(seam,C.X-138,C.Y-138,276,276,angle,70);
+                    }
+                }
                 if (part.Target == hover) using (var lit = new Pen(Color.FromArgb(24, 255, 255, 255), 26f)) g.DrawEllipse(lit, C.X - 147, C.Y - 147, 294, 294);
-                Dark.FillRounded(g, Color.FromArgb(236, 238, 242), new RectangleF(C.X - 5, C.Y - 160, 10, 26), 3);
+                Dark.FillRounded(g, Dark.Apex, new RectangleF(C.X - 5, C.Y - 160, 10, 26), 3);
                 if (part.Target == Selected)
                 {
                     using (var glow = new Pen(Color.FromArgb(70, SelectColor), 7f)) g.DrawPath(glow, part.Shape);
@@ -1102,7 +1175,7 @@ namespace Turismo7
             tabs = new Segmented(T("CONTROLLER"), T("KEYBOARD"), T("WHEEL"));
             pill = new DevicePill();
             pad = new PadDiagram { BackColor = Dark.Panel };
-            wheelView = new WheelDiagram { BackColor = Dark.Panel, Visible = false };
+            wheelView = new WheelDiagram { Localize=T, BackColor = Dark.Panel, Visible = false };
             hint = new Label { AutoSize = false, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Dark.DimText, Tag = "heading", BackColor = Color.Transparent };
             Controls.AddRange(new Control[] { title, subtitle, tabs, pill, pad, wheelView, hint });
 
@@ -1371,6 +1444,7 @@ namespace Turismo7
         void OnTab()
         {
             StopListening();
+            pad.KeyboardLayout(Tab == 1);
             pad.Visible = Tab != 2;
             wheelView.Visible = Tab == 2;
             padExtras.Visible = Tab == 0;

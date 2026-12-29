@@ -87,7 +87,7 @@ namespace Turismo7
             }
             foreach (var change in changes)
                 if (change.Value != null && !done.Contains(change.Key)) lines.Add(change.Key + "=" + change.Value);
-            File.WriteAllLines(IniPath(root), lines.ToArray());
+            AtomicText(IniPath(root), string.Join(Environment.NewLine, lines) + Environment.NewLine);
         }
 
         public static string Get(Dictionary<string, string> ini, string key)
@@ -304,6 +304,86 @@ namespace Turismo7
             catch (Exception) { return null; }
         }
 
+        internal static bool GuestMode(string root)
+        {
+            string mode = Get(ReadIni(root), "t7_mode");
+            return mode == "guest" || (mode == "" && File.Exists(Path.Combine(root,"Turismo7-LAN-Guest.txt")));
+        }
+
+        static readonly string[] NetworkKeys = { "shadnet_enabled", "shadnet_npid", "shadnet_email", "shadnet_password", "shadnet_token" };
+        static readonly string[] SessionKeys = { "online_id", "online_address", "online_server", "game_log", "turismo7_account_key", "turismo7_account_pass" };
+        static readonly string[] GeneralKeys = { "shad_net_enabled", "connected_to_network", "shadnet_server", "shadnet_webapi_server" };
+
+        static void AtomicText(string file, string text)
+        {
+            string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try {
+                File.WriteAllText(tmp, text, new UTF8Encoding(false));
+                if (File.Exists(file)) File.Replace(tmp,file,null);
+                else File.Move(tmp,file);
+            } finally { if (File.Exists(tmp)) File.Delete(tmp); }
+        }
+
+        // Keep only the network fields. Guest play must never roll back a save or graphics change.
+        static Dictionary<string,object> NetworkSection(string file,bool users, Dictionary<string,object> restore)
+        {
+            var json=new JavaScriptSerializer();
+            var doc=File.Exists(file) ? json.DeserializeObject(File.ReadAllText(file)) as Dictionary<string,object> : new Dictionary<string,object>();
+            object obj;
+            var block=users ? FirstPlayer(doc) : doc.TryGetValue("General",out obj) ? obj as Dictionary<string,object> : null;
+            if(block==null && users && File.Exists(file)) throw new InvalidDataException("Invalid user profile");
+            var values=new Dictionary<string,object>();
+            if(block==null) return values;
+            foreach(var k in users ? NetworkKeys : GeneralKeys) {
+                if(block.TryGetValue(k,out obj)) values[k]=obj;
+                if(restore!=null) {
+                    if(restore.TryGetValue(k,out obj)) block[k]=obj;
+                    else block.Remove(k);
+                }
+            }
+            if(restore!=null) AtomicText(file,json.Serialize(doc));
+            return values;
+        }
+
+        internal static void SetMode(string root,string mode)
+        {
+            if(mode!="guest" && mode!="host" && mode!="solo")throw new ArgumentException("mode");
+            var ini=ReadIni(root);
+            var changes=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase) {
+                {"t7_mode",mode},{"online",mode=="solo"?"0":"1"}
+            };
+            string saved=Get(ini,"t7_local_network");
+            var json=new JavaScriptSerializer();
+            string config=GameInfo.GT7.ConfigPath(root);
+            if(mode=="guest" && !GuestMode(root)) {
+                var snapshot=new Dictionary<string,object>();
+                snapshot["player"]=NetworkSection(UsersPath(root),true,null);
+                snapshot["general"]=NetworkSection(config,false,null);
+                foreach(var key in SessionKeys) {
+                    if(ini.ContainsKey(key)) snapshot[key]=ini[key];
+                    changes[key]=null;
+                }
+                changes["t7_local_network"]=Convert.ToBase64String(System.Security.Cryptography.ProtectedData.Protect(
+                    Encoding.UTF8.GetBytes(json.Serialize(snapshot)),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
+            } else if(mode!="guest" && GuestMode(root)) {
+                if(saved.Length>0) {
+                    var bytes=System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(saved),null,
+                        System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                    var snapshot=json.DeserializeObject(Encoding.UTF8.GetString(bytes)) as Dictionary<string,object>;
+                    NetworkSection(UsersPath(root),true,(Dictionary<string,object>)snapshot["player"]);
+                    NetworkSection(config,false,(Dictionary<string,object>)snapshot["general"]);
+                    foreach(var key in SessionKeys) changes[key]=snapshot.ContainsKey(key)?(string)snapshot[key]:null;
+                    changes["t7_local_network"]=null;
+                } else {
+                    // Legacy Guest archives have no pre-invite account snapshot.
+                    foreach(var key in SessionKeys) changes[key]=null;
+                    NetworkSection(UsersPath(root),true,new Dictionary<string,object>());
+                    NetworkSection(config,false,new Dictionary<string,object>());
+                }
+            }
+            WriteIni(root,changes);
+        }
+
         static string UsersPath(string root) { return Path.Combine(root, "user", "users.json"); }
 
         static Dictionary<string, object> FirstPlayer(Dictionary<string, object> users)
@@ -347,7 +427,7 @@ namespace Turismo7
             player["shadnet_email"] = onlineId + "@shadps4.local";
             player["shadnet_password"] = password;
             player["shadnet_token"] = "";
-            File.WriteAllText(UsersPath(root), serializer.Serialize(users), new UTF8Encoding(false));
+            AtomicText(UsersPath(root), serializer.Serialize(users));
         }
 
         /// FEAT-RT-154: player 1's np_country in user\users.json (the flag), lowercase; "us" when there is none.
@@ -376,7 +456,7 @@ namespace Turismo7
             if (player == null) throw new InvalidOperationException("user\\users.json has no players.");
             if (Convert.ToString(player.ContainsKey("np_country") ? player["np_country"] : "") == country) return;
             player["np_country"] = country;
-            File.WriteAllText(UsersPath(root), serializer.Serialize(users), new UTF8Encoding(false));
+            AtomicText(UsersPath(root), serializer.Serialize(users));
         }
 
         static void WriteDefaultUsers(string root)
@@ -703,7 +783,7 @@ namespace Turismo7
         TextBox joinCode, accountId; // the online ID is only on the Account page
         ComboBox hostAddress;
         Label hostState, inviteCode, joinState, onlineState;
-        ToggleRow onlineSwitch;
+
         // FEAT-RT-269. Account credentials remain outside the launcher and guest package.
         RaceMonitor monitor;
         string ReadUsage(){
@@ -725,13 +805,13 @@ namespace Turismo7
                 return child.ExitCode==0 && output.Wait(1000)?output.Result:"";
             }
         }
-        bool refreshingOnline;
+
         Button startHosting, stopHosting;
-        // FEAT-RT-260: the guest uses a separate, disposable installation.
+        // An invitation belongs only to the live guest session.
         LanGuest guest;
         string lanInvite;
         bool groupHosting;
-        bool GuestInstall { get { return File.Exists(Path.Combine(root,"Turismo7-LAN-Guest.txt")); } }
+        bool GuestInstall { get { return OnlinePlay.GuestMode(root); } }
         bool preparingServer;
         bool localAccountReady;
         bool sharingServer; // FEAT-RT-259: only an explicit host action allows remote clients.
@@ -755,28 +835,76 @@ namespace Turismo7
         {
             return pt ?
                 "ANTES DE COMEÇAR\nUse a mesma versão do Turismo7 e a mesma atualização do GT7 nos dois PCs. Mantenha os launchers abertos.\n\n" +
-                "ANFITRIÃO\n1. Configure sua conta em Conta. Em Online, inicie a hospedagem. Para redes diferentes, use Internet automática ou um relay compartilhado configurado. O relay de teste local não testa a internet.\n" +
+                "ANFITRIÃO\n1. Configure sua conta em Conta. Em Online, escolha Hospedar e inicie a hospedagem. Para redes diferentes, use Internet automática ou um relay compartilhado configurado. O relay de teste local não testa a internet.\n" +
                 "2. Copie o convite e envie em particular. Gere um novo código para cada convidado.\n" +
                 "3. Inicie o GT7 pelo launcher. Em Multijogador, entre no lobby e crie uma sala visível e aberta. Confira pista e restrições.\n\n" +
-                "CONVIDADO\n1. Extraia o pacote Guest em outra pasta. Ele já inclui Turismo7-LAN-Guest.txt ao lado de Turismo7.exe. Abra o launcher e cole o convite em Conta.\n" +
+                "CONVIDADO\n1. Em Online, escolha Entrar por convite. Cole o código em Conta e confirme a conexão.\n" +
                 "2. Em Online, clique em Testar conexão. Inicie o GT7 e entre no mesmo lobby. Remova filtros, atualize a lista e selecione a sala do anfitrião.\n\n" +
                 "SE A SALA NÃO APARECER\nO convite conecta ao servidor. A sala precisa ser criada no GT7. Confira se não está oculta, fechada ou cheia. Se a sessão caiu, peça um novo convite. Não publique o código." :
                 "BEFORE YOU START\nUse matching Turismo7 and GT7 versions on both PCs. Keep both launchers open.\n\n" +
-                "HOST\n1. Set up your account under Account. In Online, start hosting. For different networks, use Automatic internet or a configured shared relay. The local test relay does not test internet access.\n" +
+                "HOST\n1. Set up your account under Account. In Online, select Host and start hosting. For different networks, use Automatic internet or a configured shared relay. The local test relay does not test internet access.\n" +
                 "2. Copy the invite and send it privately. Generate a new code for each guest.\n" +
                 "3. Start GT7 from the launcher. In Multiplayer, enter the lobby and create a visible, open room. Check the track and restrictions.\n\n" +
-                "GUEST\n1. Extract the Guest package into a separate folder. It includes Turismo7-LAN-Guest.txt next to Turismo7.exe. Open the launcher and paste the invite under Account.\n" +
+                "GUEST\n1. In Online, select Join by invite. Paste the code under Account and confirm the connection.\n" +
                 "2. In Online, select Test connection. Start GT7 and open the same lobby. Clear filters, refresh the list and select the host's room.\n\n" +
                 "ROOM MISSING?\nThe invite connects you to the server. The host creates the room inside GT7. Check that it is not hidden, closed or full. If disconnected, ask for a new invite. Keep the code private.";
+        }
+
+        void ChooseOnlineMode(string mode)
+        {
+            bool pt=state.Language==LauncherText.Portuguese;
+            if (preparingServer || Running("Gran Turismo 7",root).Length>0) {
+                MessageBox.Show(this,pt?"Feche o GT7 e aguarde a conexão terminar.":"Close GT7 and wait for the connection to finish.");return;
+            }
+            if (sharingServer || Hosting || RunningServers().Any() || Running("shadnet", ShadNetFolder).Length>0) {
+                MessageBox.Show(this,pt?"Encerre a hospedagem antes de trocar de modo.":"Stop hosting before changing modes.");return;
+            }
+            try {
+                if(guest!=null){guest.Dispose();guest=null;}
+                OnlinePlay.SetMode(root,mode);
+                acceptedServer=null;
+                localAccountReady=false;
+                if(mode=="solo") GoOffline();
+                if(monitor!=null && !monitor.IsDisposed)monitor.Close();
+                BuildPages();
+                ShowSettings(mode=="guest"?"Account":"Online",false);
+            } catch(Exception ex){MessageBox.Show(this,ex.Message,LauncherVersion.Product);}
+        }
+
+        void AddModes(TableLayoutPanel page)
+        {
+            bool pt=state.Language==LauncherText.Portuguese;
+            var section=Section(page,pt?"Modo de jogo":"Play mode");
+            var row=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Margin=new Padding(0)};
+            string current=GuestInstall?"guest":OnlinePlay.Enabled(root)?"host":"solo";
+            string[] ids={"solo","host","guest"};
+            string[] labels=pt?new[]{"Individual","Hospedar","Entrar por convite"}:new[]{"Solo","Host","Join by invite"};
+            for(int i=0;i<ids.Length;i++){
+                string id=ids[i];
+                var button=new Button{Name="Mode_"+id,Text=Translate(labels[i]),AutoSize=true,Tag=current==id?"accent":null};
+                button.Click+=delegate{
+                    if(id=="guest" && GuestInstall && OnlinePlay.Enabled(root)){ShowSettings("Account");return;}
+                    if(id!=current || id=="guest" || (id=="host" && !OnlinePlay.Enabled(root)))ChooseOnlineMode(id);
+                };
+                row.Controls.Add(button);
+            }
+            section.Controls.Add(row);
+            section.Controls.Add(Hint(current=="guest"?(pt?"Convidado · Cole o convite em Conta.":"Guest · Paste the invite under Account."):
+                current=="host"?(pt?"Anfitrião · Inicie a hospedagem abaixo e crie a sala no GT7.":"Host · Start hosting below and create the room in GT7."):
+                (pt?"Individual · Jogue sem conexão.":"Solo · Play offline.")));
         }
 
         void BuildOnlinePage()
         {
             var page = NewPage("Online","Online", "Automatic invites try IPv6 or IPv4, then direct UDP for racing. TLS stays available.");
+            AddModes(page);
             var guide = Section(page, "Online guide");
             var help = new Button { Name = "OnlineGuide", AutoSize = true, Text = Translate("How to host or join a room") };
             help.Click += delegate {
-                MessageBox.Show(this, OnlineGuide(state.Language == LauncherText.Portuguese), Translate("Online guide"),
+                MessageBox.Show(this, state.Language==LauncherText.Spanish ?
+                    "ANFITRIÓN\n1. Selecciona Alojar en la pestaña En línea e inicia el servidor.\n2. Genera una invitación para cada jugador y envíala en privado.\n3. Abre GT7 y crea una sala visible en Multijugador. Comprueba la pista y las restricciones.\n\n" +
+                    "INVITADO\n1. Selecciona Unirse con invitación y pega el código en Cuenta.\n2. Espera a que aparezca Conectado y abre GT7.\n3. En Multijugador, actualiza la lista de salas y elimina los filtros.\n\nLa conexión del launcher no crea la sala en GT7. Si no aparece, comprueba la versión y pide una nueva invitación." :
+                    OnlineGuide(state.Language == LauncherText.Portuguese), Translate("Online guide"),
                                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             };
             guide.Controls.Add(help);
@@ -890,18 +1018,6 @@ namespace Turismo7
 
             // Play.
             var play = Section(page, "Play");
-            // The home page's Play follows the online setting in the GT7 profile.
-            onlineSwitch = new ToggleRow { Text = "Online play", Checked = OnlinePlay.Enabled(root) };
-            onlineSwitch.CheckedChanged += delegate
-            {
-                if (refreshingOnline) return;
-                if (onlineSwitch.Checked) OnlinePlay.WriteIni(root, new Dictionary<string, string> { { "online", "1" } });
-                else GoOffline();
-                RefreshOnline();
-            };
-            play.Controls.Add(onlineSwitch);
-            play.Controls.Add(Hint("Turismo7 uses this PC by default. An invite applies to this session only (" +
-                                   "Settings > Account). Turn off for offline play."));
             onlineState = Hint("");
             play.Controls.Add(onlineState);
             // FEAT-RT-269. Keep the monitor usable while the game is running.
@@ -950,7 +1066,7 @@ namespace Turismo7
                     if (!result.IsDisposed) result.Text = Translate("Connection test failed.");
                 } finally { if (!probe.IsDisposed) probe.Enabled = true; }
             };
-            if (GuestInstall) { host.Visible = false; servers.Visible = false; }
+            if (GuestInstall || (!OnlinePlay.Enabled(root) && !Hosting)) { host.Visible = false; servers.Visible = false; }
             ShowInviteCode();
             RefreshOnline();
         }
@@ -1080,9 +1196,7 @@ namespace Turismo7
             stopHosting.Enabled = hosting;
             string server = OnlinePlay.SelectedServer(OnlinePlay.Get(ini, "online_server"), acceptedServer);
             string id = OnlinePlay.Get(ini, "online_id");
-            refreshingOnline = true;
-            onlineSwitch.Checked = OnlinePlay.Enabled(root);
-            refreshingOnline = false;
+
             if (!OnlinePlay.Enabled(root))
                 onlineState.Text = "";
             // FEAT-RT-259: never probe an inherited address when opening Settings.
@@ -1371,8 +1485,8 @@ namespace Turismo7
 
         void JoinLan(Action done)
         {
-            if (preparingServer || guest!=null) return;
-            if (!GuestInstall) { MessageBox.Show(this,state.Language==LauncherText.Portuguese?"Use uma cópia separada com Turismo7-LAN-Guest.txt ao lado do Turismo7.exe.":"Use a separate copy with Turismo7-LAN-Guest.txt next to Turismo7.exe.");return; }
+            if (preparingServer || guest!=null || Running("Gran Turismo 7",root).Length>0) return;
+            if (!GuestInstall) { ChooseOnlineMode("guest"); return; }
             LanGuest pending;
             try { pending=new LanGuest(joinCode.Text); }
             catch(ArgumentException ex){joinState.Text=ex.Message;return;}
@@ -1633,8 +1747,9 @@ namespace Turismo7
             accountId = OnlineField(create, "Your online ID", OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_id"));
             accountId.ReadOnly = true;  // the signed-in account's
             // Joining a friend lives here only (it was the Online page's "Join a friend").
-            create.Controls.Add(Hint("Enter the invite code your friend sees in Turismo7. It points GT7 at their server."));
-            joinCode = OnlineField(create, "Invite code (to join a friend)", "");
+            if(GuestInstall) create.Controls.Add(Hint("Enter the invite code your friend sees in Turismo7. It points GT7 at their server."));
+            if(GuestInstall) joinCode = OnlineField(create, "Invite code (to join a friend)", "");
+            else { joinCode=new TextBox{Visible=false};create.Controls.Add(joinCode); }
             var buttons = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 12, 0, 0), BackColor = Color.Transparent };
             var joinFriend = new Button { Text = "Join friend", AutoSize = true, Tag = "accent", Margin = new Padding(0, 0, 10, 0) };
             var hostOwn = new Button { Text = "Host my own server", AutoSize = true, Margin = new Padding(0) };
@@ -1650,14 +1765,15 @@ namespace Turismo7
             create.Controls.Add(buttons);
             joinState = Hint("");
             create.Controls.Add(joinState);
-            create.Controls.Add(Hint("Keep the launcher open while playing. The guest joins from Multiplayer > Lobby."));
+            if(GuestInstall) create.Controls.Add(Hint("Keep the launcher open while playing. The guest joins from Multiplayer > Lobby."));
             joinCode.MaxLength=200;
             joinCode.UseSystemPasswordChar=true;
+            if(!GuestInstall){joinCode.Visible=false;joinFriend.Visible=false;hostOwn.Visible=OnlinePlay.Enabled(root);}
             if(GuestInstall){
                 statusButtons.Visible=false;
                 hostOwn.Visible=false;
-                intro.Text="Turismo7 - paste the private invite from the host.";
-                joinFriend.Text="Join by invite";
+                intro.Text=Translate("Turismo7 - paste the private invite from the host.");
+                joinFriend.Text=state.Language==LauncherText.Portuguese?"Entrar por convite":"Join by invite";
             }
             RefreshOnline();
         }

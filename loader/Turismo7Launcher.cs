@@ -213,16 +213,17 @@ namespace Turismo7
         // FEAT-RT-180: the navigation and garage surfaces use the blue from the Turismo7 wordmark.
         // FEAT-RT-182: red actions and cobalt details taken from the Turismo7 wordmark.
         // FEAT-RT-256: graphite surfaces with neutral highlights.
-        public static readonly Color Back = Color.FromArgb(8, 8, 9);
-        public static readonly Color Panel = Color.FromArgb(15, 15, 16);
+        public static readonly Color Back = Color.FromArgb(9, 13, 19);
+        public static readonly Color Panel = Color.FromArgb(15, 21, 30);
         public static readonly Color Sidebar = Back;
-        public static readonly Color Card = Color.FromArgb(31, 31, 33);
-        public static readonly Color Field = Color.FromArgb(44, 44, 46);
+        public static readonly Color Apex = Color.FromArgb(255, 130, 56);
+        public static readonly Color Card = Color.FromArgb(24, 33, 46);
+        public static readonly Color Field = Color.FromArgb(33, 45, 60);
         public static readonly Color Button = Field;
-        public static readonly Color ButtonHover = Color.FromArgb(60, 60, 63);
+        public static readonly Color ButtonHover = Color.FromArgb(49, 66, 87);
         public static readonly Color ButtonDown = Color.FromArgb(23, 23, 24);
-        public static readonly Color Hover = Color.FromArgb(47, 47, 49);
-        public static readonly Color Line = Color.FromArgb(62, 62, 64);
+        public static readonly Color Hover = Color.FromArgb(39, 52, 69);
+        public static readonly Color Line = Color.FromArgb(48, 65, 83);
         public static readonly Color Disabled = Color.FromArgb(135, 141, 150);
         public static readonly Color Ready = Color.FromArgb(106, 217, 162);
         // FEAT-GTS-290: the accent follows the target game and fades between
@@ -231,7 +232,7 @@ namespace Turismo7
         public static Color AccentHover = Color.FromArgb(206, 40, 52);
         public static Color AccentText = Color.FromArgb(240, 92, 76);
         public static readonly Color Heading = Color.FromArgb(223, 223, 225);
-        public static readonly Color Border = Color.FromArgb(91, 91, 94);
+        public static readonly Color Border = Color.FromArgb(79, 100, 123);
         public static readonly Color Text = Color.FromArgb(247, 248, 250);
         public static readonly Color DimText = Color.FromArgb(183, 183, 186);
         public const int Radius = 7;
@@ -1185,18 +1186,22 @@ namespace Turismo7
             g.SmoothingMode = SmoothingMode.AntiAlias;
             if (active || hover || (Focused && ShowFocusCues))
             {
-                using (var shape = Dark.RoundedRect(new RectangleF(1, 1, Width - 2, Height - 2), 19))
+                using (var shape = Dark.RoundedRect(new RectangleF(1, 1, Width - 2, Height - 2), 7))
                 {
-                    Dark.Glass(g,shape,active?Color.FromArgb(62,62,65):Dark.Hover,active?44:25);
-                    using(var rim=new Pen(active?Color.FromArgb(191,191,194):Dark.Border))g.DrawPath(rim,shape);
+                    using(var surface=new SolidBrush(active?Color.FromArgb(52,38,33):Dark.Hover))g.FillPath(surface,shape);
+                    if(active)using(var stripe=new Pen(Dark.Apex,3f)){
+                        g.DrawLine(stripe,14,Height-10,20,10);
+                        g.DrawLine(stripe,20,Height-10,26,10);
+                    }
+                    using(var rim=new Pen(active?Color.FromArgb(141,77,44):Dark.Border))g.DrawPath(rim,shape);
                     if (Focused && ShowFocusCues)
                         using (var focus = new Pen(Dark.Heading)) g.DrawPath(focus, shape);
                 }
             }
 
-            TextRenderer.DrawText(g, Text, Font, ClientRectangle,
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(32,0,Math.Max(1,Width-36),Height),
                                   active || hover ? Dark.Text : Dark.DimText,
-                                  TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                                  TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -1301,12 +1306,12 @@ namespace Turismo7
             var box=new RectangleF(inset,inset,Width-2*inset,Height-2*inset);
             if(box.Width<=0 || box.Height<=0)return;
             float u=Enabled?motion:0;
-            using(var shape=Dark.RoundedRect(box,box.Height/2)){
-                Dark.Glass(g,shape,Anim.Mix(Color.FromArgb(232,12,12,13),Color.FromArgb(245,46,46,48),u),37);
+            using(var shape=Dark.RoundedRect(box,9)){
+                Dark.Glass(g,shape,Anim.Mix(Color.FromArgb(240,11,18,29),Color.FromArgb(250,39,53,72),u),37);
                 var state=g.Save();
                 g.SetClip(shape,CombineMode.Intersect);
                 float end=54+u*15;
-                using(var edge=new SolidBrush(Enabled?Color.FromArgb(241,241,242):Dark.Disabled))
+                using(var edge=new SolidBrush(Enabled?Dark.Apex:Dark.Disabled))
                     g.FillPolygon(edge,new[]{new PointF(0,0),new PointF(end+11,0),new PointF(end-11,Height),new PointF(0,Height)});
                 for(int k=0;k<3;k++){
                     float x=end+13+k*(7+u*3);
@@ -3314,10 +3319,10 @@ namespace Turismo7
             aboutPage.Controls.Add(aboutEdition);
             var preferences = Section(aboutPage, "Launcher");
             var locale = new DarkComboBox { Name = "LauncherLanguage", Width = 246, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-            locale.Items.AddRange(new object[] { "English (US)", "Português (Brasil)" });
-            locale.SelectedIndex = state.Language == LauncherText.Portuguese ? 1 : 0;
+            locale.Items.AddRange(new object[] { "English (US)", "Português (Brasil)", "Español" });
+            locale.SelectedIndex = state.Language == LauncherText.Spanish ? 2 : state.Language == LauncherText.Portuguese ? 1 : 0;
             locale.SelectedIndexChanged += delegate {
-                string language = locale.SelectedIndex == 1 ? LauncherText.Portuguese : LauncherText.English;
+                string language = locale.SelectedIndex == 2 ? LauncherText.Spanish : locale.SelectedIndex == 1 ? LauncherText.Portuguese : LauncherText.English;
                 BeginInvoke((MethodInvoker)delegate { if (!locale.IsDisposed) SelectLauncherLanguage(language); });
             };
             preferences.Controls.Add(new SettingRow("Launcher language", locale));
@@ -4788,8 +4793,9 @@ namespace Turismo7
             string forced = env["RYGT_NATIVE_4K"];
             if (forced != null) mode = forced == "1" ? "3840x2160" : "game";
             string pro = EffectiveProMode(start, game.Kind, Equals(setting("ps4_pro"), true));
-            bool nativeUltrawide = forced == null && RenderResolution.UseNativeGt7Ultrawide(
-                gts, preset ?? RenderResolution.SavedShape(setting, mode), output);
+            bool nativeUltrawide = forced == null && preset == null && RenderResolution.PanelScene(
+                gts, RenderResolution.SavedShape(setting, mode), output, mode,
+                RenderResolution.SavedStretch(setting, mode), name => RendererReads(root, name));
             if (nativeUltrawide) {
                 mode = RenderResolution.ModeKey(output);
                 pro = "off";
@@ -5234,9 +5240,10 @@ namespace Turismo7
                 if (resolution.SelectedIndex < 0 || native.SelectedIndex < 0) return;
                 var output = selectedOutput();
                 relabelScenes();
-                bool nativeUltrawide = RenderResolution.UseNativeGt7Ultrawide(gts, shapes[shape.SelectedIndex], output);
+                bool nativeUltrawide = RenderResolution.PanelScene(gts, shapes[shape.SelectedIndex], output,
+                    nativeModes[native.SelectedIndex], widePicture.SelectedIndex == 1, rendererHas);
                 bool checker = UsesCheckerboard(SavedProMode(), ReadSetting("GPU", "ps4_pro_checkerboard", false));
-                native.Enabled = customRender.Enabled = widePicture.Enabled = !checker && !nativeUltrawide;
+                native.Enabled = customRender.Enabled = widePicture.Enabled = !checker;
                 // On a Pro 4K TV the game sets the scene: GT7 keeps its shape there, GT Sport stays 16:9.
                 shape.Enabled = !gts || !checker;
                 string place = screen.SelectedIndex == 0 ? "window" : "display";

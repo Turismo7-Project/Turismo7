@@ -320,8 +320,14 @@ namespace Turismo7
             return Math.Abs(wanted - real) / real < 0.035 ? "auto" : shape;
         }
 
-        // FEAT-GT7-263: this profile always requests the panel's native resolution, including
-        // older profiles saved with Game default and Stretched.
+        // Native panel sizing is optional. Preserve explicit scene sizes and legacy stretch.
+        public static bool PanelScene(bool gts, string shape, Size output, string mode, bool stretch, Func<string,bool> supports)
+        {
+            return !stretch && (mode == "game" || mode == Auto) &&
+                UseNativeGt7Ultrawide(gts, shape, output) &&
+                (supports("SHADGT_PATCH") || supports("RYGT_PATCH"));
+        }
+
         public static bool UseNativeGt7Ultrawide(bool gts, string shape, Size output)
         {
             return !gts && SupportsWideScene(output) &&

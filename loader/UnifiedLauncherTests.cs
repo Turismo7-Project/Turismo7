@@ -1958,6 +1958,56 @@ namespace Turismo7
             Check(new Wheel(folder, GameInfo.GT7).Smoothing == 40, "Smoothing is saved and read back");
         }
 
+        static void SpanishChecks(string root)
+        {
+            var state = new LauncherState(root);
+            state.Language = LauncherText.Spanish;
+            state.Save();
+            Check(new LauncherState(root).Language == "es-ES", "Spanish persists");
+            using(var panel = new System.Windows.Forms.Panel()){
+                LauncherText.Apply(panel, "es-MX");
+                var label = new System.Windows.Forms.Label { Text="Wheel" };
+                panel.Controls.Add(label);
+                Check(label.Text=="Volante","Spanish dynamic control");
+                label.Text="Join by invite";
+                Check(label.Text=="Unirse con invitación","Spanish dynamic status");
+                LauncherText.Apply(panel, "en-US");
+                label.Text="Wheel";
+                Check(label.Text=="Wheel","Return to English");
+            }
+        }
+
+        static void UnifiedModes(string root)
+        {
+            string dir = Folder(root, "unified-modes");
+            OnlinePlay.SetMode(dir, "solo");
+            Check(!OnlinePlay.Enabled(dir) && !OnlinePlay.GuestMode(dir), "Solo on clean installation");
+            OnlinePlay.SetMode(dir,"host");
+            OnlinePlay.SetAccount(dir,"Driver","local-test");
+            OnlinePlay.WriteIni(dir,new Dictionary<string,string>{{"online_id","Driver"},{"online_server","localhost:4000"}});
+            var config=GameInfo.GT7.ConfigPath(dir);
+            Put(config,"{\"General\":{\"shadnet_server\":\"original\"},\"GPU\":{\"custom\":1}}");
+            OnlinePlay.SetMode(dir,"guest");
+            Check(OnlinePlay.GuestMode(dir) && OnlinePlay.Enabled(dir) && OnlinePlay.Get(OnlinePlay.ReadIni(dir),"online_id")=="","Guest has no host login");
+            OnlinePlay.SetAccount(dir,"Guest","temp-test");
+            Put(config,"{\"General\":{\"shadnet_server\":\"session\"},\"GPU\":{\"custom\":2}}");
+            new Settings(GameInfo.GT7.IniPath(dir)).Save();
+            OnlinePlay.SetMode(dir,"guest");
+            OnlinePlay.SetMode(dir,"host");
+            Check(OnlinePlay.StoredPassword(dir,"Driver")=="local-test" && OnlinePlay.Get(OnlinePlay.ReadIni(dir),"online_id")=="Driver","Host restored");
+            Check(File.ReadAllText(config).Contains("original") && File.ReadAllText(config).Contains("\"custom\":2"),"Preserve graphics");
+            string legacy=Folder(root,"legacy-guest");
+            Put(Path.Combine(legacy,"Turismo7-LAN-Guest.txt"),"");
+            Check(OnlinePlay.GuestMode(legacy),"Legacy Guest recognized");
+            OnlinePlay.SetMode(legacy,"solo");
+            Check(!OnlinePlay.GuestMode(legacy) && !OnlinePlay.Enabled(legacy),"Legacy Guest can leave");
+            var wide=new System.Drawing.Size(3440,1440);
+            Check(RenderResolution.PanelScene(false,"auto",wide,"game",false,key=>key=="SHADGT_PATCH"),"Native wide supported");
+            Check(!RenderResolution.PanelScene(false,"auto",wide,"game",false,key=>false),"Legacy renderer");
+            Check(!RenderResolution.PanelScene(false,"auto",wide,"game",true,key=>true),"Stretch respected");
+            Check(!RenderResolution.PanelScene(false,"auto",wide,"1920x1080",false,key=>true),"Explicit resolution respected");
+        }
+
         static void WheelRestart(string root)
         {
             string dir = Path.Combine(root, "wheel-restart");
@@ -2392,6 +2442,8 @@ namespace Turismo7
                 DistributionChecks(root);
                 SettingsChecks(root);
                 WheelSettingsChecks(root);
+                UnifiedModes(root);
+                SpanishChecks(Directory.CreateDirectory(Path.Combine(root,"es-test")).FullName);
                 WheelRestart(root);
                 WheelBindingChecks(root);
                 SimucubeChecks(root);
@@ -2401,7 +2453,12 @@ namespace Turismo7
                 SophyTrackChecks();
                 AccentChecks();
                 FontChecks();
-                FormChecks(root);
+                // Exercise DLSS settings independently of the build machine's physical GPU.
+                var realDevices = LoaderForm.ProfileDevices;
+                LoaderForm.ProfileDevices = () => new List<VulkanDevice> {
+                    new VulkanDevice { VendorId=0x10de, Name="Test RTX 4070", Uuid="test", DeviceType=2, LocalBytes=12L<<30 }
+                };
+                try { FormChecks(root); } finally { LoaderForm.ProfileDevices=realDevices; }
                 OldLauncherChecks(root);
                 ZipUpdateChecks(root);
                 SerialChecks(root);
