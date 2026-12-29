@@ -5304,7 +5304,7 @@ namespace Turismo7
                     bool fsrOn=Equals(getWide("fsr_enabled"),true);
                     bool wantDlss=!fsrOn && Equals(getWide("dlss_enabled"),true);
                     int choice=ReadIntSetting("GPU","t7_wide",0);
-                    bool wantFsr=fsrOn && !Equals(getWide("fsr3_enabled"),false) && choice>0;
+                    bool wantFsr=fsrOn && !Equals(getWide("fsr3_enabled"),false) && UseWideTemporal(choice,RenderResolution.SavedDlssMode(false,getWide));
                     bool available=dlssLayoutInstalled && ((wantDlss && dlssCapable) || (wantFsr && fsrLayoutInstalled)) &&
                         !Equals(getWide("hdr_allowed"),true) && !Equals(getWide("native_renderer"),false) &&
                         !Equals(getWide("framegen_enabled"),true) && !Equals(getWide("dlssg_enabled"),true) &&

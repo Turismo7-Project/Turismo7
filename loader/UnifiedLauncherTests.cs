@@ -2414,6 +2414,8 @@ namespace Turismo7
                     Check(Equals(preset310["GPU.t7_profile"],idx),"Preview 310 graphics "+idx);
                     if(idx==7)Check(Equals(preset310["GPU.cube_pixels"],"1024"),"Fidelity+ reflections");
                 }
+                Check(!LoaderForm.UseWideTemporal(4,"native") && !LoaderForm.UseWideTemporal(0,"quality") &&
+                    LoaderForm.UseWideTemporal(4,"quality") && LoaderForm.UseWideTemporal(1,"native"),"Ultrawide native layout");
                 if(args.Contains("--preview310")){Console.WriteLine("PASS Preview 310 benchmark, wheel, network history, profiles");return 0;}
                 // DIAG-RT-201, FEAT-RT-202: simulated adapters exercise selection only.
                 var adapters=new List<VulkanDevice>();

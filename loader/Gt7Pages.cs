@@ -514,6 +514,12 @@ namespace Turismo7
             return gpu==null || gpu.DeviceType!=2 || gpu.LocalBytes<6L*1024*1024*1024 || threads<8;
         }
 
+        // In Follow mode native output must retain the original GT7 menu/track layout.
+        internal static bool UseWideTemporal(int selection,string mode)
+        {
+            return selection>0 && !(selection==4 && mode=="native");
+        }
+
         static string WideQuality(int choice,string saved,int fps,int tier)
         {
             if(choice==4)return saved;
@@ -1024,7 +1030,7 @@ namespace Turismo7
             e["TURISMO7_SHARP"]=choice("t7_sharp",4).ToString();
             if(Equals(get("fsr_enabled"),true) && Equals(get("fsr3_enabled"),false) && !Equals(get("rcas_enabled"),false))
                 e["TURISMO7_SPATIAL_RCAS"]="1";
-            if(wide!=0 && Equals(get("fsr_enabled"),true) && !Equals(get("fsr3_enabled"),false)) {
+            if(UseWideTemporal(wide,RenderResolution.SavedDlssMode(false,get)) && Equals(get("fsr_enabled"),true) && !Equals(get("fsr3_enabled"),false)) {
                 e["T7_FSR_WIDE"]="1";
                 e["T7_FSR_MODE"]=WideQuality(wide,RenderResolution.SavedDlssMode(false,get),fps,tier);
             }
