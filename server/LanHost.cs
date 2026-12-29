@@ -261,6 +261,7 @@ namespace Turismo7.Server
                         else Route(d,dest,p);
                     });return;
                 }
+                if(op=="VERSION"){Wire.Send(tls,Wire.Release);return;}
                 if(op=="PING"){Wire.Send(tls,"OK");return;}
                 if(op=="GAME"){game(tls,Wire.Slot(d.Slot),Wire.RelayHost,d.Id);return;}
                 int port=op=="LOGIN"?31313:op=="WEB"?31315:0;
@@ -471,6 +472,7 @@ namespace Turismo7.Server
                     }
                     if(session==null || parts[1]!=session || !from.Equals(client))return;
                 }
+                if(parts[0]=="VERSION"){Wire.Send(tls,Wire.Release);return;}
                 if(parts[0]=="PING"){Wire.Send(tls,"OK");return;}
                 // FEAT-RT-265: preserve the real peer for hole punching only.
                 IPAddress remote=from;

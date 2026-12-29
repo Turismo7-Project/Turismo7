@@ -54,7 +54,10 @@
 #include <windows.h> // FIX-SGT-016: GetModuleHandleW
 #endif
 
+#include <atomic>
 namespace Vulkan {
+static std::atomic<u64> sessionPeak{};
+u64 SessionPeakBytes() { return sessionPeak.load(std::memory_order_relaxed); }
 
 static StoreGpuFamily g_store_gpu_family{StoreGpuFamily::Other}; // AMD-312
 
@@ -2114,6 +2117,8 @@ u64 Instance::GetDeviceMemoryUsage() const {
     for (const size_t heap : valid_heaps) {
         total_usage += memory_budget_props.heapUsage[heap];
     }
+    auto peak = SessionPeakBytes();
+    while (total_usage > peak && !sessionPeak.compare_exchange_weak(peak, total_usage, std::memory_order_relaxed)) {}
     return total_usage;
 }
 

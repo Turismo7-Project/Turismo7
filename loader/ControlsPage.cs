@@ -1135,6 +1135,7 @@ namespace Turismo7
     {
         readonly Bindings bindings;
         readonly Wheel wheel;
+        readonly string rigHome;
         readonly Func<string, string, int, int> readInt;
         readonly Action<string, string, object> write;
         readonly Action openPorts;
@@ -1199,6 +1200,7 @@ namespace Turismo7
             this.openPorts = openPorts;
             bindings = new Bindings(root);
             wheel = new Wheel(root, game);
+            rigHome=System.IO.Path.Combine(root,"launcher","Rigs",game.TitleId);
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Dark.Panel;
 
@@ -1980,6 +1982,29 @@ namespace Turismo7
         void BuildWheel(TableLayoutPanel to, GameInfo game)
         {
             to.Controls.Add(new Heading("Wheel"));
+            var slots=new DarkComboBox{Width=105,DropDownStyle=ComboBoxStyle.DropDownList};
+            slots.Items.AddRange(new[]{"01","02","03","04","05","06","07","08"}); slots.SelectedIndex=0;
+            var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
+            var store=new Button{Text=T("Save"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            var load=new Button{Text=T("Load"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            bar.Controls.AddRange(new Control[]{slots,store,load});
+            Func<string> folder=()=>System.IO.Path.Combine(rigHome,slots.SelectedItem.ToString());
+            Action update=()=>load.Enabled=System.IO.File.Exists(Wheel.SettingsPath(folder(),game));
+            slots.SelectedIndexChanged+=delegate{update();}; update();
+            store.Click+=delegate{Try(()=>{
+                if(load.Enabled && MessageBox.Show(this,store.Text+" · "+slots.Text+"?", "Turismo7",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                System.IO.Directory.CreateDirectory(folder());
+                new Wheel(folder(),game).ApplyRig(wheel); update();
+            });};
+            load.Click+=delegate{Try(()=>{
+                if(!load.Enabled || MessageBox.Show(this,load.Text+" · "+slots.Text+"?", "Turismo7",MessageBoxButtons.YesNo)!=DialogResult.Yes)return;
+                var backup=System.IO.Path.Combine(rigHome,"Previous");
+                System.IO.Directory.CreateDirectory(backup); new Wheel(backup,game).ApplyRig(wheel);
+                wheel.ApplyRig(new Wheel(folder(),game));
+                var form=FindForm() as LoaderForm;
+                if(form!=null) form.BeginInvoke(new Action(form.ReloadRig));
+            });};
+            to.Controls.Add(new SettingRow("Turismo7 · "+T("Wheel"),bar));
             AddPicker(to, Wheel.Role.Device, "My wheel is");
             to.Controls.Add(new SettingRow("Rotation", WheelSlider(90, 2880, 10, (char)0xB0 + "", () => wheel.Rotation, v => wheel.Rotation = v)));
             to.Controls.Add(Note("Degrees, as set in your wheel's software."));

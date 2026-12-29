@@ -1039,6 +1039,13 @@ namespace Turismo7
             play.Controls.Add(routes);
             var probe = new Button { Name = "CheckConnection", Text = Translate("Test connection"), AutoSize = true };
             var result = Hint(Translate("Checks the server or private session. Room visibility must be checked in GT7."));
+            var history=new Button{Text=LocalText("Server history","Histórico de servidores"),AutoSize=true};
+            history.Click+=delegate {
+                try { string file=Path.Combine(root,"launcher","Servers.txt");
+                    MessageBox.Show(this,File.Exists(file)?File.ReadAllText(file):"—",history.Text);
+                } catch(Exception ex){MessageBox.Show(ex.Message);}
+            };
+            play.Controls.Add(history);
             play.Controls.Add(probe);
             play.Controls.Add(result);
             probe.Click += async delegate {
@@ -1049,16 +1056,22 @@ namespace Turismo7
                     string endpoint = OnlinePlay.SelectedServer(OnlinePlay.Get(OnlinePlay.ReadIni(root), "online_server"), acceptedServer);
                     int colon = endpoint.LastIndexOf(':'), port;
                     if (session != null) {
+                        var clock=System.Diagnostics.Stopwatch.StartNew();
                         bool alive = await System.Threading.Tasks.Task.Run(() => session.CheckSession());
+                        clock.Stop();
+                        var version=alive?await System.Threading.Tasks.Task.Run(()=>session.HostRelease()):null;
                         if (result.IsDisposed || guest != session) return;
                         var path = session.PathUdp;
-                        result.Text = alive ? Translate("Private session active") + (path != null && path.Active ? " (UDP)" : " (TLS)")
+                        result.Text = alive ? Translate("Private session active") + (path != null && path.Active ? " (UDP)" : " (TLS)") +
+                            " · "+clock.ElapsedMilliseconds+" ms · "+(version==null?"v?":version==LauncherVersion.Semantic?"v"+version:"⚠ v"+version+" ≠ v"+LauncherVersion.Semantic) +
+                            " · "+(state.Language=="pt-BR"?"Confira a sala no GT7":state.Language.StartsWith("es")?"Comprueba la sala en GT7":"Check room in GT7")
                             : Translate("Session unavailable. Ask the host for a new invite.");
                     } else if (GuestInstall) {
                         result.Text = Translate("Paste a new invite under Account.");
                     } else if (colon > 0 && int.TryParse(endpoint.Substring(colon + 1), out port) && port > 0 && port <= 65535) {
                         string address = endpoint.Substring(0, colon);
                         int ms = await System.Threading.Tasks.Task.Run(() => OnlinePlay.Ping(address, port));
+                        RecordServer(root,endpoint,ms);
                         if (!result.IsDisposed) result.Text = (endpoint == OnlinePlay.LocalServer ? Translate("Local server") : Translate("Remote server"))
                             + " · " + (ms < 0 ? Translate("No UDP reply. Check hosting and the firewall.") : ms + " ms");
                     } else result.Text = Translate("Invalid server address.");
@@ -1069,6 +1082,17 @@ namespace Turismo7
             if (GuestInstall || (!OnlinePlay.Enabled(root) && !Hosting)) { host.Visible = false; servers.Visible = false; }
             ShowInviteCode();
             RefreshOnline();
+        }
+
+        static readonly object historyLock=new object();
+        internal static void RecordServer(string home,string endpoint,int ms){
+            if(ms<0 || endpoint.Length>256 || endpoint.IndexOfAny(new[]{'\n','\r','\t','@','/','?'})>=0)return;
+            lock(historyLock) try{
+                string path=Path.Combine(home,"launcher","Servers.txt");
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                var entries=File.Exists(path)?File.ReadAllLines(path):new string[0];
+                File.WriteAllLines(path,new[]{endpoint+"\t"+ms+" ms\t"+DateTime.Now.ToString("g")}.Concat(entries.Where(v=>!v.StartsWith(endpoint+"\t"))).Take(12).ToArray());
+            } catch(IOException){} catch(UnauthorizedAccessException){}
         }
 
         static Label FieldLabel(string text)
@@ -1216,6 +1240,8 @@ namespace Turismo7
                     var thread = new Thread(delegate ()
                     {
                         int ms = OnlinePlay.Ping(server.Substring(0, colon), port);
+                        if(ms<0){Thread.Sleep(800);ms=OnlinePlay.Ping(server.Substring(0,colon),port);}
+                        RecordServer(root,server,ms);
                         PostIfAlive(this, new Action(delegate
                         {
                             if (label == onlineState && !label.IsDisposed && label.Text == text) label.Text = text + (ms < 0 ? " Ping: no answer." : " Ping: " + ms + " ms.");

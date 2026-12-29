@@ -861,6 +861,19 @@ namespace Turismo7
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
+        internal void ApplyRig(Wheel from)
+        {
+            foreach(Role role in Enum.GetValues(typeof(Role))) Choose(role,from.ChoiceOf(role));
+            Rotation=from.Rotation; Gain=from.Gain; Damping=from.Damping; Detail=from.Detail;
+            Smoothing=from.Smoothing; PedalDeadzone=from.PedalDeadzone; Present=from.Present;
+            InvertForces=from.InvertForces; PadIsWheel=from.PadIsWheel; RestartForce=from.RestartForce;
+            foreach(var r in Rows){
+                var src=from.RowOf(r.Action);
+                r.Source=src.Source; r.Invert=src.Invert; r.DeviceName=src.DeviceName; r.Automatic=false;
+            }
+            Save();
+        }
+
         public void Save()
         {
             // ryty-input.ini. While the file is still ours, the rows' lines keep their original

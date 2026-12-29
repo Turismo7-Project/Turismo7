@@ -2575,7 +2575,7 @@ namespace Turismo7
             RefreshState();
             // GT7 (from ryGT7): Play and Set up follow whether GT7.exe is running.
             var stateTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-            stateTimer.Tick += delegate { if (!busy && target == GameKind.GT7) RefreshState(); };
+            stateTimer.Tick += delegate { stateTimer.Interval=Thread.VolatileRead(ref runningGames)>0 && (WindowState==FormWindowState.Minimized || !Visible)?5000:1000; if (!busy && target == GameKind.GT7) RefreshState(); };
             stateTimer.Start();
             FormClosed += delegate { stateTimer.Dispose(); if(guest!=null)guest.Dispose(); }; // FEAT-RT-260
         }
@@ -2743,6 +2743,8 @@ namespace Turismo7
 
         /// Builds the settings pages and category tabs for the selected game, replacing the
         /// other game's. A game without its folder yet gets only the Game and About pages.
+        internal void ReloadRig(){BuildPages();ShowSettings("Rig",false);}
+
         void BuildPages()
         {
             refreshSceneChoice = null;
@@ -4426,7 +4428,7 @@ namespace Turismo7
             var section = config.TryGetValue(sectionName, out found) ? found as Dictionary<string, object> : null;
             if (section == null) { section = new Dictionary<string, object>(); config[sectionName] = section; }
             section[key] = on;
-            if(sectionName=="GPU" && target==GameKind.GT7) SyncPreviewEdit(config,key,on);
+            if(sectionName=="GPU" && target==GameKind.GT7) SyncPreviewEdit(config,key,on,root);
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
             File.WriteAllText(ConfigPath, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(config),
                               new UTF8Encoding(false));

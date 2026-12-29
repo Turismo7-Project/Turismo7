@@ -127,7 +127,15 @@ namespace Turismo7
                 if(direct){
                     var ready=new System.Threading.Tasks.TaskCompletionSource<bool>();
                     var worker=new System.Threading.Thread(delegate(){
+                        for(int attempt=0;attempt<=3;attempt++){
                         try{
+                            if(attempt>0){
+                                System.Threading.Thread.Sleep(500*attempt);
+                                lock(active){
+                                    if(closed)return;
+                                    race=Wire.GameSocket(7890);
+                                }
+                            }
                             Connect((tryUdp?"RACE2 ":"RACE ")+session,delegate(SslStream tls){
                                 if(Wire.Read(tls)!="READY")throw new IOException("Race channel unavailable.");
                                 tls.ReadTimeout=10000;
@@ -142,7 +150,14 @@ namespace Turismo7
                                 }
                             });
                         }catch(Exception){ready.TrySetResult(false);}
-                        finally{raceReady=false;}
+                        finally{
+                            raceReady=false;
+                            race.Close();
+                            PathUdp=null; Mesh=null; Meter=null;
+                        }
+                        if(!ready.Task.IsCompleted || !ready.Task.Result)return;
+                        lock(active){if(closed)return;}
+                        }
                     }){IsBackground=true};
                     worker.Start();
                     if(!ready.Task.Wait(15000) || !ready.Task.Result)throw new IOException("Race channel unavailable. Check UDP 7890 on both PCs.");
@@ -169,6 +184,15 @@ namespace Turismo7
             System.Threading.Thread.Sleep(350);
             lock (active) { if (closed) return false; }
             return Alive();
+        }
+        internal string HostRelease(){
+            string version=null;
+            try{ Connect("VERSION "+session,delegate(SslStream tls){
+                tls.ReadTimeout=3000;
+                var value=Wire.Read(tls);
+                if(value!=null && Regex.IsMatch(value,@"^\d+\.\d+\.\d+[.a-zA-Z0-9-]{0,24}$"))version=value;
+            }); }catch{}
+            return version;
         }
         internal bool Alive()
         {

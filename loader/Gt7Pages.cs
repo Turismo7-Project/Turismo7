@@ -782,21 +782,30 @@ namespace Turismo7
         }
 
         /// A GPU section setting from the game's settings file, or null.
-        static readonly string[] PreviewNames={"Adaptive (60 FPS target)","Performance","Balanced","Quality","Ultra","Custom","Fidelity"};
+        static readonly string[] PreviewNames={"Automatic","Performance","Balanced","Quality","Ultra","Custom","Fidelity","Fidelity+"};
         internal static readonly string[] PreviewKeys={"shadow_map_size","shadow_range","wet_mirror_smooth","wet_reflections","cube_pixels","texture_lod_bias","ps4_pro_blur","ps4_pro_replays60","ps4_pro_replay_blur","ps4_pro_garage60","ps4_pro_lod"};
-        static Dictionary<string,object> PreviewValues(int profile,Func<string,object> get)
+        internal static Dictionary<string,object> PreviewValues(int profile,Func<string,object> get,string home=null)
         {
             var values=new Dictionary<string,object>{{"GPU.t7_profile",profile}};
             if(profile==5) {
                 int old=get("t7_profile") as int? ?? 0;
-                if(old>0 && old<=6 && old!=5 && Equals(get("t7_af"),0))
+                if(old>0 && old<=7 && old!=5 && Equals(get("t7_af"),0))
                     values["GPU.t7_af"]=old==1?2:old==2?3:4;
                 return values;
             }
             values["GPU.t7_af"]=0;
-            values["GPU.t7_detail"]=profile==6;
-            if(profile==0) return values;
-            int tier=profile==6?4:profile;
+            values["GPU.t7_detail"]=profile>=6;
+            if(profile==0) {
+                if(home==null)return values;
+                var device=PreviewAdapter(home);
+                var size=OutputSize(get);
+                int recommended=PreviewTier(device==null?0:(int)(device.LocalBytes>>30),Environment.ProcessorCount,
+                    (long)size.Width*size.Height,PreviousRaceFps(home));
+                var plan=PreviewValues(recommended,get);
+                plan["GPU.t7_profile"]=0;
+                return plan;
+            }
+            int tier=profile>=6?4:profile;
             bool wide=RenderResolution.UseNativeGt7Ultrawide(false,get("screen_aspect") as string ?? "auto",OutputSize(get));
             string mode=get("ps4_pro_mode") as string;
             bool pro=mode=="1080p" || UsesCheckerboard(mode,Equals(get("ps4_pro_checkerboard"),true));
@@ -806,21 +815,22 @@ namespace Turismo7
             }
             object[] data={new[]{"","1024","2048","2048","4096"}[tier],
                 tier>=3?"2":"1",new[]{"","1","4","8","16"}[tier],true,
-                tier>=3 && !wide && pro?"512":"256",tier<=2?"-0.5":"-1",
+                tier>=3 && !wide && pro?(profile==7?"1024":"512"):"256",profile==7?"-0.5":tier<=2?"-0.5":"-1",
                 tier>=3,true,tier>=3,true,tier>=2};
             for(int i=0;i<data.Length;i++) values["GPU."+PreviewKeys[i]]=data[i];
             return values;
         }
 
-        static void SyncPreviewEdit(Dictionary<string,object> config,string key,object value)
+        static void SyncPreviewEdit(Dictionary<string,object> config,string key,object value,string home=null)
         {
             Func<string,object> get=k=>PortableProfile.Get(config,"GPU."+k);
             if(key=="t7_profile") {
-                PortableProfile.Merge(config,PreviewValues((int)value,get));
+                PortableProfile.Merge(config,PreviewValues((int)value,get,home));
                 return;
             }
             int p=get("t7_profile") is int?(int)get("t7_profile"):0;
-            if(p<1 || p>6 || p==5) return;
+            if(p<0 || p>7 || p==5) return;
+            if(p==0){if(PreviewKeys.Contains(key))PortableProfile.Merge(config,new Dictionary<string,object>{{"GPU.t7_profile",5}});return;}
             if(!PreviewKeys.Contains(key) && key!="t7_detail" && key!="t7_af" && key!="ps4_pro_mode" && key!="screen_aspect")return;
             // Keep the rest of the active preset when an individual option changes.
             var changes=new Dictionary<string,object>{{"GPU.t7_profile",5}};
@@ -834,6 +844,63 @@ namespace Turismo7
 
         Action refreshPreviewOptions;
         bool syncingPreview;
+        internal static void WriteBenchmark(string file,long ram,int code,string options) {
+            if(!File.Exists(file)) return;
+            var frames=new List<int>();
+            var race=new List<int>(); int vram=0; bool inRace=false;
+            int translate=0,compile=0;
+            foreach(string row in File.ReadLines(file)){
+                var c=row.Split(',');
+                int us,t,p;
+                if((c.Length!=3 && c.Length!=5) || !int.TryParse(c[0],out us) || us<=0 || !int.TryParse(c[1],out t) || !int.TryParse(c[2],out p)) continue;
+                translate=Math.Max(translate,t); compile=Math.Max(compile,p);
+                if(c.Length==5){
+                    int mb; if(int.TryParse(c[4],out mb))vram=Math.Max(vram,mb);
+                    if(inRace && c[3]=="1")race.Add(us);
+                    inRace=c[3]=="1";
+                }
+                frames.Add(us);
+            }
+            if(frames.Count==0)return;
+            string track="GT7 · —";
+            if(race.Count>0){
+                race.Sort();
+                track=string.Format("GT7 🏁   FPS Ø {0:F2}   min {1:F2}   1% Low {2:F2}   Ø {3:F2} ms   >50 ms × {4}",1e6/race.Average(),1e6/race.Last(),1e6/race.Skip(race.Count-(race.Count+99)/100).Average(),race.Average()/1000,race.Count(v=>v>50000));
+            }
+            var graph=new StringBuilder();
+            int step=(frames.Count+59)/60;
+            for(int i=0;i<frames.Count;i+=step){
+                int peak=0;
+                for(int j=i;j<Math.Min(frames.Count,i+step);j++) peak=Math.Max(peak,frames[j]);
+                graph.Append("▁▂▃▄▅▆▇█"[Math.Min(7,peak/10000)]);
+            }
+            frames.Sort();
+            int count=frames.Count, low=(count+99)/100;
+            var lines=new[]{
+                Path.GetFileNameWithoutExtension(file)+"   ·   "+count+" frames",
+                string.Format("FPS Ø {0:F2}     min {1:F2}     1% Low {2:F2}",1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average()),
+                string.Format("Ø {0:F2} ms     >50 ms × {1}     >250 ms × {2}",frames.Average()/1000,frames.Count(v=>v>50000),frames.Count(v=>v>250000)),
+                graph.ToString(),track,
+                "VRAM (Vulkan) "+(vram>0?vram+" MiB":"—"),
+                "RAM "+(ram>0?(ram>>20)+" MiB":"—")+"     Exit "+code,
+                "Pretranslate ≥ "+translate+"     Precompile ≥ "+compile, options};
+            File.WriteAllLines(Path.ChangeExtension(file,"txt"),lines,Encoding.UTF8);
+            foreach(var old in Directory.GetFiles(Path.GetDirectoryName(file),"????????-??????-???.csv").OrderByDescending(x=>x).Skip(10))
+                if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(old),@"^\d{8}-\d{6}-\d{3}\.csv$") && File.Exists(Path.ChangeExtension(old,"txt")))File.Delete(old);
+        }
+
+        void ShowBenchmark(){
+            string path=Path.Combine(root,"launcher","Benchmark");
+            Directory.CreateDirectory(path);
+            using(var dialog=new Form{Text="Turismo7   /   Benchmark",StartPosition=FormStartPosition.CenterParent,Size=new Size(830,640),BackColor=Dark.Field}){
+                var log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BackColor=Dark.Field,ForeColor=Color.White,BorderStyle=BorderStyle.None,Font=new Font("Consolas",10),DetectUrls=false};
+                dialog.Controls.Add(log);
+                log.Text=(state.Language=="pt-BR"?"Últimas duas sessões · inclui menus e carregamentos":state.Language.StartsWith("es")?"Últimas dos sesiones · incluye menús y cargas":"Last two sessions · includes menus and loading")+
+                    "\n10 ms / ▂    70+ ms / █\n\n"+string.Join("\n\n",Directory.GetFiles(path,"*.txt").OrderByDescending(x=>x).Take(2).Select(File.ReadAllText));
+                dialog.ShowDialog(this);
+            }
+        }
+
         void BuildGraphicsPreview(Control box)
         {
             var previewControls=new Dictionary<string,DarkComboBox>();
@@ -854,6 +921,9 @@ namespace Turismo7
                 box.Controls.Add(new SettingRow(label,combo));
             };
             add("t7_profile","Graphics profile",PreviewNames,0);
+            var bench=new Button{Text="Turismo7 Benchmark",Width=250,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
+            bench.Click+=delegate {try {ShowBenchmark();}catch(Exception ex){MessageBox.Show(ex.Message);}};
+            box.Controls.Add(bench);
             var detail=new DarkComboBox {Name="t7_detail",Width=250,DropDownStyle=ComboBoxStyle.DropDownList};
             detail.Items.AddRange(new[]{"Off","On"});
             detail.SelectedIndex=ReadSetting("GPU","t7_detail",false)?1:0;
@@ -927,14 +997,14 @@ namespace Turismo7
             Func<string,int,int> choice=delegate(string key,int max){
                 int i;return int.TryParse(Convert.ToString(get(key)),out i)&&i>=0&&i<=max?i:0;
             };
-            int profile=choice("t7_profile",6),af=choice("t7_af",4),wide=choice("t7_wide",4);
+            int profile=choice("t7_profile",7),af=choice("t7_af",4),wide=choice("t7_wide",4);
             var selectedGpu=PreviewAdapter(home);
             int gb=selectedGpu==null?0:(int)(selectedGpu.LocalBytes>>30),threads=Environment.ProcessorCount,fps=PreviousRaceFps(home);
             Size output=OutputSize(get);
-            int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile==6?4:profile;
+            int tier=profile==0?PreviewTier(gb,threads,(long)output.Width*output.Height,fps):profile>=6?4:profile;
             var e=start.EnvironmentVariables;
             e["TURISMO7_GRAPHICS"]=tier.ToString();
-            e["TURISMO7_FIDELITY"]=(get("t7_detail") is bool ? Equals(get("t7_detail"),true) : profile==6)?"1":"0";
+            e["TURISMO7_FIDELITY"]=(get("t7_detail") is bool ? Equals(get("t7_detail"),true) : profile>=6)?"1":"0";
             e["TURISMO7_SDR_HIGHLIGHTS"]=get("t7_highlights")==null?"1":choice("t7_highlights",2).ToString();
             e["TURISMO7_SDR_TONE"]=choice("t7_tone",2).ToString();
             if(tier!=5) {
@@ -942,9 +1012,13 @@ namespace Turismo7
                 // saved values shown in both views. Never override them at launch.
                 e["SHADGT_SAMPLER_CACHE"]="1";
                 e["SHADGT_IMAGE_RECYCLE"]="1";
-                e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"384":gb>=6?"192":"96";
+                long capacity=selectedGpu==null?0:(long)(selectedGpu.LocalBytes>>20);
+                long recycle=capacity==0?96:Math.Max(48,Math.Min(512,capacity/32));
+                e["SHADGT_IMAGE_RECYCLE_MB"]=recycle.ToString();
                 e["SHADGT_PRECOMPILE_KEEP"]=gb>=10?"3072":gb>=6?"1536":"768";
-                e["SHADGT_NATIVE_PREPARE_WORKERS"]=Math.Max(1,Math.Min(6,threads/3)).ToString();
+                int workers=Math.Max(1,Math.Min(6,threads/3));
+                if(gb>0 && gb<6) workers=Math.Min(2,workers);
+                e["SHADGT_NATIVE_PREPARE_WORKERS"]=workers.ToString();
             }
             if(af!=0 || tier!=5)e["SHADGT_ANISOTROPY"]=af==0?new[]{"","4","8","16","16"}[tier]:new[]{"","0","4","8","16"}[af];
             e["TURISMO7_SHARP"]=choice("t7_sharp",4).ToString();
@@ -1867,6 +1941,7 @@ namespace Turismo7
                 bool light=NeedsLightDefaults(PreviewAdapter(root),Environment.ProcessorCount);
                 var cfg=LoadConfig();
                 PortableProfile.Merge(cfg,FirstGraphics(light));
+                if(!light)PortableProfile.Merge(cfg,PreviewValues(0,k=>PortableProfile.Get(cfg,"GPU."+k),root));
                 Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
                 PortableProfile.Write(ConfigPath,PortableProfile.Json(cfg));
             }
@@ -1988,6 +2063,7 @@ namespace Turismo7
                 }
 
                 Process started;
+                string session=null, sessionOptions=null;
                 try
                 {
                     var start = new ProcessStartInfo(exe)
@@ -2053,6 +2129,15 @@ namespace Turismo7
                     if (customLine != null) AppendSetupLog(root, GameInfo.GT7.TitleId, customLine);
                     RigPrograms.Starting(root, customEnv, line => AppendSetupLog(root, GameInfo.GT7.TitleId, line)); // FEAT-GT7-793
                     // FIX-RT-084: not as the launcher's child, so Discord finds the game.
+                    try {
+                        string folder=Path.Combine(root,"launcher","Benchmark");
+                        Directory.CreateDirectory(folder);
+                        session=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".csv");
+                        sessionOptions="Turismo7 "+LauncherVersion.Semantic+"  /  "+PreviewNames[Math.Max(0,Math.Min(7,ReadIntSetting("GPU","t7_profile",0)))]+"  /  "+ReadStringSetting("GPU","native_resolution","auto")+Environment.NewLine+string.Join(Environment.NewLine,start.EnvironmentVariables.Keys.Cast<string>()
+                            .Where(k=>new[]{"TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
+                            .OrderBy(k=>k).Select(k=>k+" = "+start.EnvironmentVariables[k]));
+                        start.EnvironmentVariables["TURISMO7_FRAME_REPORT"]=session;
+                    } catch(Exception ex) { session=null; audit.Record("benchmark="+ex.Message); }
                     audit.Launch(start);
                     started = DetachedStart.Start(start, line => AppendSetupLog(root, GameInfo.GT7.TitleId, line));
                 }
@@ -2068,7 +2153,13 @@ namespace Turismo7
                 audit.Record("stage=started");
                 GameStarted(); // FIX-RT-075: GameEnded below ends the count
                 int exitCode = -1; // FIX-RT-075: GameEnded always runs, so the count never stays up
-                try { using (Process game = started) { game.WaitForExit(); exitCode = game.ExitCode; } }
+                try { using (Process game = started) { long ram=0;
+                    while(!game.WaitForExit(1500)) {
+                        try { game.Refresh(); ram=Math.Max(ram,game.PeakWorkingSet64); } catch {}
+                    }
+                    exitCode = game.ExitCode;
+                    try { if(session!=null) WriteBenchmark(session,ram,exitCode,sessionOptions); }
+                    catch(Exception ex){ audit.Record("benchmark="+ex.Message); } } }
                 catch (Exception e) { AppendSetupLog(root, GameInfo.GT7.TitleId, "Could not wait for GT7: " + e.Message); }
                 RigPrograms.Ended(line => AppendSetupLog(root, GameInfo.GT7.TitleId, line)); // FEAT-GT7-793
 

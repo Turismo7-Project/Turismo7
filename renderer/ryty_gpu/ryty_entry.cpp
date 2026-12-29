@@ -87,6 +87,9 @@ namespace Libraries::SystemService {
 void NoteGameDrew(); // ryty_stubs.cpp: the splash screen ends at the game's first drawn frame
 }
 namespace Vulkan {
+bool RytyRaceRunning();
+bool RytyIdleDemo();
+u64 SessionPeakBytes();
 bool RytyGtsInRace();
 bool RytyPrepareStatus(std::string& title, std::string& detail, float& fraction, bool& paused); // FEAT-SGT-315
 void RytyPrepareCleanExit(); // FEAT-SGT-332
@@ -605,7 +608,7 @@ constexpr const char* BuildType() {
 std::string BuildWatermark() {
     const char* env = std::getenv("SHADGT_WATERMARK");
     if (env && env[0]=='0') return {};
-    if (Common::IsGt7()) return "Turismo7 3.0.1-rc.1";
+    if (Common::IsGt7()) return "Turismo7 3.1.0-preview.1";
     if (Common::g_is_release) return {};
     return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
 }
@@ -655,7 +658,35 @@ void DrawTestTitle(float top) {
 
 // The FPS counter (shadGT's Show FPS Counter setting): the game's frames per second, on a small card
 // in the window's top left corner, over the game and the splash screen.
+// Buffered session telemetry. Count only distinct guest frames, not generated frames.
+static void RecordSessionFrame() {
+    using Clock = std::chrono::steady_clock;
+    static auto* stream = []() -> FILE* {
+        const auto* path = _wgetenv(L"TURISMO7_FRAME_REPORT");
+        return path && *path ? _wfopen(path, L"wx") : nullptr;
+    }();
+    if (!stream) return;
+    const auto frame = DebugState.GetFrameNum();
+    static auto last = frame;
+    static auto time = Clock::now();
+    if (frame == last) return;
+    const auto now = Clock::now();
+    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now-time).count();
+    time = now;
+    last = frame;
+    static unsigned rows = 0;
+    static unsigned translated = 0, pipelines = 0;
+    if ((rows++ % 30) == 0) {
+        const auto t = Vulkan::GetPretranslateProgress();
+        const auto c = Vulkan::GetPrecompileProgress();
+        translated = std::max(translated, static_cast<unsigned>(t.done));
+        pipelines = std::max(pipelines, static_cast<unsigned>(c.done));
+        std::fflush(stream);
+    }
+    std::fprintf(stream,"%lld,%u,%u,%d,%llu\n",static_cast<long long>(us),translated,pipelines, Vulkan::RytyRaceRunning() && !Vulkan::RytyIdleDemo(), static_cast<unsigned long long>(Vulkan::SessionPeakBytes() >> 20));
+}
 void DrawFpsCounter() {
+    RecordSessionFrame();
     DrawWatermark();
     DrawRepositoryPanel();
     Ryty::DrawControllerOverlay();

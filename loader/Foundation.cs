@@ -24,7 +24,7 @@ namespace Turismo7
             {"GPU.texture_lod_bias", new[]{"0","-0.5","-1"}},
             {"GPU.dlss_texture_detail", new[]{"full","reduced","off"}},
             {"GPU.ps4_pro_mode",new[]{"off","4k","1080p","full","custom"}},{"GPU.ps4_pro_checkerboard",null},
-            {"GPU.t7_profile",new[]{"0","1","2","3","4","5","6"}},
+            {"GPU.t7_profile",new[]{"0","1","2","3","4","5","6","7"}},
             {"GPU.t7_af",new[]{"0","1","2","3","4"}},{"GPU.t7_detail",null},
             {"GPU.t7_highlights",new[]{"0","1","2"}},{"GPU.t7_tone",new[]{"0","1","2"}},
             {"GPU.t7_sharp",new[]{"0","1","2","3","4"}},{"GPU.t7_wide",new[]{"0","1","2","3","4"}},{"GPU.t7_parallel",new[]{"0","1"}},
@@ -586,7 +586,7 @@ namespace Turismo7
             if (IsBalanced(ConfigPath,config))
                 preset = L("Balanced","Equilibrado") + (mode == 0 ? " = " + preset : "");
             int selected=get("t7_profile") as int? ?? 0;
-            qualityStatus.Text = Translate(PreviewNames[selected>=0 && selected<7?selected:0])+"    /    "+preset+
+            qualityStatus.Text = Translate(PreviewNames[selected>=0 && selected<8?selected:0])+"    /    "+preset+
                 "    /    LOD "+snapshot["GPU.texture_lod_bias"]+
                 (lastBias == null ? "" : Environment.NewLine+L("Last session · ","Última sessão · ")+
                     (lastBias == "" ? L("LOD unverified","LOD não verificado") : L("Renderer confirmed LOD ","Renderer confirmou LOD ")+lastBias));
@@ -793,13 +793,13 @@ namespace Turismo7
                 };
                 var quick=new DarkComboBox {Width=180,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=L("Graphics profile","Perfil gráfico")};
                 quick.Items.AddRange(PreviewNames.Select(n=>Translate(n)).ToArray());
-                quick.SelectedIndex=Math.Max(0,Math.Min(6,ReadIntSetting("GPU","t7_profile",0)));
+                quick.SelectedIndex=Math.Max(0,Math.Min(7,ReadIntSetting("GPU","t7_profile",0)));
                 quick.SelectionChangeCommitted+=delegate {
                     try {
                         var quickConfig=LoadConfig();
-                        apply(PreviewValues(quick.SelectedIndex,k=>PortableProfile.Get(quickConfig,"GPU."+k)),quick.Text);
+                        apply(PreviewValues(quick.SelectedIndex,k=>PortableProfile.Get(quickConfig,"GPU."+k),root),quick.Text);
                     } catch(Exception ex) { MessageBox.Show(dialog,ex.Message); }
-                    if(!dialog.IsDisposed) quick.SelectedIndex=Math.Max(0,Math.Min(6,ReadIntSetting("GPU","t7_profile",0)));
+                    if(!dialog.IsDisposed) quick.SelectedIndex=Math.Max(0,Math.Min(7,ReadIntSetting("GPU","t7_profile",0)));
                 };
                 smart.Controls.Add(quick);
                 button(smart,"native_quality",L("Native Quality","Qualidade nativa"),()=>recommend(0));
@@ -1212,7 +1212,7 @@ namespace Turismo7
             Func<string,object> read=k=>PortableProfile.Get(config,"GPU."+k);
             Func<string,string> tr=n=>LauncherText.Translate(L("en","pt-BR"),n);
             int p=read("t7_profile") as int? ?? 0;
-            report.AppendLine(tr("Graphics profile")+" · "+tr(PreviewNames[p>=0 && p<7?p:0]));
+            report.AppendLine(tr("Graphics profile")+" · "+tr(PreviewNames[p>=0 && p<8?p:0]));
             foreach(var item in PictureSettings.For(GameKind.GT7))
                 report.AppendLine(tr(item.Label)+" · "+tr(item.Items[item.Selected(read)]));
             report.AppendLine(PreviewSummary(config,L));

@@ -2397,6 +2397,24 @@ namespace Turismo7
             Directory.CreateDirectory(root);
             try
             {
+                string sessionFile=Path.Combine(root,"frame.csv");
+                File.WriteAllLines(sessionFile,Enumerable.Repeat("10000,5,10,1,3000",99).Concat(new[]{"100000,7,11,0,4096","partial"}).ToArray());
+                LoaderForm.WriteBenchmark(sessionFile,1048576,0,"test");
+                string result310=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt")).Replace(',', '.');
+                Check(result310.Contains("91.74") && result310.Contains("1% Low 10.00") && result310.Contains("11") && result310.Contains("1 MiB") && result310.Contains("4096 MiB") && result310.Contains("100.00"),"T7 benchmark");
+                string lab310=Path.Combine(root,"Lab310");Directory.CreateDirectory(lab310);
+                var w310=new Wheel(lab310,GameInfo.GT7){Gain=77,Rotation=1080};
+                new Wheel(lab310,GameInfo.GT7).ApplyRig(w310);
+                Check(new Wheel(lab310,GameInfo.GT7).Gain==77,"T7 rig restore");
+                LoaderForm.RecordServer(lab310,"localhost:1234",5);
+                LoaderForm.RecordServer(lab310,"localhost:1234",7);
+                Check(File.ReadAllLines(Path.Combine(lab310,"launcher","Servers.txt")).Length==1,"T7 server history");
+                for(int idx=0;idx<=7;idx++){
+                    var preset310=LoaderForm.PreviewValues(idx,k=>k=="ps4_pro_mode"?"1080p":k=="screen_aspect"?"16:9":null);
+                    Check(Equals(preset310["GPU.t7_profile"],idx),"Preview 310 graphics "+idx);
+                    if(idx==7)Check(Equals(preset310["GPU.cube_pixels"],"1024"),"Fidelity+ reflections");
+                }
+                if(args.Contains("--preview310")){Console.WriteLine("PASS Preview 310 benchmark, wheel, network history, profiles");return 0;}
                 // DIAG-RT-201, FEAT-RT-202: simulated adapters exercise selection only.
                 var adapters=new List<VulkanDevice>();
                 var one=new VulkanDevice {Index=0,Uuid="aa",ApiVersion=(1u<<22)|(3u<<12)};

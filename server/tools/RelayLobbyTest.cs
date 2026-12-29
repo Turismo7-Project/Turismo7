@@ -44,6 +44,7 @@ class RelayLobbyTest {
             },Wire.RelayHost,17981,true);
             using(var guest=new LanGuest(host.Code())){
                 guest.Start();
+                if(guest.HostRelease()!=Wire.Release)throw new Exception("Host release check failed");
                 if(!guest.Alive() || !String.IsNullOrEmpty(host.Code()))throw new Exception("Invite or ping failed");
                 Query(0);
                 Call("CreateRoom",new D{{"name","Test"},{"room_version",459858}},owner);
@@ -59,6 +60,14 @@ class RelayLobbyTest {
                     Race(game,7890,Wire.RelayHost,17981,Wire.RelayGuest);
                     Race(game,17981,Wire.RelayGuest,7890,Wire.RelayHost);
                     Console.WriteLine("PASS bidirectional race transport");
+                    var field=typeof(LanGuest).GetField("race",BindingFlags.NonPublic|BindingFlags.Instance);
+                    var first=(UdpClient)field.GetValue(guest);
+                    first.Close();
+                    for(int i=0;i<60 && (first==field.GetValue(guest)||!guest.Alive());i++) System.Threading.Thread.Sleep(150);
+                    if(first==field.GetValue(guest)||!guest.Alive())throw new Exception("Reconnect failed");
+                    Race(game,7890,Wire.RelayHost,17981,Wire.RelayGuest);
+                    Race(game,17981,Wire.RelayGuest,7890,Wire.RelayHost);
+                    Console.WriteLine("PASS recovery with existing session");
                 }
             }
             return 0;
