@@ -1,12 +1,38 @@
-# Turismo7 3.0.0 · Imagem e desempenho
+# Turismo7 3.1.0 · Imagem e desempenho
 
-[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+[Português](DESEMPENHO.md) · [English](PERFORMANCE.md) · [Español](RENDIMIENTO.md) · [Docs](README.md) · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
+
+[Instalação e saves](GUIA.md) · [Imagem e desempenho](DESEMPENHO.md) · [Shaders](SHADERS.pt-BR.md) · [Online experimental](ONLINE.pt-BR.md)
+
+## Configuração e imagem
+
+Em Visão geral, comece em Automático. Máquinas com pouca margem podem testar Desempenho ou Equilibrado. Compare Qualidade, Ultra, Fidelidade e Fidelidade+ separadamente. Personalizado permite ajustes individuais. Confira a aba Imagem depois de aplicar. O perfil Fidelidade foi preservado. Fidelidade+ exige comparação visual e pode aumentar o uso de VRAM. Não há comprovação de ray tracing, equivalência com PS5 Pro ou um motor TGE independente.
+
+Confira a resolução do monitor e a proporção. Em 2560 × 1080, teste a resolução nativa sem reconstrução, depois FSR e DLSS apenas onde compatíveis. Os menus podem usar um painel 16:9. Verifique texto, bordas, HUD, espelhos e retorno das recompensas. Compare altas luzes SDR em trechos ensolarados e túneis. Para HDR, verifique Windows, tela e jogo. Salve perfis de teclado, controle, volante e gráficos. Exporte Todas as configurações para JSON, altere um ajuste, importe e reinicie. Confira pedais, câmbio e eixos depois de reconectar o volante.
+
+
+## Shaders, desempenho e Benchmark
+
+Mantenha o cache automático. A primeira abertura pode compilar mais pipelines. O catálogo não garante cobertura de todos os carros e pistas. Não copie caches entre GPUs ou drivers. Registre a primeira execução e repita sem limpar o cache. Evite alterar mais de um parâmetro por vez. A tentativa experimental de traduzir leituras dinâmicas do shader 0xcc0cbf1a foi retirada após falhas de GPU. Ainda falta isolar a instrução responsável.
+
+Inicie o monitor opcional antes do jogo com o comando abaixo. Use -Hardware para amostras adicionais de CPU e motores da GPU a cada três segundos, ou -Last depois de fechar para analisar o último CSV. Ctrl+C encerra o monitor. Os logs locais podem conter caminhos e identificadores. Remova dados privados antes de compartilhar.
+
+O relatório em launcher/Benchmark mede quadros distintos do jogo, excluindo geração de quadros. Separe sessão completa e corrida. O asterisco indica possível demonstração. O monitor em logs/Homologacao calcula P50, P95, P99, 1% Low e 0,1% Low. Os dois últimos usam a média dos tempos mais lentos. Picos incluem pausas. VRAM é memória registrada pelo Vulkan, não utilização total da placa. Compare somente eventos, clima, câmera, hardware, piloto, driver e cache equivalentes.
+
+
+Na pasta do programa, inicie o monitor antes do GT7. Compare duas sessões com a mesma pista, clima, câmera, limite de FPS e cache aquecido.
+
+```powershell
+powershell.exe -NoProfile -File .\tools\validation\Monitor-RC.ps1
+```
+
+Use `-Last` para o último relatório e `-Hardware` para contadores opcionais. Leituras vazias indicam dados indisponíveis. Com FPS médio parecido, prefira 1% Low maior e P99 em ms menor.
 
 ## Escolher um perfil
 
 | Situação | Primeiro ajuste | O que observar |
 | --- | --- | --- |
-| Primeiro uso ou GPU mais simples | Mantenha a seleção inicial adaptativa e comece com **Adaptativo**. | 60 FPS é a meta. Se houver oscilações, compare com um limite menor e estável. |
+| Primeiro uso ou GPU mais simples | Comece com o perfil **Automático**. | 60 FPS é a meta. Se houver oscilações, compare com um limite menor e estável. |
 | Prioridade à imagem | **Fidelidade** usa Ultra como base, com cor mais viva em corridas SDR e nitidez nativa. | Compare pintura, linhas da pista e tempo de quadro. O custo pode aumentar. |
 | Sol muito forte | Em SDR, teste **Redução de altas luzes** moderada e depois forte. | Compare o asfalto claro e a saída de um túnel na mesma volta. Ajuste o contraste separadamente. |
 | Textura distante borrada | Compare a filtragem anisotrópica em um trecho reto. | Reduza a nitidez se aparecerem contornos claros em placas ou grades. |
@@ -66,7 +92,7 @@ Use o mesmo replay ou a mesma corrida. Fixe pista, carro, câmera, condições, 
 | VRAM dedicada e memória compartilhada | São contadores separados. Registre o pico, o recorte e o processo medido. |
 | Cache em disco | Compare tamanho e quantidade de arquivos. Esses números mostram persistência e crescimento. A taxa de acertos em memória requer instrumentação separada. |
 
-## Referência histórica anterior à 3.0.0 na Radeon RX 5500 XT
+## Referência histórica anterior à 3.1.0 na Radeon RX 5500 XT
 
 A captura de referência registrou cerca de 70 segundos de Time Trial em **Lago Maggiore – Full Course**, no Toyota Supra GT Road Car, em Vulkan a **1280 × 720**, com limite de **30 FPS**. O tempo de quadro exibido teve mediana de **33,34 ms**, p95 de **50,02 ms** e p99 de **66,67 ms**. O pico de VRAM dedicada foi **3,67 GiB**. O arquivo de pipelines já existia e permaneceu em **7.202.912 bytes** durante a captura. [Método, driver e contadores completos](GT7_RX5500XT_VALIDATION.md)
 

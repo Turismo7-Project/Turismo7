@@ -1,6 +1,6 @@
 # Historical upstream notes for Steam Proton
 
-**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+**Turismo7 3.1.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md) · [Español](../GUIA.es-ES.md) · [Docs](../README.md)
 
 Technical reference for the base tools. Referência técnica das ferramentas da base.
 

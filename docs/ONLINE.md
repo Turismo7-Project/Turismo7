@@ -1,30 +1,20 @@
-# Turismo7 3.0.0 · Experimental GT7 online play
+# Turismo7 3.1.0 · Experimental online
 
-[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+[Português](ONLINE.pt-BR.md) · [English](ONLINE.md) · [Español](ONLINE.es-ES.md) · [Docs](README.md) · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
 
-**An invite connects you to the server. The host creates the room inside GT7.** Both PCs need Turismo7 3.0.0 and matching GT7 updates. Keep both launchers open. A full race across separate networks still needs validation.
+[Setup and saves](GUIDE.md) · [Picture and performance](PERFORMANCE.md) · [Shaders](SHADERS.md) · [Experimental online](ONLINE.md)
 
-**Which ZIP should I download?** Use the main package for solo play or hosting. Guest is a separate installation for the invited player. The empty `Turismo7-LAN-Guest.txt` file identifies guest mode. Leave it beside the executable. Paste the invite under **Account**. Each player needs their own GT7 files.
+**Connected in the launcher does not confirm a GT7 room. Cross-network validation is pending.**
 
-## Host · main package
+## Two computers, two networks
 
-1. Set up **Account** and start hosting under **Online**. For separate networks use **Automatic internet** or a configured shared relay. A local test relay only checks the local setup.
-2. Generate a fresh invite for each guest and share it privately. Keep codes out of screenshots and issue reports.
-3. Launch GT7 from Turismo7. Under **Multiplayer → Lobby**, create an open, visible room. Check the track, available slots and restrictions. Tell the guest the room name.
+1. Both players install the same Windows ZIP and GT7 update. Use separate accounts. Keep saves, account files and tokens private.
+2. The host runs **Online → Host → Network diagnostics**. The read-only NAT-PMP query asks the local IPv4 gateway for its WAN address. No reply means unknown. An address in 100.64.0.0/10 suggests CGNAT. A private WAN suggests another NAT layer. An enabled firewall alone does not indicate a block. This check leaves ports unchanged.
+3. Try automatic Internet with compatible IPv6 on both networks or public IPv4 with NAT-PMP. Hosting may request a temporary mapping after confirmation. Local relay is for same-PC tests only. If routing fails, swap hosts or use a trusted shared relay.
+4. Generate one private invitation per guest. The guest chooses **Join by invitation**, confirms in Account and tests the connection. Check latency. The host creates a visible open room in the GT7 Lobby.
+5. The guest clears filters, refreshes the in-game list and runs **Test connection** again within 60 seconds with GT7 open. Open rooms counts visible, non-closed rooms out of active rooms. They may be full. Last search counts rooms on the last page sent to that player. A missing recent search calls for a refresh. A zero count with open rooms calls for checking region, filters, versions and pagination.
+6. Authenticated contact can be local. A returned page does not prove that a specific room appeared. Join, start a race, check traffic and test recovery after a disconnect. Renew the invitation if necessary. Report time, route and counts without codes.
 
-## Guest · Guest package
+## Optional shared relay
 
-1. Extract the Guest ZIP to a separate folder. Check that `Turismo7-LAN-Guest.txt` is next to `Turismo7.exe`.
-2. Paste the invite under **Account**. Select **Test connection** in **Online**.
-3. Launch GT7, enter the same lobby, clear filters, refresh the list and select the host’s room.
-
-## Where did the connection stop?
-
-| Symptom | Next step |
-| --- | --- |
-| Rejected invite or expired session | Confirm hosting is active and request a new invite. |
-| No UDP reply | Check the connection mode and app permissions in both firewalls. Keep the firewalls enabled. |
-| Connected but no room | Confirm the host created an open, visible room with space available. Clear filters on both PCs. |
-| Room visible but race fails to start | Report room entry and race start separately. Include versions, time, network type and messages from both PCs. Redact private information. |
-
-The launcher also includes an **Online guide**.
+No public service is included. The operator deploys the Worker in `tools/relay-worker` separately with Durable Objects, WebSockets and the ACCESS secret. Costs may apply. On the host only, import a trusted `Turismo7Relay.host` via relay setup. Line one is `turismo7-pilot.subdomain.workers.dev` with the real lowercase subdomain. Line two is ACCESS, 32–128 letters, digits, hyphens or underscores. Protect the plaintext copy. Never commit or share it with guests. OK checks format only. Select shared relay and restart hosting. Hybrid routing may disclose addresses to consenting peers. Use relay only to avoid direct address exchange.

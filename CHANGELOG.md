@@ -1,5 +1,11 @@
 # Changelog
 
+## Turismo7 3.1.0
+
+[Notas / Release notes / Novedades](docs/RELEASE-3.1.0.md) · [Guias / Guides / Guías](docs/README.md)
+
+Windows x64 + Guest · Benchmark · Online experimental / Experimental online
+
 ## Turismo7 3.0.0
 
 [Notas da versão / Release notes](docs/RELEASE-3.0.0.md) · [Guias / Guides](docs/README.md)

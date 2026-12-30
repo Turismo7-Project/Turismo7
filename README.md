@@ -2,16 +2,19 @@
 
 # Turismo7 3.1.0
 
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.0](docs/RELEASE-3.1.0.md)
+
+![Turismo7 3.1.0 · Launcher](assets/turismo7/launcher-3.1.0.png)
+
+[Setup and saves](docs/GUIDE.md) · [Picture and performance](docs/PERFORMANCE.md) · [Shaders](docs/SHADERS.md) · [Experimental online](docs/ONLINE.md)
+
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
 **PREPARE / TUNE / DRIVE** — Your setup. Your line.
 
-[Latest release](https://github.com/Turismo7-Project/Turismo7/releases/latest) · [Português (Brasil)](README.pt-BR.md) · [Documentation index](docs/README.md)
-
 **Creator and developer:** [ms-fastt](https://github.com/ms-fastt). Turismo7 is independently maintained and includes credited upstream contributions; see [Authors](AUTHORS.md) and [License](LICENSE).
 
 **Community:** [YouTube — Turismo7 Project](https://www.youtube.com/@Turismo7Project) · [Discord](https://discord.gg/NHk2HPk5xw) · [Feature guide](docs/FEATURES.md)
-
 
 ## Your route through Turismo7
 
@@ -28,19 +31,23 @@
 
 **3.1.0 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-3.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
 
-**Experimental online play.** No public relay is included. Cross-network racing still needs validation. [Online guide](https://github.com/Turismo7-Project/Turismo7/blob/v3.1.0/docs/rc310/ONLINE.md)
+**Experimental online play.** No public relay is included. Cross-network racing still needs validation. [Online guide](docs/ONLINE.md)
 
 One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves and extract to a new folder. Game files are not included.
 
 ## What’s new in Turismo7 3.1.0
 
-New launcher artwork, three languages, portable graphics and input profiles, benchmark percentiles and GT7 lobby diagnostics.
+- **Graphics and performance.** Automatic, Performance, Balanced, Quality, Ultra, Custom, Fidelity and Fidelity+ presets. Shadow, wet reflection, filtering and sharpening controls. Native ultrawide handling and CPU/GPU memory based preload limits in Automatic.
+- **Benchmark.** Game FPS, 1% and 0.1% lows, frame times, percentiles and spikes. Generated frames are excluded. Possible demo samples are flagged.
+- **Profiles and progress.** Combined controller, keyboard, wheel and graphics exports, restore support, upgrade protection and GT Auto persistence improvements.
+- **Launcher.** New panoramic T7 background, English, Brazilian Portuguese and Spanish, transparent startup and language switching fixes.
+- **Experimental online play.** Private invites, reconnection, network diagnostics and each player's last lobby search. A connected session does not guarantee a visible room. Shared relay requires a separately configured service. Use matching versions and see [Experimental online](docs/ONLINE.md).
 
 ## Which graphics profile should I use?
 
 | Goal | Recommended setting |
 | --- | --- |
-| Prioritize smooth gameplay | Start with **Adaptive**. It targets 60 FPS. Actual performance depends on your GPU, resolution and track. |
+| Prioritize smooth gameplay | Start with **Automatic**. It targets 60 FPS. Actual performance depends on your GPU, resolution and track. |
 | Bring out car detail | **Fidelity** builds on Ultra with richer SDR race colors and native-resolution sharpening. It may lower frame rates. |
 | Control glare in sunlight | Try **Moderate** under **SDR highlight reduction**. Compare with **Strong** if bright pavement or paint still loses detail. |
 | Tune the image for your display | Adjust anisotropic filtering, contrast and SDR sharpening. Compatible ultrawide setups also have FSR 3.1 controls. |
@@ -49,7 +56,7 @@ New launcher artwork, three languages, portable graphics and input profiles, ben
 
 ### Performance and shaders
 
-- **Automatic** is recommended for driving. Version 3.0.0 reuses compatible pipeline records and streamlines native SDR processing. New effects may still require compilation during a race.
+- **Automatic** is recommended for driving. Version 3.1.0 reuses compatible pipeline records and streamlines native SDR processing. New effects may still require compilation during a race.
 - **Manual menu preparation** lets you start and pause preparation of known pipelines. Select the mode before launching GT7, then click **Start** in the launcher once you reach the game menu. Pause before loading a race.
 - **Car and track catalog (test)** starts from the World Map without manual selection. Minimizing pauses new loads. **Stay in the menus** because loading a race in this mode may cause a hang. When finished, close GT7 and switch back to Automatic.
 
@@ -72,7 +79,7 @@ New launcher artwork, three languages, portable graphics and input profiles, ben
 ## Quick start
 
 1. Download the **Windows x64 ZIP** and its `Turismo7-SHA256.txt` from the same release. Compare the published hash with `Get-FileHash .\Turismo7-*-Windows-x64.zip -Algorithm SHA256` before extracting.
-2. Extract the entire ZIP to a writable folder. You need Windows x64, a Vulkan-capable graphics driver, and your own supported game files and required system components. Find the supported revision and setup requirements in the [installation guide](docs/GUIA.md#1-preparar-a-garagem).
+2. Extract the entire ZIP to a writable folder. You need Windows x64, a Vulkan-capable graphics driver, and your own supported game files and required system components. Find the supported revision and setup requirements in the [installation guide](docs/GUIDE.md#install-and-launch).
 3. Open **Turismo7.exe**, select the gear in the upper-right corner, then choose **Installation → Set up**. Select the required files and folders when prompted. Keep the input folders accessible after setup.
 4. Return to the home screen and select **Play**. The launcher defaults to English (US). To change it, open **About → Launcher language**.
 
@@ -144,7 +151,7 @@ These figures come from one roughly 70-second, frame-capped time-trial capture. 
 
 ## Update without losing progress
 
-Close the game and open **Settings → About → Updates → Update from ZIP**. Select the Windows ZIP and SHA-256 file from the same release. The launcher checks the package and backs up saves and profiles before installation. **Roll back to previous version** restores the previous program files while keeping current progress and settings. If the launcher cannot open, run `update/Turismo7-Recovery.exe` from the installation folder. [Update and recovery guide](docs/GUIA.md#4-atualizar-e-preservar-o-progresso)
+Close the game and open **Settings → About → Updates → Update from ZIP**. Select the Windows ZIP and SHA-256 file from the same release. The launcher checks the package and backs up saves and profiles before installation. **Roll back to previous version** restores the previous program files while keeping current progress and settings. If the launcher cannot open, run `update/Turismo7-Recovery.exe` from the installation folder. [Update and recovery guide](docs/GUIDE.md#update-and-recover)
 
 ## How the package fits together
 

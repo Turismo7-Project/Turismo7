@@ -1,18 +1,16 @@
-# Turismo7 3.0.0 · Documentação / Documentation
+# Turismo7 3.1.0 · Documentação / Documentation / Documentación
 
-[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+<!-- FEAT-RT-331 -->
 
-| Português (Brasil) | English |
-| --- | --- |
-| [Instalação, controles e saves](GUIA.md) | [Setup, controls and saves](GUIDE.md) |
-| [Imagem e desempenho](DESEMPENHO.md) | [Picture and performance](PERFORMANCE.md) |
-| [Compilação de shaders](SHADERS.pt-BR.md) | [Shader compilation](SHADERS.md) |
-| [Criar uma sala ou entrar por convite](ONLINE.pt-BR.md) | [Host or join a room](ONLINE.md) |
-| [Notas da versão](RELEASE-3.0.0.md) | [Release notes](RELEASE-3.0.0.md) |
+[Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0) · [3.1.0](RELEASE-3.1.0.md) · [Recursos / Features / Funciones](FEATURES.md) · [Build](BUILDING.md)
 
-[Funcionalidades / Features](FEATURES.md) · [F4 / Camera Manager](user/CAMERA_MANAGER.md) · [Compilação / Build](BUILDING.md) · [Identidade](IDENTIDADE.md) · [Integração](UPSTREAM_INTEGRATION.md) · [Contributing](../CONTRIBUTING.md)
+**[Português](../README.pt-BR.md)** · [Instalação e saves](GUIA.md) · [Imagem e desempenho](DESEMPENHO.md) · [Shaders](SHADERS.pt-BR.md) · [Online experimental](ONLINE.pt-BR.md)
 
-## Arquivo técnico / Technical archive
+**[English](../README.md)** · [Setup and saves](GUIDE.md) · [Picture and performance](PERFORMANCE.md) · [Shaders](SHADERS.md) · [Experimental online](ONLINE.md)
+
+**[Español](../README.es-ES.md)** · [Instalación y partidas](GUIA.es-ES.md) · [Imagen y rendimiento](RENDIMIENTO.md) · [Shaders](SHADERS.es-ES.md) · [Online experimental](ONLINE.es-ES.md)
+
+## Arquivo técnico / Technical archive / Archivo técnico
 
 Referências da base e ferramentas de desenvolvimento. Para jogar GT7, use os guias acima.
 

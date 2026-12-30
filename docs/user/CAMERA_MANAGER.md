@@ -1,6 +1,6 @@
 # Camera Manager
 
-**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+**Turismo7 3.1.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md) · [Español](../GUIA.es-ES.md) · [Docs](../README.md)
 
 No GT7, pressione **F4** para abrir o painel de câmera do Turismo7. Ajuste uma vista por vez e confira a mudança no jogo. As opções do GT Sport aparecem em seções separadas.
 

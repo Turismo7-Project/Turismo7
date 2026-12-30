@@ -1,6 +1,10 @@
-# Turismo7 3.0.0 · Shaders and pipelines
+# Turismo7 3.1.0 · Shaders
 
-[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+[Português](SHADERS.pt-BR.md) · [English](SHADERS.md) · [Español](SHADERS.es-ES.md) · [Docs](README.md) · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
+
+[Setup and saves](GUIDE.md) · [Picture and performance](PERFORMANCE.md) · [Shaders](SHADERS.md) · [Experimental online](ONLINE.md)
+
+Automatic limits preload concurrency based on CPU and local GPU memory. Avoid transferring caches between drivers.
 
 A shader is a program executed by the GPU. A pipeline combines shaders with rendering state. Shader translation can reach 100% while pipeline preparation still has work left.
 

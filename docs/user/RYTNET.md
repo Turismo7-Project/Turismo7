@@ -1,6 +1,8 @@
 # Experimental network bridge
 
-**Turismo7 3.0.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md)
+**GT7 3.1.0** · [Português](../ONLINE.pt-BR.md) · [English](../ONLINE.md) · [Español](../ONLINE.es-ES.md)
+
+**Turismo7 3.1.0 · Windows x64** · [Manual em português](../GUIA.md) · [English player guide](../GUIDE.md) · [Español](../GUIA.es-ES.md) · [Docs](../README.md)
 
 For GT7 invitations, see [Online](../ONLINE.md). Para convites no GT7, siga o [guia online](../ONLINE.pt-BR.md).
 

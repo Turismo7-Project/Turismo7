@@ -1,30 +1,18 @@
-# Turismo7 3.0.0 · Online experimental do GT7
+# Turismo7 3.1.0 · Online experimental
 
-[Português](GUIA.md) · [English](GUIDE.md) · [Downloads](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+[Português](ONLINE.pt-BR.md) · [English](ONLINE.md) · [Español](ONLINE.es-ES.md) · [Docs](README.md) · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
 
-**O convite conecta ao servidor. A sala é criada dentro do GT7.** Use o mesmo Turismo7 3.0.0 e a mesma atualização do jogo nos dois PCs. Mantenha os dois launchers abertos. A partida completa entre redes diferentes ainda precisa de validação.
+[Instalação e saves](GUIA.md) · [Imagem e desempenho](DESEMPENHO.md) · [Shaders](SHADERS.pt-BR.md) · [Online experimental](ONLINE.pt-BR.md)
 
-**Qual ZIP baixar?** Para jogar sozinho ou criar uma sala, use o pacote principal. O Guest é uma instalação separada para quem recebe o convite. O arquivo vazio `Turismo7-LAN-Guest.txt` identifica o modo convidado. Deixe-o ao lado do executável. O código vai na aba **Conta**. Cada jogador precisa dos próprios arquivos do GT7.
+**Conectado no launcher não confirma uma sala no GT7. A validação entre redes continua pendente.**
 
-## Anfitrião · pacote principal
+1. Os dois jogadores devem usar 3.1.0, a mesma versão do GT7 e contas diferentes. Configure sua cópia legítima antes de hospedar. Nunca compartilhe arquivos de conta, tokens ou saves.
+2. Em Online, escolha Hospedar e abra Diagnóstico de rede. A consulta NAT-PMP pede ao gateway IPv4 local apenas a leitura do endereço WAN. Se não responder, o resultado é indeterminado. Uma WAN 100.64.0.0/10 sugere CGNAT. Um endereço privado sugere NAT adicional. O firewall é consultado em modo de leitura. Ativo não significa bloqueado. O diagnóstico não testa todas as regras nem altera portas.
+3. Use Internet automática se houver IPv6 compatível nas duas redes ou NAT-PMP com IPv4 público. Hospedar neste modo pode solicitar um mapeamento temporário após confirmação. O relay local é só para teste no mesmo computador. Se não houver rota, troque de anfitrião ou configure um relay compartilhado de confiança.
+4. Gere um convite privado por pessoa. O convidado usa Entrar por convite, confirma em Conta e testa a conexão. O anfitrião cria uma sala aberta e visível no Lobby do GT7. O convidado limpa os filtros, atualiza a lista no jogo e repete Testar conexão dentro de 60 segundos, mantendo o jogo aberto.
+5. Salas abertas mostra salas visíveis e não fechadas sobre o total ativo. Não garante vagas. A última busca mostra o número de salas na página enviada ao jogador pelo servidor. Não confirma a exibição na tela, uma sala específica ou a largada. Sem busca recente, atualize dentro do jogo. Se houver salas abertas e a busca retornar zero, confira versão, região, filtros e página. O estado de contato autenticado pode incluir uma sessão local. Para provar acesso externo, use um segundo PC em outra rede.
+6. Se a sessão cair, tente recuperar a conexão e gere outro convite se necessário. Registre horário, versão, tipo de rota e contagens antes e depois. Nunca publique códigos de convite.
 
-1. Configure **Conta** e inicie a hospedagem em **Online**. Para redes diferentes, use **Internet automática** ou um relay compartilhado configurado. Um relay de teste local só verifica o ambiente local.
-2. Copie e envie um convite privado novo para cada convidado. Não publique códigos em capturas ou relatórios.
-3. Inicie o GT7 pelo launcher. Em **Multijogador → Lobby**, crie uma sala aberta e visível. Confira pista, vagas e restrições. Informe o nome da sala ao convidado.
+### Relay compartilhado opcional
 
-## Convidado · pacote Guest
-
-1. Extraia o ZIP Guest em uma pasta separada. Confira se `Turismo7-LAN-Guest.txt` está ao lado de `Turismo7.exe`.
-2. Cole o convite em **Conta**. Em **Online**, selecione **Testar conexão**.
-3. Abra o GT7 pelo launcher, entre no mesmo lobby, remova os filtros, atualize a lista e selecione a sala do anfitrião.
-
-## Onde a conexão parou?
-
-| Sintoma | Próximo passo |
-| --- | --- |
-| Convite recusado ou sessão encerrada | Confirme a hospedagem e solicite um novo convite. |
-| Sem resposta UDP | Confira o modo de conexão e as permissões do aplicativo no firewall dos dois PCs. Mantenha o firewall ativo. |
-| Conectado, mas sem sala | Verifique se o anfitrião já criou a sala, se ela está aberta, visível e com vagas. Limpe os filtros nos dois PCs. |
-| Sala visível, mas sem largada | Registre separadamente a entrada na sala e o início da corrida. Informe versões, horário, tipo de rede e mensagens dos dois PCs, ocultando dados privados. |
-
-O **Guia do online** também está disponível dentro do launcher.
+O pacote inclui a implementação do Worker em tools/relay-worker. Nenhum serviço público é fornecido. O operador precisa de um Worker privado compatível com Durable Objects e WebSockets, configurado com o segredo ACCESS. A implantação é separada e pode ter custos. No anfitrião, importe com Configurar relay um arquivo Turismo7Relay.host fornecido por operador confiável. Linha 1 contém turismo7-pilot.SUBDOMINIO.workers.dev com o subdomínio real em minúsculas. Linha 2 contém o segredo de 32 a 128 caracteres alfanuméricos, hífen ou sublinhado. A cópia local é texto simples. Proteja a pasta, não distribua o arquivo, não o envie ao convidado e não inclua o segredo no Git. A indicação OK valida somente o formato. Selecione relay compartilhado e reinicie a hospedagem. A opção híbrida pode revelar endereços aos participantes que consentem. Use somente relay para evitar troca direta de endereços.
