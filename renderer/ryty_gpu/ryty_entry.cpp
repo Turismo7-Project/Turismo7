@@ -677,10 +677,12 @@ static void RecordSessionFrame() {
     time = now;
     last = frame;
     static auto next_sample = now;
+    static unsigned sample_distance = 30;
     static auto next_flush = now + std::chrono::seconds(1);
     static unsigned translated = 0, pipelines = 0;
-    if (now >= next_sample) {
-        next_sample = now + std::chrono::milliseconds(500);
+    if (++sample_distance >= 30 && now >= next_sample) {
+        sample_distance = 0;
+        next_sample = now + std::chrono::seconds(1);
         const auto t = Vulkan::GetPretranslateProgress();
         const auto c = Vulkan::GetPrecompileProgress();
         translated = std::max(translated, static_cast<unsigned>(t.done));
