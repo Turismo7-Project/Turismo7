@@ -9864,20 +9864,11 @@ bool IsRewardFile(std::string_view path) {
            _strnicmp(filename.data(), name.data(), name.size()) == 0;
 }
 
-// Rewards is an overlay on the outgoing race. Do not rebuild its live
-// ultrawide targets underneath it. The normal layout decision resumes at teardown.
-bool KeepTrackTargets() {
-    return !dlss_layout && !native_dlaa && output_width > menu_width &&
-           wide_width && height &&
-           active_extent.load(std::memory_order_acquire) == ((height << 16) | wide_width);
-}
-
 void SetStage(void* next) { // called with state_lock held
     race_control = nullptr;
     active_stage.store(next, std::memory_order_release);
     std::fprintf(stderr, "[native] GT7 Rewards: %s\n",
-                 !next ? "release rewards layout" : KeepTrackTargets() ?
-                 "preserve active track targets" : "request 16:9 before scene load");
+                 next ? "request 16:9 before scene load" : "release menu layout");
 }
 
 void PS4_SYSV_ABI QueueStage(void* queue, u16 opcode, const char* path, void* callback, u32 id,
@@ -10074,7 +10065,7 @@ bool WideMenusOn() {
 
 bool TrackRequested() {
     if (Rewards::active_stage.load(std::memory_order_acquire)) {
-        return Rewards::KeepTrackTargets();
+        return false;
     }
     if (!Vulkan::RytyGtsInRace()) {
         return WideMenusOn() && !CropPage::Open();
