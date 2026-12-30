@@ -699,6 +699,15 @@ std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindOrImportSpan(VAdd
             return std::nullopt; // logged when it was refused
         }
     }
+#ifdef RYTY_GPU
+    // A small binding can straddle the end of the frame arena by only a few
+    // bytes. Neither rounded nor exact aliases can span an unmapped tail.
+    // Decline before the throwing Windows alias calls. Keep the existing
+    // fallback and recheck on the next attempt in case the mapping grows.
+    if (size <= Granularity && want_end - base > Granularity &&
+        !Core::RytyMemory::IsValidMapping(want_end - 1, 1))
+        return std::nullopt;
+#endif
     // A smaller span view at the same start (the read grew: 77 then 85 MB in one race) is
     // retired like an unmapped one and replaced. FIX-SGT-191: only once the new alias is made;
     // a failed one left the reads it held to import it again (14-24 ms each, every frame).

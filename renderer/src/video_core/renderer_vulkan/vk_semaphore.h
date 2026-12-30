@@ -48,10 +48,6 @@ public:
         submitted_tick.store(tick, std::memory_order_release);
     }
 
-    [[nodiscard]] u64 LastSubmittedTick() const noexcept {
-        return submitted_tick.load(std::memory_order_acquire);
-    }
-
     [[nodiscard]] bool IsSubmitted(u64 tick) const noexcept {
         return submitted_tick.load(std::memory_order_acquire) >= tick;
     }
