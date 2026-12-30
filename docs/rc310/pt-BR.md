@@ -1,4 +1,4 @@
-# Turismo7 3.1.0 RC1 · Guia de homologação
+# Turismo7 3.1.0 RC2 · Guia de homologação
 
 **Uso local, Windows x64.** A versão pública continua em 3.0.0. Esta candidata ainda não está homologada.
 
@@ -31,8 +31,12 @@ A loja indisponível retorna cancelamento. Nenhuma compra, autorização ou cré
 
 ## Novidades e limites
 
-Windows e convidado no mesmo pacote, perfis portáteis, melhorias de persistência, Benchmark, três idiomas e recuperação de sessão. A RC1 protege pastas de perfil, reduz a frequência de gravação da telemetria e inclui análise de picos. Jogos, serviços, periféricos físicos e desempenho ainda precisam de homologação. Consulte AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md e licenses para créditos e licenças.
+Windows e convidado no mesmo pacote, perfis portáteis, melhorias de persistência, Benchmark, três idiomas e recuperação de sessão. A RC2 protege pastas de perfil, reduz a frequência de gravação da telemetria e inclui análise de picos. Jogos, serviços, periféricos físicos e desempenho ainda precisam de homologação. Consulte AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md e licenses para créditos e licenças.
 
 ```powershell
 powershell.exe -NoProfile -File .\tools\validation\Monitor-RC.ps1
 ```
+
+## RC2
+
+O perfil Automático limita os trabalhadores de pré-carga conforme CPU e memória local da GPU. O relatório inclui P50, P95, P99, 0,1% Low e picos acima de 100 ms. Com -Hardware, a memória dedicada do processo depende dos contadores do Windows. Campos vazios indicam que a medição não está disponível.

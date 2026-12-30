@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2024-2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <map>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -830,6 +831,15 @@ static std::string OffsetBlocker(PassInfo& pass, const IR::Value& value, unsigne
         return fmt::format("GetAttributeU32({}) needs runtime shader input",
                            magic_enum::enum_name(inst->Arg(0).Attribute()));
     }
+    if (op == IR::Opcode::Phi) {
+        // Only inspect incoming edges. Following loop backedges here can recurse forever.
+        size_t literals{};
+        for (size_t i = 0; i < inst->NumArgs(); ++i) {
+            literals += inst->Arg(i).IsImmediate();
+        }
+        return fmt::format("Phi ({} incoming, {} literals, control flow required)",
+                           inst->NumArgs(), literals);
+    }
     if (!IsAllowedOffsetInstruction(inst)) return fmt::format("{} (unsupported)", name);
     for (size_t i = 0; i < inst->NumArgs(); ++i) {
         auto why = OffsetBlocker(pass, inst->Arg(i), depth + 1);
@@ -973,6 +983,16 @@ static void GenerateSrtProgram(Info& info, PassInfo& pass_info, FindGuards&& fin
         }
         if (unresolved != 0) {
             if (info.pgm_hash == 0x40d317f7 || info.pgm_hash == 0xcc0cbf1a) {
+                std::map<std::string, size_t> reasons;
+                for (const auto& [offset, use] : uses) {
+                    if (GetFlatbufOffset(use) == 0) {
+                        ++reasons[OffsetBlocker(pass_info, offset)];
+                    }
+                }
+                for (const auto& [reason, count] : reasons) {
+                    LOG_WARNING(Render_Recompiler, "Turismo7 SRT {:#x} x{}: {}", info.pgm_hash,
+                                count, reason.empty() ? "unreachable parent" : reason);
+                }
                 const auto why = OffsetBlocker(pass_info, first_offset);
                 LOG_WARNING(Render_Recompiler, "Turismo7 shader {:#x}: {}", info.pgm_hash,
                             why.empty() ? "offset ready but parent table unreachable" : why);

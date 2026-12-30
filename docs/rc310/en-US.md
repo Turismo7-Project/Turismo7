@@ -1,4 +1,4 @@
-# Turismo7 3.1.0 RC1 · Validation guide
+# Turismo7 3.1.0 RC2 · Validation guide
 
 **Local testing on Windows x64.** The public version remains 3.0.0. This candidate awaits acceptance testing.
 
@@ -31,8 +31,12 @@ The unavailable store returns cancellation. No purchase, authorization or paid c
 
 ## Changes and limits
 
-Unified Windows and guest package, portable profiles, persistence improvements, Benchmark, three languages and session recovery. RC1 protects profile folders, reduces telemetry flush frequency and adds spike analysis. Gameplay, services, physical peripherals and performance still need acceptance tests. See AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md and licenses for credits and licensing.
+Unified Windows and guest package, portable profiles, persistence improvements, Benchmark, three languages and session recovery. RC2 protects profile folders, reduces telemetry flush frequency and adds spike analysis. Gameplay, services, physical peripherals and performance still need acceptance tests. See AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md and licenses for credits and licensing.
 
 ```powershell
 powershell.exe -NoProfile -File .\tools\validation\Monitor-RC.ps1
 ```
+
+## RC2
+
+Automatic limits preload workers by CPU and local GPU memory. Reports include P50, P95, P99, 0.1% Low and spikes above 100 ms. With -Hardware, process dedicated memory depends on Windows counters. Blank readings mean unavailable.

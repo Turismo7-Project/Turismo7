@@ -850,6 +850,16 @@ namespace Turismo7
 
         Action refreshPreviewOptions;
         bool syncingPreview;
+        internal static int PreloadWidth(int gb,int threads) {
+            // Bound background work only. Unknown GPU memory is not a high-end device.
+            return Math.Max(1,Math.Min(gb<6?2:gb<10?4:8,threads/2));
+        }
+        static string FrameTail(List<int> sorted,System.Globalization.CultureInfo culture) {
+            int n=sorted.Count;
+            return string.Format(culture,"P50 {0:F2} ms   P95 {1:F2} ms   0.1% Low {2:F2}   >100 ms × {3}",
+                sorted[(n-1)/2]/1000.0,sorted[(int)Math.Ceiling(n*0.95)-1]/1000.0,
+                1e6/sorted.Skip(n-1-(n-1)/1000).Average(),sorted.Count(v=>v>100000));
+        }
         internal static void WriteBenchmark(string file,long ram,int code,string options,string language="en-US") {
             string locale=LauncherText.Normalize(language);
             var culture=System.Globalization.CultureInfo.GetCultureInfo(locale);
@@ -863,10 +873,13 @@ namespace Turismo7
                 var c=row.Split(',');
                 int us,t,p;
                 if((c.Length!=3 && c.Length!=5) || !int.TryParse(c[0],out us) || us<=0 || !int.TryParse(c[1],out t) || !int.TryParse(c[2],out p) || t<0 || p<0) {previous=0;continue;}
+                int mb=0;
+                if(c.Length==5 && ((c[3]!="0" && c[3]!="1" && c[3]!="2") ||
+                    !int.TryParse(c[4],out mb) || mb<0)){previous=0;continue;}
                 if(c.Length==3) previous=0;
                 translate=Math.Max(translate,t); compile=Math.Max(compile,p);
                 if(c.Length==5){
-                    int mb; if(int.TryParse(c[4],out mb))vram=Math.Max(vram,mb);
+                    vram=Math.Max(vram,mb);
                     // The tour heuristic also fires in player events. Preserve the
                     // running signal, tag ambiguous samples and omit transitions.
                     int state=c[3]=="1"?1:c[3]=="2"?2:0;
@@ -884,6 +897,7 @@ namespace Turismo7
                 race.Sort();
                 track=string.Format(culture,"GT7 🏁   FPS Ø {0:F2}   min {1:F2}   1% Low {2:F2}   Ø {3:F2} ms   >50 ms × {4}",1e6/race.Average(),1e6/race.Last(),1e6/race.Skip(race.Count-(race.Count+99)/100).Average(),race.Average()/1000,race.Count(v=>v>50000));
                 track+=string.Format(culture,"   P99 {0:F2} ms   >250 ms × {1}",race[(int)Math.Ceiling(race.Count*0.99)-1]/1000.0,race.Count(v=>v>250000));
+                track+="\n"+FrameTail(race,culture);
                 if(uncertain>0)track+="\n* "+uncertain+" "+unit+" · "+word("GT7 / Demo?","GT7 / Demonstração?","GT7 / ¿Demostración?");
             }
             var graph=new StringBuilder();
@@ -899,6 +913,7 @@ namespace Turismo7
                 Path.GetFileNameWithoutExtension(file)+"   ·   "+count+" "+unit+" · "+word("Guest FPS (no generated frames)","FPS do jogo (sem quadros gerados)","FPS del juego (sin fotogramas generados)"),
                 string.Format(culture,"FPS Ø {0:F2}     min {1:F2}     1% Low {2:F2}",1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average()),
                 string.Format(culture,"Ø {0:F2} ms     >50 ms × {1}     >250 ms × {2}",frames.Average()/1000,frames.Count(v=>v>50000),frames.Count(v=>v>250000)),
+                FrameTail(frames,culture)+string.Format(culture,"   P99 {0:F2} ms",frames[(int)Math.Ceiling(count*0.99)-1]/1000.0),
                 graph.ToString(),track,
                 "VRAM (Vulkan) "+(vram>0?vram+" MiB":"—"),
                 "RAM "+(ram>0?(ram>>20)+" MiB":"—")+"     "+word("Exit","Saída","Salida")+" "+code,
@@ -1065,6 +1080,8 @@ namespace Turismo7
                 int workers=Math.Max(1,Math.Min(6,threads/3));
                 if(gb>0 && gb<6) workers=Math.Min(2,workers);
                 e["SHADGT_NATIVE_PREPARE_WORKERS"]=workers.ToString();
+                if(profile==0 && string.IsNullOrEmpty(e["SHADGT_RACE_PRELOAD_WORKERS"]))
+                    e["SHADGT_RACE_PRELOAD_WORKERS"]=PreloadWidth(gb,threads).ToString();
             }
             if(af!=0 || tier!=5)e["SHADGT_ANISOTROPY"]=af==0?new[]{"","4","8","16","16"}[tier]:new[]{"","0","4","8","16"}[af];
             e["TURISMO7_SHARP"]=choice("t7_sharp",4).ToString();

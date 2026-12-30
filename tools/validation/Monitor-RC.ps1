@@ -22,14 +22,17 @@ if(!$Last){
   $now=$clock.Elapsed.TotalSeconds
   $used=$g.TotalProcessorTime.TotalSeconds
   $gpu=$null
+  $dedicated=$null
   if($Hardware){
    try{
+    $memory=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Filter "Name LIKE 'pid_$($g.Id)[_]%'" -ErrorAction SilentlyContinue
+    if($memory){$dedicated=($memory|Measure-Object DedicatedUsage -Sum).Sum/1MB}
     $engines=Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter "Name LIKE 'pid_$($g.Id)[_]%'"
     $gpu=($engines|Measure-Object UtilizationPercentage -Maximum).Maximum
     Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor|Select-Object @{Name='Seconds';Expression={$now}},Name,PercentProcessorTime|Export-Csv "$out\cores.csv" -NoTypeInformation -Append
    }catch{$_.Exception.Message|Add-Content "$out\counter-errors.txt";$Hardware=$false}
   }
-  [pscustomobject]@{Seconds=$now;CpuPct=100*($used-$cpu)/($now-$t)/[Environment]::ProcessorCount;BusiestGpuEnginePct=$gpu;WorkingSetMiB=$g.WorkingSet64/1MB}|Export-Csv "$out\process.csv" -NoTypeInformation -Append
+  [pscustomobject]@{Seconds=$now;CpuPct=100*($used-$cpu)/($now-$t)/[Environment]::ProcessorCount;BusiestGpuEnginePct=$gpu;DedicatedGpuMiB=$dedicated;WorkingSetMiB=$g.WorkingSet64/1MB}|Export-Csv "$out\process.csv" -NoTypeInformation -Append
   $cpu=$used;$t=$now
  }
  "Exit=$($g.ExitCode)"|Set-Content "$out\exit.txt"
@@ -54,7 +57,17 @@ $race=New-Object 'Collections.Generic.List[int]'
 $amb=New-Object 'Collections.Generic.List[int]'
 $prev='0'
 foreach($line in [IO.File]::ReadLines($csv.FullName)){
+ $prevInt=0
+ $parts=$line.Split(',')
+ if($parts.Count -eq 3 -and $line -match '^([0-9]+),[0-9]+,[0-9]+$'){
+   $prev='0'
+   if([int]::TryParse($Matches[1],[ref]$prevInt) -and $prevInt -gt 0){$all.Add([int]$Matches[1])}
+   continue
+ }
  if($line -notmatch '^([0-9]+),[0-9]+,[0-9]+,([012]),[0-9]+$'){$prev='0';continue}
+ $ok=$true
+ foreach($part in $parts){$tmp=0;if(![int]::TryParse($part,[ref]$tmp)){$ok=$false;break}}
+ if(!$ok){$prev='0';continue}
  $us=[int]$Matches[1];$state=$Matches[2]
  if($us -le 0){$prev='0';continue}
  $all.Add($us)

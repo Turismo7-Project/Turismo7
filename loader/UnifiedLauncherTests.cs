@@ -2446,6 +2446,13 @@ namespace Turismo7
                     string report=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt"));
                     Check(report.Replace(',','.').Contains("P99 300.00 ms") && report.Contains(language=="en-US"?"Precompile":language=="pt-BR"?"Pré-compilação":"Precompilación"),"benchmark continuity "+language);
                 }
+                Check(LoaderForm.PreloadWidth(0,1)==1 && LoaderForm.PreloadWidth(4,24)==2 &&
+                    LoaderForm.PreloadWidth(8,12)==4 && LoaderForm.PreloadWidth(16,32)==8,"bounded preload");
+                File.WriteAllLines(sessionFile,new[]{"10000,0,0,1,100","800000,9,9,1,","50000,0,0,1,120","20000,0,0,1,121"});
+                LoaderForm.WriteBenchmark(sessionFile,0,0,"test");
+                var audited=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt"));
+                Check(audited.Contains("P99 20.00 ms") && audited.Contains("0.1% Low 20.00") &&
+                    audited.Contains("P95 50.00 ms") && audited.Contains("121 MiB"),"invalid memory row breaks continuity");
                 w310.Choose(Wheel.Role.Pedals,"046d:c294");
                 w310.Rows[0].Source="JOYAXIS:3";w310.Rows[0].Invert=true;
                 var rigText=w310.ExportRig();

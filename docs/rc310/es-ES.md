@@ -1,4 +1,4 @@
-# Turismo7 3.1.0 RC1 · Guía de validación
+# Turismo7 3.1.0 RC2 · Guía de validación
 
 **Pruebas locales en Windows x64.** La versión pública sigue siendo la 3.0.0. Esta candidata aún requiere validación práctica.
 
@@ -31,8 +31,12 @@ La tienda no disponible devuelve una cancelación. No se generan compras, autori
 
 ## Novedades y límites
 
-Paquete unificado de Windows e invitado, perfiles portátiles, mejoras de persistencia, Benchmark, tres idiomas y recuperación de sesión. RC1 protege los perfiles, reduce la frecuencia de escritura de telemetría y analiza picos. Juego, servicios, periféricos físicos y rendimiento aún requieren validación. Consulta AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md y licenses para créditos y licencias.
+Paquete unificado de Windows e invitado, perfiles portátiles, mejoras de persistencia, Benchmark, tres idiomas y recuperación de sesión. RC2 protege los perfiles, reduce la frecuencia de escritura de telemetría y analiza picos. Juego, servicios, periféricos físicos y rendimiento aún requieren validación. Consulta AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md y licenses para créditos y licencias.
 
 ```powershell
 powershell.exe -NoProfile -File .\tools\validation\Monitor-RC.ps1
 ```
+
+## RC2
+
+El perfil Automático limita los hilos de precarga según CPU y memoria local de GPU. El informe incluye P50, P95, P99, 0,1% Low y picos superiores a 100 ms. Con -Hardware, la memoria dedicada del proceso depende de los contadores de Windows. Los campos vacíos indican datos no disponibles.
