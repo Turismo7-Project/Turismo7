@@ -1471,6 +1471,21 @@ namespace Turismo7
             if (area.Width < 1 || area.Height < 1) return;
             if (pictures.Count == 0) { g.Clear(Dark.Back); return; }
             var picture = pictures[pictureIndex];
+            // FEAT-RT-330: keep the entire signed panorama between the header and Play.
+            if (Equals(picture.Tag, "turismo7-background.png"))
+            {
+                using (var canvas = new LinearGradientBrush(area, Color.FromArgb(34,34,36), Color.FromArgb(12,12,13), 90f))
+                    g.FillRectangle(canvas, area);
+                int top = Math.Min(area.Height / 5, Math.Max(64, settings.Bottom + 10));
+                int bottom = Math.Max(top + 1, play.Top - 40);
+                double fit = Math.Min(area.Width / (double)picture.Width, (bottom - top) / (double)picture.Height);
+                int w = Math.Max(1, (int)Math.Round(fit * picture.Width));
+                int h = Math.Max(1, (int)Math.Round(fit * picture.Height));
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.DrawImage(picture, new Rectangle((area.Width-w)/2, top+(bottom-top-h)/2, w, h),
+                    0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel);
+                return;
+            }
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             float scale = Math.Max(area.Width / (float)picture.Width, area.Height / (float)picture.Height);
             float width = picture.Width * scale, height = picture.Height * scale;
@@ -1518,7 +1533,7 @@ namespace Turismo7
                 TextRenderer.DrawText(g, Player, versionFont, new Point(iconX, textY), Dark.Text,
                     TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             }
-            if (Logo != null)
+            if (Logo != null && (pictures.Count == 0 || !Equals(pictures[pictureIndex].Tag, "turismo7-background.png")))
             {
                 int width = Math.Min(200, ClientSize.Width / 5);
                 int height = Math.Max(1, width * Logo.Height / Logo.Width);
@@ -3963,7 +3978,7 @@ namespace Turismo7
             if (!RootReady(target))
             {
                 // FEAT-GTS-290: before a folder is picked, the game's own picture built into RyGTLauncher.exe.
-                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "turismo7-background.jpg" : "gts-background.png");
+                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "turismo7-background.png" : "gts-background.png");
                 if (builtIn != null) found.Add(builtIn);
                 return found;
             }
@@ -3988,7 +4003,7 @@ namespace Turismo7
             {
                 // FEAT-GTS-290: the game's launcher picture built into the executable, then
                 // the game's own pic1.png.
-                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "turismo7-background.jpg" : "gts-background.png");
+                var builtIn = EmbeddedPicture(target == GameKind.GT7 ? "turismo7-background.png" : "gts-background.png");
                 if (builtIn != null) found.Add(builtIn);
             }
             if (found.Count == 0)
@@ -4011,7 +4026,9 @@ namespace Turismo7
                     var copy = new MemoryStream();
                     stream.CopyTo(copy);
                     copy.Position = 0;
-                    return Image.FromStream(copy);
+                    var image = Image.FromStream(copy);
+                    if (name == "turismo7-background.png") image.Tag = name;
+                    return image;
                 }
             }
             catch { return null; }

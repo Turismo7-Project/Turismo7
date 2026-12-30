@@ -16,7 +16,7 @@ if not exist "%OUT%\." exit /b 1
 set SYMBOLS=
 if /i "%~2"=="Diagnostics" set SYMBOLS=/debug:full /pdb:"%OUT%\Turismo7.pdb"
 "%CSC%" /nologo /target:winexe /platform:x64 /optimize+ %SYMBOLS% /win32icon:"%~dp0..\assets\turismo7\turismo7.ico" /resource:"%~dp0..\assets\turismo7\turismo7.ico",turismo7.ico ^
-    /resource:"%~dp0launcher\background.png",gts-background.png /resource:"%~dp0..\assets\turismo7\launcher-background.jpg",turismo7-background.jpg ^
+    /resource:"%~dp0launcher\background.png",gts-background.png /resource:"%~dp0..\assets\turismo7\launcher-background.png",turismo7-background.png ^
     /resource:"%~dp0..\assets\turismo7\wordmark.png",turismo7-logo.png /resource:"%~dp0launcher-gt7\rygt-gt7.simdef",rygt-gt7.simdef /out:"%OUT%\Turismo7.exe" ^
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Xml.dll ^
     /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /r:System.Security.dll ^
