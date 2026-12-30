@@ -40,20 +40,30 @@ class RelayLobbyTest {
             var host=new LanHost(Wire.RelayHost,(id,pw)=>null,(s,a,b,id)=>{
                 if(s.ReadByte()!=1)return;
                 var query=new D{{"query",new D{{"$and",new object[]{new D{{"room_version",1106}}}}}}};
-                s.WriteByte((byte)(int)((D)Call("SearchRooms",query))["matched_count"]);s.Flush();
+                s.WriteByte((byte)(int)((D)Call("SearchForPlayer",query,id))["matched_count"]);s.Flush();
             },Wire.RelayHost,17981,true);
+            host.LobbyStatus=id=>(string)Call("LobbyStatus",id);
+            if(LanHost.ClassifyWan(IPAddress.Parse("100.64.0.1"))!="cgnat" ||
+               LanHost.ClassifyWan(IPAddress.Parse("100.127.255.254"))!="cgnat" ||
+               LanHost.ClassifyWan(IPAddress.Parse("192.168.3.1"))!="private")throw new Exception("WAN");
             using(var guest=new LanGuest(host.Code())){
                 guest.Start();
                 if(guest.HostRelease()!=Wire.Release)throw new Exception("Host release check failed");
                 if(!guest.Alive() || !String.IsNullOrEmpty(host.Code()))throw new Exception("Invite or ping failed");
+                if(guest.Rooms()!="0 0 -1")throw new Exception("No GT7 query");
                 Query(0);
+                if(guest.Rooms()!="0 0 0")throw new Exception("Empty result");
                 Call("CreateRoom",new D{{"name","Test"},{"room_version",459858}},owner);
                 Query(1);
+                if(guest.Rooms()!="1 1 1" || !host.Manage("diagnose").StartsWith("1 1 -1 local yes"))throw new Exception("per-player result");
                 Call("UpdateRoom","/room/update_info",new D{{"attributes",new D{{"hidden",true}}}},owner);
                 Query(0);
+                if(guest.Rooms()!="1 0 0")throw new Exception("Hidden");
                 Call("UpdateRoom","/room/update_info",new D{{"attributes",new D{{"hidden",false}}}},owner);
                 Query(1);
                 Call("DeleteRooms",owner); Query(0);
+                if(guest.Rooms()!="0 0 0")throw new Exception("Deleted");
+                Console.WriteLine("PASS WAN classification, authenticated room reports and per-player search");
                 Console.WriteLine("PASS private invite, ping, consumed code and 5 room queries");
                 using(var game=new UdpClient(new IPEndPoint(IPAddress.Loopback,3658))){
                     game.Client.ReceiveTimeout=4000;

@@ -185,6 +185,15 @@ namespace Turismo7
             lock (active) { if (closed) return false; }
             return Alive();
         }
+        internal string Rooms(){
+            string report=null;
+            try{Connect("ROOMS "+session,delegate(SslStream s){
+                s.ReadTimeout=3000;
+                string line=Wire.Read(s);
+                if(line!=null && Regex.IsMatch(line,@"^\d{1,6} \d{1,6} (-1|\d{1,6})\z"))report=line;
+            });}catch(IOException){}catch(SocketException){}catch(ObjectDisposedException){}
+            return report;
+        }
         internal string HostRelease(){
             string version=null;
             try{ Connect("VERSION "+session,delegate(SslStream tls){

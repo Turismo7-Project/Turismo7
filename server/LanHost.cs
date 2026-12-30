@@ -164,7 +164,22 @@ namespace Turismo7.Server
             Sweep();
             return !connected||latest==null||!pending.ContainsKey(latest)?"":(hybrid?"T7C3:":"T7C2:")+assignment[latest]+":"+Wire.Pin(certificate)+":"+latest+":"+pilot;
         }
+        internal Func<string,string> LobbyStatus;
+        long lastGuest;
+        string Report(string id) {
+            return LobbyStatus==null?"?":LobbyStatus(id);
+        }
+        string RouteStatus="unknown";
+        internal static string ClassifyWan(IPAddress ip){
+            var a=ip.GetAddressBytes();
+            if(a.Length==4 && a[0]==100 && (a[1]&192)==64)return "cgnat";
+            return Wire.Reachable(ip)?"public":"private";
+        }
         internal string Manage(string cmd){
+            if(cmd=="diagnose"){
+                var ticks=System.Threading.Interlocked.Read(ref lastGuest);
+                return Report(null)+" "+RouteStatus+" "+(DateTime.UtcNow.Ticks-ticks<TimeSpan.FromMinutes(1).Ticks?"yes":"no");
+            }
             if(!shared)return "";
             if(cmd=="monitor")return meter.Snapshot();
             Driver remove=null;
@@ -261,6 +276,8 @@ namespace Turismo7.Server
                         else Route(d,dest,p);
                     });return;
                 }
+                System.Threading.Interlocked.Exchange(ref lastGuest,DateTime.UtcNow.Ticks);
+                if(op=="ROOMS"){Wire.Send(tls,Report(d.Id));return;}
                 if(op=="VERSION"){Wire.Send(tls,Wire.Release);return;}
                 if(op=="PING"){Wire.Send(tls,"OK");return;}
                 if(op=="GAME"){game(tls,Wire.Slot(d.Slot),Wire.RelayHost,d.Id);return;}
@@ -354,6 +371,7 @@ namespace Turismo7.Server
                     var reply=Request(local,gateway,0,0);
                     if(reply==null)return;
                     visible=new IPAddress(new byte[]{reply[8],reply[9],reply[10],reply[11]});
+                    RouteStatus=ClassifyWan(visible);
                     if(!Wire.Reachable(visible))return;
                 }
                 listener=new TcpListener(local,0);
@@ -420,6 +438,7 @@ namespace Turismo7.Server
         int racing;
         internal LanHost(IPAddress bind, Func<string,string,string> create, Action<Stream,IPAddress,IPAddress,string> play,IPAddress external=null,int port=7890,bool mediated=false,bool automatic=false,bool sharedRelay=false,bool useHybrid=false)
         {
+            RouteStatus=sharedRelay?"relay":automatic?"auto":mediated?"local":"lan";
             hybrid=sharedRelay && useHybrid;shared=sharedRelay;internet=external;relayPort=port;address=bind; mask=mediated ? IPAddress.Broadcast : Wire.Select(bind,true);
             if(mask==null) throw new InvalidOperationException("Choose this PC's private IPv4 address.");
             register=create; game=play;
@@ -472,6 +491,8 @@ namespace Turismo7.Server
                     }
                     if(session==null || parts[1]!=session || !from.Equals(client))return;
                 }
+                System.Threading.Interlocked.Exchange(ref lastGuest,DateTime.UtcNow.Ticks);
+                if(parts[0]=="ROOMS"){Wire.Send(tls,Report(guest));return;}
                 if(parts[0]=="VERSION"){Wire.Send(tls,Wire.Release);return;}
                 if(parts[0]=="PING"){Wire.Send(tls,"OK");return;}
                 // FEAT-RT-265: preserve the real peer for hole punching only.

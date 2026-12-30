@@ -916,6 +916,49 @@ namespace Turismo7
                                    "Friends join with the invite code below; you play too, with the online ID from Settings > Account."));
             sharedRelay=new CheckBox { Text=Translate("Shared relay (CGNAT)"),AutoSize=true,Checked=File.Exists(Path.Combine(root,"Turismo7Relay.host")) };
             host.Controls.Add(sharedRelay);
+            var importRelay=new Button{AutoSize=true,Text=NetLabel("Configurar relay","Configure relay","Configurar relay")};
+            host.Controls.Add(importRelay);
+            importRelay.Click+=delegate{
+                using(var dlg=new OpenFileDialog{Filter="Turismo7Relay.host|*.host",CheckFileExists=true}){
+                    if(dlg.ShowDialog(this)!=DialogResult.OK)return;
+                    try{
+                        var settings=Turismo7.Lan.Wire.Shared.Settings(dlg.FileName);
+                        string dest=Path.Combine(root,"Turismo7Relay.host");
+                        if(MessageBox.Show(this,NetLabel("Usar este relay de confiança?","Use this trusted relay?","¿Usar este relay de confianza?")+"\n"+settings[0],importRelay.Text,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                        string temp=dest+"."+Guid.NewGuid().ToString("N");
+                        try{
+                            File.WriteAllLines(temp,new[]{new Uri(settings[0]).Host,settings[1]});
+                            if(File.Exists(dest))File.Replace(temp,dest,null);else File.Move(temp,dest);
+                        }finally{if(File.Exists(temp))File.Delete(temp);}
+                        sharedRelay.Checked=true;
+                    }catch{MessageBox.Show(this,Translate("Shared relay not configured for this host."));}
+                }
+            };
+            var diag=new Button{AutoSize=true,Text=NetLabel("Diagnóstico de rede","Network diagnostics","Diagnóstico de red")};
+            host.Controls.Add(diag);
+            diag.Click+=async delegate{
+                diag.Enabled=false;
+                try{
+                    var values=await System.Threading.Tasks.Task.Run(delegate{
+                        string data="";
+                        try{data=ReadLanInvite("diagnose");}catch{}
+                        string relay="OK";
+                        try{Turismo7.Lan.Wire.Shared.Settings();}catch{relay="—";}
+                        return new[]{data,GatewayState(),FirewallState(),relay};
+                    });
+                    if(diag.IsDisposed)return;
+                    var parts=values[0].Split(' ');
+                    bool peer=parts.Length==5 && parts[4]=="yes";
+                    string wan=values[1]=="cgnat"?NetLabel("CGNAT provável","Likely CGNAT","CGNAT probable"):
+                        values[1]=="private"?NetLabel("NAT duplo possível","Possible double NAT","Posible doble NAT"):
+                        values[1]=="public"?"IPv4 WAN "+NetLabel("público","public","público"):NetLabel("NAT indeterminado","NAT unknown","NAT desconocido");
+                    string firewall=values[2]=="blocked"?NetLabel("Entradas bloqueadas","Inbound blocked","Entradas bloqueadas"):values[2];
+                    string info=wan+"\nFirewall Windows · "+firewall+"\n"+NetLabel("Configuração do relay","Relay configuration","Configuración del relay")+" · "+values[3]+"\n"+
+                        (peer?NetLabel("Contato autenticado nos últimos 60 s","Authenticated contact in last 60 s","Contacto autenticado en los últimos 60 s"):NetLabel("Sem contato autenticado recente","No recent authenticated contact","Sin contacto autenticado reciente"))+
+                        "\n"+RoomText(values[0])+"\n"+NetLabel("Acesso externo requer teste de outra rede. Para CGNAT, use relay compartilhado.","External access requires testing from another network. Use shared relay for CGNAT.","El acceso externo requiere otra red. Para CGNAT usa relay compartido.");
+                    MessageBox.Show(this,info,diag.Text);
+                }finally{if(!diag.IsDisposed)diag.Enabled=true;}
+            };
             automatic=new CheckBox { Text=Translate("Automatic internet (IPv6 / NAT-PMP)"),AutoSize=true,Checked=true };
             host.Controls.Add(automatic);
             relayLocal=new CheckBox { Text=Translate("Turismo7 Relay (local test)"),AutoSize=true,Checked=true };
@@ -1060,11 +1103,12 @@ namespace Turismo7
                         bool alive = await System.Threading.Tasks.Task.Run(() => session.CheckSession());
                         clock.Stop();
                         var version=alive?await System.Threading.Tasks.Task.Run(()=>session.HostRelease()):null;
+                        var rooms=version==LauncherVersion.Semantic?await System.Threading.Tasks.Task.Run(()=>session.Rooms()):null;
                         if (result.IsDisposed || guest != session) return;
                         var path = session.PathUdp;
                         result.Text = alive ? Translate("Private session active") + (path != null && path.Active ? " (UDP)" : " (TLS)") +
                             " · "+clock.ElapsedMilliseconds+" ms · "+(version==null?"v?":version==LauncherVersion.Semantic?"v"+version:"⚠ v"+version+" ≠ v"+LauncherVersion.Semantic) +
-                            " · "+(state.Language=="pt-BR"?"Confira a sala no GT7":state.Language.StartsWith("es")?"Comprueba la sala en GT7":"Check room in GT7")
+                            " · "+RoomText(rooms)
                             : Translate("Session unavailable. Ask the host for a new invite.");
                     } else if (GuestInstall) {
                         result.Text = Translate("Paste a new invite under Account.");
@@ -1158,6 +1202,56 @@ namespace Turismo7
             }
         }
 
+        string NetLabel(string pt,string en,string es){
+            return state.Language=="pt-BR"?pt:state.Language.StartsWith("es")?es:en;
+        }
+        string RoomText(string data){
+            var v=(data??"").Split(' ');
+            if(v.Length<3)return NetLabel("GT7 sem dados","GT7 status unknown","GT7 sin datos");
+            return NetLabel("Salas abertas","Open rooms","Salas abiertas")+" "+v[1]+"/"+v[0]+" · "+
+               (v[2]=="-1"?NetLabel("Atualize a lista no GT7","Refresh the GT7 lobby","Actualiza la lista en GT7"):
+                NetLabel("Última busca do GT7 (60 s)","Last GT7 search (60 s)","Última búsqueda de GT7 (60 s)")+" · "+v[2]+
+                (v[2]=="0"&&v[1]!="0"?NetLabel(" · Confira filtros e versões"," · Check filters and versions"," · Revisa filtros y versiones"):""));
+        }
+        static string FirewallState(){
+            try{
+                var type=Type.GetTypeFromProgID("HNetCfg.FwPolicy2");
+                object policy=Activator.CreateInstance(type);
+                try{
+                    Func<string,object[],object> prop=(k,a)=>type.InvokeMember(k,System.Reflection.BindingFlags.GetProperty,null,policy,a);
+                    int mask=(int)prop("CurrentProfileTypes",null);
+                    bool enabled=false;
+                    foreach(int n in new[]{1,2,4})if((mask&n)!=0 && (bool)prop("FirewallEnabled",new object[]{n})){
+                        enabled=true;
+                        if((bool)prop("BlockAllInboundTraffic",new object[]{n}))return "blocked";
+                    }
+                    return mask==0?"?":enabled?"on":"off";
+                }finally{System.Runtime.InteropServices.Marshal.ReleaseComObject(policy);}
+            }catch{return "?";}
+        }
+        static string GatewayState(){
+            try{
+                foreach(var nic in NetworkInterface.GetAllNetworkInterfaces()){
+                    if(nic.OperationalStatus!=OperationalStatus.Up || (nic.NetworkInterfaceType!=NetworkInterfaceType.Ethernet && nic.NetworkInterfaceType!=NetworkInterfaceType.Wireless80211))continue;
+                    var props=nic.GetIPProperties();
+                    foreach(var gw in props.GatewayAddresses)foreach(var item in props.UnicastAddresses){
+                        if(gw.Address.AddressFamily!=AddressFamily.InterNetwork || item.Address.AddressFamily!=AddressFamily.InterNetwork ||
+                           !Turismo7.Lan.Wire.Same(item.Address,gw.Address,item.IPv4Mask))continue;
+                        using(var u=new UdpClient(new IPEndPoint(item.Address,0))){
+                            u.Client.ReceiveTimeout=1200;
+                            u.Connect(gw.Address,5351);
+                            u.Send(new byte[2],2);
+                            IPEndPoint remote=null;
+                            var p=u.Receive(ref remote);
+                            if(p.Length!=12||p[0]!=0||p[1]!=128||p[2]!=0||p[3]!=0)return "?";
+                            if(p[8]==100 && (p[9]&192)==64)return "cgnat";
+                            return Turismo7.Lan.Wire.Internet(new IPAddress(new byte[]{p[8],p[9],p[10],p[11]}))?"public":"private";
+                        }
+                    }
+                }
+            }catch{}
+            return "?";
+        }
         static string ReadLanInvite(string command=null)
         {
             var request=(HttpWebRequest)WebRequest.Create("http://"+OnlinePlay.LocalServer+"/turismo7/lan/"+(command==null?"invite":"group/"+command));

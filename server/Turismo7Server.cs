@@ -1877,6 +1877,7 @@ namespace Turismo7.Server
             if (!options.LoopbackOnly) listener.Server.SetSocketOption(SocketOptionLevel.IPv6, SocketOptionName.IPv6Only, false);
             listener.Start();
             if (options.LanAddress!=null) lan=new LanHost(options.LanAddress, invites.Register, GuestRequest,options.InternetAddress,options.Port,options.Mediated,options.Automatic,options.SharedRelay,options.Hybrid);
+            if(lan!=null)lan.LobbyStatus=gt7.LobbyStatus;
             if(options.SharedRelay)lan.Departed=peers.Depart;
             PrintBanner();
             if(options.InternetAddress==null)new Thread(relay.Run) { IsBackground = true, Name = "relay" }.Start();

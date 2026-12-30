@@ -17,7 +17,7 @@ namespace Turismo7.Lan
 {
     static class Wire
     {
-        internal const string Release="3.1.0-rc.1";
+        internal const string Release="3.1.0-rc.3";
         internal const int Port = 17892;
         internal static bool Private(IPAddress a)
         {
@@ -580,15 +580,15 @@ namespace Turismo7.Lan
             readonly System.Net.WebSockets.ClientWebSocket ws=new System.Net.WebSockets.ClientWebSocket();
             readonly CancellationTokenSource stop=new CancellationTokenSource();
             int read=-1,write=15000;
-            internal static string[] Settings(){
+            internal static string[] Settings(string candidate=null){
 #if SHARED_TEST
                 return new[]{"wss://127.0.0.1:44886/t7","lab-only","test"};
 #else
                 var dir=AppDomain.CurrentDomain.BaseDirectory;
                 if(System.Reflection.Assembly.GetExecutingAssembly().GetName().Name=="Turismo7Server")
                     dir=Path.GetFullPath(Path.Combine(dir,".."));
-                string file=Path.Combine(dir,"Turismo7Relay.host");
-                if(!File.Exists(file))throw new IOException("Relay unavailable.");
+                string file=candidate??Path.Combine(dir,"Turismo7Relay.host");
+                if(!File.Exists(file)||new FileInfo(file).Length>512)throw new IOException("Relay unavailable.");
                 var config=File.ReadAllLines(file);
                 if(config.Length!=2 || !System.Text.RegularExpressions.Regex.IsMatch(config[0],@"^turismo7-pilot\.[a-z0-9-]{1,63}\.workers\.dev$") ||
                   !System.Text.RegularExpressions.Regex.IsMatch(config[1],@"^[a-zA-Z0-9_-]{32,128}$"))throw new IOException("Relay unavailable.");

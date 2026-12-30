@@ -331,7 +331,7 @@ namespace Turismo7.Server
                     result = user == null ? null : CreateRoom(body as Dictionary<string, object>, user);
                     break;
                 case "/room/search":
-                    result = SearchRooms(body as Dictionary<string, object>);
+                    result = SearchForPlayer(body as Dictionary<string, object>,request.LanId);
                     break;
                 case "/room/get_detail":
                     result = RoomDetail(Field(body, "room_id"));
@@ -773,6 +773,31 @@ namespace Turismo7.Server
         /// room/search {"query": {"$and": [{"room_version": n}, {"search_criteria.region": "scea"},
         /// {"room_type": "OpenLobby"}], ...}, "offset", "limit"}: the open rooms (not hidden or
         /// closed, heard from in the last 90 seconds) whose fields equal the query's.
+        // Record only actual GT7 responses, never probes. No room names, IDs or credentials on the wire.
+        readonly Dictionary<string,Tuple<DateTime,int>> lastSearch = new Dictionary<string,Tuple<DateTime,int>>();
+        internal object SearchForPlayer(Dictionary<string,object> query,string peer) {
+            lock(rooms) {
+                var result=(Dictionary<string,object>)SearchRooms(query);
+                if(lastSearch.Count>=64)lastSearch.Clear();
+                lastSearch[peer??""]=Tuple.Create(DateTime.UtcNow,((object[])result["rooms"]).Length);
+                return result;
+            }
+        }
+        internal string LobbyStatus(string peer) {
+            lock(rooms) {
+                var now=DateTime.UtcNow;
+                int total=0,open=0;
+                foreach(var entry in rooms.Values) {
+                    if((now-(DateTime)entry["seen"]).TotalSeconds>90)continue;
+                    ++total;
+                    var room=(Dictionary<string,object>)entry["room"];
+                    if(!Equals(Field(room["attributes"],"hidden"),true) && !Equals(Field(room["attributes"],"closed"),true))++open;
+                }
+                Tuple<DateTime,int> recent;
+                int shown=lastSearch.TryGetValue(peer??"",out recent) && (now-recent.Item1).TotalSeconds<60 ? recent.Item2 : -1;
+                return total+" "+open+" "+shown;
+            }
+        }
         object SearchRooms(Dictionary<string, object> body)
         {
             var conditions = new List<KeyValuePair<string, object>>();
