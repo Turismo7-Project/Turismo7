@@ -2416,6 +2416,10 @@ namespace Turismo7
                 }
                 Check(!LoaderForm.UseWideTemporal(4,"native") && !LoaderForm.UseWideTemporal(0,"quality") &&
                     LoaderForm.UseWideTemporal(4,"quality") && LoaderForm.UseWideTemporal(1,"native"),"Ultrawide native layout");
+                File.WriteAllLines(sessionFile,new[]{"500000,0,0,0,0","1000000,0,0,2,0","20000,0,0,2,0","10000,0,0,0,0","500000,0,0,2,0","20000,0,0,2,0"});
+                LoaderForm.WriteBenchmark(sessionFile,0,0,"test");
+                string mix=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt")).Replace(',', '.');
+                Check(mix.Contains("50.00") && mix.Contains("* 2 frames"),"T7 race gate survives false demo and ignores transitions");
                 if(args.Contains("--preview310")){Console.WriteLine("PASS Preview 310 benchmark, wheel, network history, profiles");return 0;}
                 // DIAG-RT-201, FEAT-RT-202: simulated adapters exercise selection only.
                 var adapters=new List<VulkanDevice>();

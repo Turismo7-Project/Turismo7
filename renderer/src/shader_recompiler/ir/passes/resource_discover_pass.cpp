@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <unordered_set>
+#include "common/arch.h"
 #include "common/assert.h"
 #include "common/io_file.h"
 #include "common/logging/log.h"
@@ -413,6 +414,12 @@ ResourceDiscoveryList ResourceDiscoverPass(IR::Program& program, const Profile& 
 }
 
 void LowerDynamicReadConstPass(IR::Program& program, ResourceDiscoveryList& resources) {
+#ifdef ARCH_X86_64
+    if (program.info.pgm_hash == 0xcc0cbf1a) {
+        extern void NormalizeT7ScalarAddresses(IR::Program&);
+        NormalizeT7ScalarAddresses(program);
+    }
+#endif
     std::unordered_set<const IR::Inst*> host_sources;
     boost::container::small_vector<const IR::Inst*, 16> pending;
     const auto protect_host_source = [&](IR::Value value) {
@@ -460,17 +467,41 @@ void LowerDynamicReadConstPass(IR::Program& program, ResourceDiscoveryList& reso
             if (!base || base->GetOpcode() != IR::Opcode::CompositeConstructU32x2) {
                 continue;
             }
-            const auto is_host_pointer_dword = [](IR::Value value) {
+            // Only permit nested pointers obtained from a fixed table slot.
+            // The parent words remain protected host loads. The GPU computes
+            // the data index, including loop-carried Phi values, at runtime.
+            const auto is_host_pointer_dword = [&](IR::Value value) {
                 if (value.IsImmediate()) {
                     return true;
                 }
                 const auto* source = value.TryInst();
-                return source && source->GetOpcode() == IR::Opcode::GetUserData;
+                if (!source) return false;
+                if (source->GetOpcode() == IR::Opcode::GetUserData) return true;
+                if (program.info.pgm_hash != 0xcc0cbf1a ||
+                    source->GetOpcode() != IR::Opcode::ReadConst || !source->Arg(1).IsImmediate())
+                    return false;
+                auto* parent = source->Arg(0).TryInst();
+                if (!parent || parent->GetOpcode() != IR::Opcode::CompositeConstructU32x2)
+                    return false;
+                for (int i=0; i<2; ++i) {
+                    auto* word = parent->Arg(i).TryInst();
+                    if (!word || word->GetOpcode()!=IR::Opcode::GetUserData) return false;
+                }
+                return true;
             };
             if (!is_host_pointer_dword(base->Arg(0)) || !is_host_pointer_dword(base->Arg(1))) {
                 continue;
             }
 
+            if (program.info.pgm_hash == 0xcc0cbf1a &&
+                base->Arg(0).TryInst() && base->Arg(0).Inst()->GetOpcode()==IR::Opcode::ReadConst) {
+                const auto* lo = base->Arg(0).Inst();
+                const auto* hi = base->Arg(1).TryInst();
+                if (!hi || hi->GetOpcode()!=IR::Opcode::ReadConst ||
+                    hi->Arg(0)!=lo->Arg(0) || lo->Arg(1).U32()==UINT32_MAX ||
+                    hi->Arg(1).U32()!=lo->Arg(1).U32()+1) continue;
+                LOG_INFO(Render_Recompiler, "Turismo7 0xcc0cbf1a: dynamic scalar read via table slot {}", lo->Arg(1).U32());
+            }
             // Workgroup IDs and loop phis cannot be evaluated by the CPU SRT
             // walker. Bind the known base pointer as a raw buffer and keep the
             // index in the shader. Descriptor-producing loads still use the

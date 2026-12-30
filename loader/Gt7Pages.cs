@@ -853,7 +853,7 @@ namespace Turismo7
         internal static void WriteBenchmark(string file,long ram,int code,string options) {
             if(!File.Exists(file)) return;
             var frames=new List<int>();
-            var race=new List<int>(); int vram=0; bool inRace=false;
+            var race=new List<int>(); int vram=0, previous=0, uncertain=0;
             int translate=0,compile=0;
             foreach(string row in File.ReadLines(file)){
                 var c=row.Split(',');
@@ -862,8 +862,14 @@ namespace Turismo7
                 translate=Math.Max(translate,t); compile=Math.Max(compile,p);
                 if(c.Length==5){
                     int mb; if(int.TryParse(c[4],out mb))vram=Math.Max(vram,mb);
-                    if(inRace && c[3]=="1")race.Add(us);
-                    inRace=c[3]=="1";
+                    // The tour heuristic also fires in player events. Preserve the
+                    // running signal, tag ambiguous samples and omit transitions.
+                    int state=c[3]=="1"?1:c[3]=="2"?2:0;
+                    if(state!=0 && previous==state){
+                        race.Add(us);
+                        if(state==2)uncertain++;
+                    }
+                    previous=state;
                 }
                 frames.Add(us);
             }
@@ -872,6 +878,7 @@ namespace Turismo7
             if(race.Count>0){
                 race.Sort();
                 track=string.Format("GT7 🏁   FPS Ø {0:F2}   min {1:F2}   1% Low {2:F2}   Ø {3:F2} ms   >50 ms × {4}",1e6/race.Average(),1e6/race.Last(),1e6/race.Skip(race.Count-(race.Count+99)/100).Average(),race.Average()/1000,race.Count(v=>v>50000));
+                if(uncertain>0)track+="\n* "+uncertain+" frames · GT7 / Demo?";
             }
             var graph=new StringBuilder();
             int step=(frames.Count+59)/60;
@@ -901,7 +908,7 @@ namespace Turismo7
             using(var dialog=new Form{Text="Turismo7   /   Benchmark",StartPosition=FormStartPosition.CenterParent,Size=new Size(830,640),BackColor=Dark.Field}){
                 var log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BackColor=Dark.Field,ForeColor=Color.White,BorderStyle=BorderStyle.None,Font=new Font("Consolas",10),DetectUrls=false};
                 dialog.Controls.Add(log);
-                log.Text=(state.Language=="pt-BR"?"Últimas duas sessões · inclui menus e carregamentos":state.Language.StartsWith("es")?"Últimas dos sesiones · incluye menús y cargas":"Last two sessions · includes menus and loading")+
+                log.Text=(state.Language=="pt-BR"?"Sessões com menus e carregamentos · * pode incluir demonstração":state.Language.StartsWith("es")?"Sesiones con menús y cargas · * puede incluir demostración":"Sessions include menus and loading · * may include demo")+
                     "\n10 ms / ▂    70+ ms / █\n\n"+string.Join("\n\n",Directory.GetFiles(path,"*.txt").OrderByDescending(x=>x).Take(2).Select(File.ReadAllText));
                 dialog.ShowDialog(this);
             }

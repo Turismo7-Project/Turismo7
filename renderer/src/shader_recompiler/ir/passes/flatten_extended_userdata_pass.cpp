@@ -1085,6 +1085,15 @@ void SimplifyReadConstAddressAdd(IR::Inst& inst) {
 
 } // Anonymous namespace
 
+// Normalize address arithmetic before identifying dynamic scalar loads. The
+// normal flatten pass runs too late for resource discovery to see a loop index.
+void NormalizeT7ScalarAddresses(IR::Program& program) {
+    for (auto* block : program.blocks)
+        for (auto& inst : block->Instructions())
+            if (inst.GetOpcode() == IR::Opcode::ReadConst)
+                SimplifyReadConstAddressAdd(inst);
+}
+
 void FlattenExtendedUserdataPass(IR::Program& program, const ResourceDiscoveryList& resources) {
     auto& post_order = program.post_order_blocks;
     PassInfo pass_info;

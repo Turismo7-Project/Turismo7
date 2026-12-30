@@ -78,6 +78,33 @@ TEST_F(DynamicReadConst, KeepsDescriptorProducingLoadsOnFlatteningPath) {
     EXPECT_EQ(value.Inst()->GetOpcode(), Shader::IR::Opcode::ReadConst);
 }
 
+TEST_F(DynamicReadConst, Turismo7NestedTableKeepsSeventeenGpuOffsets) {
+    info.pgm_hash = 0xcc0cbf1a;
+    auto& phi = *block->PrependNewInst(block->end(), Shader::IR::Opcode::Phi);
+    phi.SetFlags(Shader::IR::Type::U32);
+    phi.AddPhiOperand(block, ir.Imm32(0U));
+    phi.AddPhiOperand(block, ir.IAdd(Shader::IR::U32{&phi},ir.Imm32(1U)));
+    const auto base = Base();
+    const auto lo = ir.ReadConst(base,ir.Imm32(8U));
+    const auto hi = ir.ReadConst(base,ir.Imm32(9U));
+    const auto pair = ir.CompositeConstruct(lo,hi);
+    for (u32 i=0;i<17;i++) {
+        auto offset = ir.ShiftLeftLogical(Shader::IR::U32{&phi},ir.Imm32(7U));
+        const auto bytes=ir.IAdd(Shader::IR::U32{offset},ir.Imm32(4*i));
+        const auto dw=ir.ShiftRightLogical(bytes,ir.Imm32(2U));
+        (void)ir.ReadConst(pair,Shader::IR::U32{dw});
+    }
+    Shader::Optimization::LowerDynamicReadConstPass(program,resources);
+    ASSERT_EQ(resources.size(),17u);
+    for (auto& r:resources) {
+        EXPECT_EQ(r.sharps[0].dwords[0],lo);
+        EXPECT_EQ(r.sharps[0].dwords[1],hi);
+        EXPECT_EQ(r.sharps[0].post_op,Shader::SharpFetchPostOp::ReadConstPointer);
+    }
+    EXPECT_EQ(lo.Inst()->GetOpcode(),Shader::IR::Opcode::ReadConst);
+    EXPECT_EQ(hi.Inst()->GetOpcode(),Shader::IR::Opcode::ReadConst);
+}
+
 TEST_F(DynamicReadConst, KeepsStaticLoadsAndUnknownPointersOnFlatteningPath) {
     const auto base = Base();
     const auto pointer_lo = ir.ReadConst(base, ir.Imm32(8U));
