@@ -2397,6 +2397,26 @@ namespace Turismo7
             Directory.CreateDirectory(root);
             try
             {
+                foreach (var item in new[]{"Rigs","Graphics","Turismo7Profiles","Benchmark"})
+                    Check(Updater.IsProtected("launcher/"+item+"/CUSA24769/settings.json"),"preserve "+item);
+                LauncherText.CheckCatalogs();
+                var locales = new[]{"en-US","pt-BR","es-ES"};
+                foreach (var from in locales) foreach (var to in locales) if(from!=to)
+                using(var host=new System.Windows.Forms.Panel()){
+                    var label=new System.Windows.Forms.Label {Text="Exit",AccessibleName="Exit"};
+                    host.Controls.Add(label);
+                    LauncherText.Apply(host,from);
+                    Check(label.Text==LauncherText.Translate(from,"Exit"),"source locale "+from);
+                    LauncherText.Apply(host,to);
+                    string expected=to=="pt-BR"?"Sair":to=="es-ES"?"Salir":"Exit";
+                    Check(label.Text==expected && label.AccessibleName==expected,"locale switch "+from+" -> "+to);
+                    label.Text="Save changes";
+                    Check(label.Text==LauncherText.Translate(to,"Save changes"),"dynamic locale "+to);
+                    var child=new System.Windows.Forms.Button {Text="Exit"};
+                    host.Controls.Add(child);
+                    Check(child.Text==expected,"child locale "+to);
+                }
+                Console.WriteLine("PASS catalogs, six locale switches, live labels, accessibility and dynamic controls");
                 string sessionFile=Path.Combine(root,"frame.csv");
                 File.WriteAllLines(sessionFile,Enumerable.Repeat("10000,5,10,1,3000",99).Concat(new[]{"100000,7,11,0,4096","partial"}).ToArray());
                 LoaderForm.WriteBenchmark(sessionFile,1048576,0,"test");
@@ -2420,6 +2440,12 @@ namespace Turismo7
                 LoaderForm.WriteBenchmark(sessionFile,0,0,"test");
                 string mix=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt")).Replace(',', '.');
                 Check(mix.Contains("50.00") && mix.Contains("* 2 frames"),"T7 race gate survives false demo and ignores transitions");
+                foreach(string language in locales){
+                    File.WriteAllLines(sessionFile,new[]{"10000,0,0,1,512","partial","2000000,0,0,1,512","300000,0,0,1,512"});
+                    LoaderForm.WriteBenchmark(sessionFile,0,0,"test",language);
+                    string report=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt"));
+                    Check(report.Replace(',','.').Contains("P99 300.00 ms") && report.Contains(language=="en-US"?"Precompile":language=="pt-BR"?"Pré-compilação":"Precompilación"),"benchmark continuity "+language);
+                }
                 w310.Choose(Wheel.Role.Pedals,"046d:c294");
                 w310.Rows[0].Source="JOYAXIS:3";w310.Rows[0].Invert=true;
                 var rigText=w310.ExportRig();

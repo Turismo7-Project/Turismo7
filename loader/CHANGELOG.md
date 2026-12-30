@@ -9,6 +9,12 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 3.1.0 - RC1 · Local validation only
+
+Unified host and guest, named profiles and portable presets, three launcher languages,
+session and race metrics, updated graphics presets, and protected profile backups.
+The experimental scalar shader rewrite is excluded pending GPU fault analysis.
+
 ## 2.2.0 - 2026-12-26
 
 - FIX-RT-320, FEAT-RT-319: Load the embedded launcher icon at startup, refresh GT7 version information in About and update the T7 wallpaper.

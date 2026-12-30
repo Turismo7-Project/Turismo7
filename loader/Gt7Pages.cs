@@ -850,7 +850,11 @@ namespace Turismo7
 
         Action refreshPreviewOptions;
         bool syncingPreview;
-        internal static void WriteBenchmark(string file,long ram,int code,string options) {
+        internal static void WriteBenchmark(string file,long ram,int code,string options,string language="en-US") {
+            string locale=LauncherText.Normalize(language);
+            var culture=System.Globalization.CultureInfo.GetCultureInfo(locale);
+            Func<string,string,string,string> word=(en,pt,es)=>locale=="pt-BR"?pt:locale=="es-ES"?es:en;
+            string unit=word("frames","quadros","fotogramas");
             if(!File.Exists(file)) return;
             var frames=new List<int>();
             var race=new List<int>(); int vram=0, previous=0, uncertain=0;
@@ -858,7 +862,8 @@ namespace Turismo7
             foreach(string row in File.ReadLines(file)){
                 var c=row.Split(',');
                 int us,t,p;
-                if((c.Length!=3 && c.Length!=5) || !int.TryParse(c[0],out us) || us<=0 || !int.TryParse(c[1],out t) || !int.TryParse(c[2],out p)) continue;
+                if((c.Length!=3 && c.Length!=5) || !int.TryParse(c[0],out us) || us<=0 || !int.TryParse(c[1],out t) || !int.TryParse(c[2],out p) || t<0 || p<0) {previous=0;continue;}
+                if(c.Length==3) previous=0;
                 translate=Math.Max(translate,t); compile=Math.Max(compile,p);
                 if(c.Length==5){
                     int mb; if(int.TryParse(c[4],out mb))vram=Math.Max(vram,mb);
@@ -877,8 +882,9 @@ namespace Turismo7
             string track="GT7 · —";
             if(race.Count>0){
                 race.Sort();
-                track=string.Format("GT7 🏁   FPS Ø {0:F2}   min {1:F2}   1% Low {2:F2}   Ø {3:F2} ms   >50 ms × {4}",1e6/race.Average(),1e6/race.Last(),1e6/race.Skip(race.Count-(race.Count+99)/100).Average(),race.Average()/1000,race.Count(v=>v>50000));
-                if(uncertain>0)track+="\n* "+uncertain+" frames · GT7 / Demo?";
+                track=string.Format(culture,"GT7 🏁   FPS Ø {0:F2}   min {1:F2}   1% Low {2:F2}   Ø {3:F2} ms   >50 ms × {4}",1e6/race.Average(),1e6/race.Last(),1e6/race.Skip(race.Count-(race.Count+99)/100).Average(),race.Average()/1000,race.Count(v=>v>50000));
+                track+=string.Format(culture,"   P99 {0:F2} ms   >250 ms × {1}",race[(int)Math.Ceiling(race.Count*0.99)-1]/1000.0,race.Count(v=>v>250000));
+                if(uncertain>0)track+="\n* "+uncertain+" "+unit+" · "+word("GT7 / Demo?","GT7 / Demonstração?","GT7 / ¿Demostración?");
             }
             var graph=new StringBuilder();
             int step=(frames.Count+59)/60;
@@ -890,13 +896,13 @@ namespace Turismo7
             frames.Sort();
             int count=frames.Count, low=(count+99)/100;
             var lines=new[]{
-                Path.GetFileNameWithoutExtension(file)+"   ·   "+count+" frames",
-                string.Format("FPS Ø {0:F2}     min {1:F2}     1% Low {2:F2}",1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average()),
-                string.Format("Ø {0:F2} ms     >50 ms × {1}     >250 ms × {2}",frames.Average()/1000,frames.Count(v=>v>50000),frames.Count(v=>v>250000)),
+                Path.GetFileNameWithoutExtension(file)+"   ·   "+count+" "+unit+" · "+word("Guest FPS (no generated frames)","FPS do jogo (sem quadros gerados)","FPS del juego (sin fotogramas generados)"),
+                string.Format(culture,"FPS Ø {0:F2}     min {1:F2}     1% Low {2:F2}",1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average()),
+                string.Format(culture,"Ø {0:F2} ms     >50 ms × {1}     >250 ms × {2}",frames.Average()/1000,frames.Count(v=>v>50000),frames.Count(v=>v>250000)),
                 graph.ToString(),track,
                 "VRAM (Vulkan) "+(vram>0?vram+" MiB":"—"),
-                "RAM "+(ram>0?(ram>>20)+" MiB":"—")+"     Exit "+code,
-                "Pretranslate ≥ "+translate+"     Precompile ≥ "+compile, options};
+                "RAM "+(ram>0?(ram>>20)+" MiB":"—")+"     "+word("Exit","Saída","Salida")+" "+code,
+                word("Pretranslate","Pré-tradução","Traducción previa")+" ≥ "+translate+"     "+word("Precompile","Pré-compilação","Precompilación")+" ≥ "+compile, options};
             File.WriteAllLines(Path.ChangeExtension(file,"txt"),lines,Encoding.UTF8);
             foreach(var old in Directory.GetFiles(Path.GetDirectoryName(file),"????????-??????-???.csv").OrderByDescending(x=>x).Skip(10))
                 if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(old),@"^\d{8}-\d{6}-\d{3}\.csv$") && File.Exists(Path.ChangeExtension(old,"txt")))File.Delete(old);
@@ -2103,7 +2109,7 @@ namespace Turismo7
                 }
 
                 Process started;
-                string session=null, sessionOptions=null;
+                string session=null, sessionOptions=null, reportLanguage=LauncherText.Normalize(state.Language);
                 try
                 {
                     var start = new ProcessStartInfo(exe)
@@ -2198,7 +2204,7 @@ namespace Turismo7
                         try { game.Refresh(); ram=Math.Max(ram,game.PeakWorkingSet64); } catch {}
                     }
                     exitCode = game.ExitCode;
-                    try { if(session!=null) WriteBenchmark(session,ram,exitCode,sessionOptions); }
+                    try { if(session!=null) WriteBenchmark(session,ram,exitCode,sessionOptions,reportLanguage); }
                     catch(Exception ex){ audit.Record("benchmark="+ex.Message); } } }
                 catch (Exception e) { AppendSetupLog(root, GameInfo.GT7.TitleId, "Could not wait for GT7: " + e.Message); }
                 RigPrograms.Ended(line => AppendSetupLog(root, GameInfo.GT7.TitleId, line)); // FEAT-GT7-793

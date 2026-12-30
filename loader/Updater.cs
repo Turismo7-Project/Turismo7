@@ -113,7 +113,7 @@ namespace Turismo7
         // writes, moves or deletes anything under them, whatever a package lists.
         static readonly string[] ProtectedFolders = { "user", "shaders", "app0", "sys", "_sd", "convert", "data", "logs", "temp",
                                                        "temp0", "download0", "update", "dlss", "Photos", "screenshots", "decals",
-                                                       "launcher\\profiles" };
+                                                       "launcher\\profiles", "launcher\\Rigs", "launcher\\Graphics", "launcher\\Turismo7Profiles", "launcher\\Benchmark" };
         // Written last, so a failed update still reports the old version.
         static readonly string[] VersionFiles = { "BUILD_INFO.txt", "BUILD_INFO.json", "manifest.json", "SHA256SUMS.txt" };
 

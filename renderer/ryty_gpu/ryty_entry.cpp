@@ -608,7 +608,7 @@ constexpr const char* BuildType() {
 std::string BuildWatermark() {
     const char* env = std::getenv("SHADGT_WATERMARK");
     if (env && env[0]=='0') return {};
-    if (Common::IsGt7()) return "Turismo7 3.1.0";
+    if (Common::IsGt7()) return "Turismo7 3.1.0-rc.1";
     if (Common::g_is_release) return {};
     return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
 }
@@ -663,7 +663,9 @@ static void RecordSessionFrame() {
     using Clock = std::chrono::steady_clock;
     static auto* stream = []() -> FILE* {
         const auto* path = _wgetenv(L"TURISMO7_FRAME_REPORT");
-        return path && *path ? _wfopen(path, L"wx") : nullptr;
+        FILE* report = path && *path ? _wfopen(path, L"wx") : nullptr;
+        if (report) std::setvbuf(report, nullptr, _IOFBF, 65536);
+        return report;
     }();
     if (!stream) return;
     const auto frame = DebugState.GetFrameNum();
@@ -674,14 +676,19 @@ static void RecordSessionFrame() {
     const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now-time).count();
     time = now;
     last = frame;
-    static unsigned rows = 0;
+    static auto next_sample = now;
+    static auto next_flush = now + std::chrono::seconds(1);
     static unsigned translated = 0, pipelines = 0;
-    if ((rows++ % 30) == 0) {
+    if (now >= next_sample) {
+        next_sample = now + std::chrono::milliseconds(500);
         const auto t = Vulkan::GetPretranslateProgress();
         const auto c = Vulkan::GetPrecompileProgress();
         translated = std::max(translated, static_cast<unsigned>(t.done));
         pipelines = std::max(pipelines, static_cast<unsigned>(c.done));
+    }
+    if (now >= next_flush) {
         std::fflush(stream);
+        next_flush = now + std::chrono::seconds(1);
     }
     std::fprintf(stream,"%lld,%u,%u,%d,%llu\n",static_cast<long long>(us),translated,pipelines, Vulkan::RytyRaceRunning() ? (Vulkan::RytyIdleDemo() ? 2 : 1) : 0, static_cast<unsigned long long>(Vulkan::SessionPeakBytes() >> 20));
 }

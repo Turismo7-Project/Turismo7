@@ -22,8 +22,8 @@ namespace Turismo7
         static readonly string[] UserPaths = {
             "user/accounts", "user/savedata", "user/custom_configs", "user/input_config", "user/users.json",
             "ryty-input.ini", "ryty-wheel.ini", "CUSA24769.ryty-wheel.ini", "CUSA24767.ryty-wheel.ini", "CUSA03220.ryty-wheel.ini",
-            "launcher/profiles", "Turismo7-Launcher.ini", "RyGT-Launcher.ini",
-            "CUSA24769.Turismo7.ini", "CUSA03220.Turismo7.ini", "CUSA24769.RyGT.ini",
+            "launcher/profiles", "launcher/Rigs", "launcher/Graphics", "launcher/Turismo7Profiles", "Turismo7-Launcher.ini", "RyGT-Launcher.ini",
+            "CUSA24769.Turismo7.ini", "CUSA24767.Turismo7.ini", "CUSA03220.Turismo7.ini", "CUSA24769.RyGT.ini",
             "CUSA03220.RyGT.ini", "RyGT.ini", "RyGT7.ini"
         };
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
@@ -178,8 +178,13 @@ namespace Turismo7
                 {
                     var files = new Dictionary<string, ZipArchiveEntry>(StringComparer.OrdinalIgnoreCase);
                     string folder = null;
+                    // Bound expanded data before staging any program file.
+                    long remaining = 4L << 30;
+                    if (archive.Entries.Count > 16384) throw new InvalidDataException(InvalidPackage);
                     foreach (var entry in archive.Entries)
                     {
+                        if (entry.Length < 0 || entry.Length > remaining) throw new InvalidDataException(InvalidPackage);
+                        remaining -= entry.Length;
                         string path = Relative(entry.FullName.TrimEnd('/', '\\'));
                         int slash = path.IndexOf('/');
                         string top = slash < 0 ? path : path.Substring(0, slash);

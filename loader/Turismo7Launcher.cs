@@ -735,7 +735,7 @@ namespace Turismo7
     /// A check box drawn in the loader's colors: a dark rounded square, red with a white tick when checked.
     class DarkCheckBox : CheckBox
     {
-        public bool BoxRight; // the box at the row's right edge, the text at its left
+        public bool BoxRight = false; // the box at the row's right edge, the text at its left
 
         public DarkCheckBox()
         {
@@ -2142,7 +2142,7 @@ namespace Turismo7
             static int Indent(int level) { return level == 0 ? 8 : level == 1 ? 24 : 42; }
 
             /// Lays the entries out for `width`; the height they take.
-            public int Layout(int width)
+            public new int Layout(int width)
             {
                 areas.Clear();
                 int y = 6;

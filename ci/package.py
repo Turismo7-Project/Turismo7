@@ -94,6 +94,9 @@ def launcher_version(source_root):
         return None
     text = path.read_text(encoding='utf-8-sig')
     match = re.search(r'public const string Value = "([^"]+)";', text)
+    semantic = re.search(r'public const string Semantic = "([^"]+)";', text)
+    if match and semantic and semantic.group(1).startswith(match.group(1) + '-'):
+        return semantic.group(1)
     prerelease = re.search(r'public const string Prerelease = "([^"]+)";', text)
     return match.group(1) + ('-' + prerelease.group(1) if prerelease else '') if match else None
 
