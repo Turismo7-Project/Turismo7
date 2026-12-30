@@ -1471,26 +1471,15 @@ namespace Turismo7
             if (area.Width < 1 || area.Height < 1) return;
             if (pictures.Count == 0) { g.Clear(Dark.Back); return; }
             var picture = pictures[pictureIndex];
-            // FEAT-RT-330: keep the entire signed panorama between the header and Play.
-            if (Equals(picture.Tag, "turismo7-background.png"))
-            {
-                using (var canvas = new LinearGradientBrush(area, Color.FromArgb(34,34,36), Color.FromArgb(12,12,13), 90f))
-                    g.FillRectangle(canvas, area);
-                int top = Math.Min(area.Height / 5, Math.Max(64, settings.Bottom + 10));
-                int bottom = Math.Max(top + 1, play.Top - 40);
-                double fit = Math.Min(area.Width / (double)picture.Width, (bottom - top) / (double)picture.Height);
-                int w = Math.Max(1, (int)Math.Round(fit * picture.Width));
-                int h = Math.Max(1, (int)Math.Round(fit * picture.Height));
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(picture, new Rectangle((area.Width-w)/2, top+(bottom-top-h)/2, w, h),
-                    0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel);
-                return;
-            }
+            // FEAT-RT-330: fill the full home surface, preserving the signed right edge.
+            bool panorama = Equals(picture.Tag, "turismo7-background.png");
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             float scale = Math.Max(area.Width / (float)picture.Width, area.Height / (float)picture.Height);
             float width = picture.Width * scale, height = picture.Height * scale;
             // FEAT-RT-181: keep the foreground cars in frame when a wide window crops the sky.
-            g.DrawImage(picture, (area.Width - width) / 2f, area.Height - height, width, height);
+            float x = panorama ? area.Width - width : (area.Width - width) / 2f;
+            float y = panorama ? (area.Height - height) / 2f : area.Height - height;
+            g.DrawImage(picture, x, y, width, height);
             if (raw) return;
             Color clear = Color.FromArgb(0, Dark.Back), shade = Color.FromArgb(166, Dark.Back);
             using (var fade = new LinearGradientBrush(area, clear, shade, 90f))
@@ -2447,7 +2436,7 @@ namespace Turismo7
             MigrateGt7Serial(); // GAME-004, FEAT-GTS-291: before anything reads either game's settings
             SetAccent(info.Accent, info.AccentHover, info.AccentText);
             Font = Dark.Ui(9.5f);
-            ClientSize = new Size(1280, 760);
+            ClientSize = target == GameKind.GT7 ? new Size(1640, 684) : new Size(1280, 760);
             // FEAT-RT-257: the logical work area can be shorter than 640 at high Windows scale.
             FitLauncherArea(Screen.FromPoint(Cursor.Position).WorkingArea.Size);
             StartPosition = FormStartPosition.CenterScreen;
