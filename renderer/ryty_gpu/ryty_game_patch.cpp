@@ -9842,6 +9842,7 @@ Configure configure_original;
 ApplyConfig apply_original;
 std::mutex configure_lock;
 
+extern "C" void Turismo7BeforeRewards();
 namespace Rewards {
 // GT7RewardRootEvent.setSceneFace loads this stage before drawing the driver.
 // The race organizer can still be active. The widget owns the stage; the script
@@ -9873,12 +9874,17 @@ void SetStage(void* next) { // called with state_lock held
 
 void PS4_SYSV_ABI QueueStage(void* queue, u16 opcode, const char* path, void* callback, u32 id,
                              void* stage) {
+    // Wait outside state_lock and before publishing the resize request.
+    const bool reward = path && IsRewardFile(path);
+    if (reward && stage && active_stage.load(std::memory_order_acquire) != stage)
+        Turismo7BeforeRewards();
     {
         std::scoped_lock lock{state_lock};
         void* current = active_stage.load();
-        if (path && IsRewardFile(path)) {
-            if (current != stage)
+        if (reward) {
+            if (current != stage) {
                 SetStage(stage);
+            }
         } else if (current && current == stage) {
             SetStage(nullptr);
         }

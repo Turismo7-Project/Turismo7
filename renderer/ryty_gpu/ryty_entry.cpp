@@ -1133,6 +1133,19 @@ static bool SerializedMapProtocolAvailable() {
     return version && version() >= 1;
 }
 
+// Snapshot only submitted work. Never flush a recorder from the scene thread.
+extern "C" void Turismo7BeforeRewards() {
+    if (auto* rasterizer = Core::Memory::Instance()->GetRasterizer()) {
+        auto* timeline = rasterizer->GetScheduler().GetWorkSemaphore();
+        const auto tick = timeline->LastSubmittedTick();
+        const bool pending = tick && !timeline->IsFree(tick);
+        if (pending) timeline->Wait(tick);
+        std::fprintf(stderr, "[Turismo7] Rewards GPU fence: submitted=%llu completed=%llu waited=%d\n",
+                     static_cast<unsigned long long>(tick),
+                     static_cast<unsigned long long>(timeline->KnownGpuTick()), int(pending));
+    }
+}
+
 extern "C" __declspec(dllexport) void RytyGpuUnmapMemory(u64 address, u64 size) {
     auto& gate = Common::GuestMappingWritebackGate();
     if (gate.ProtocolAvailable()) gate.BeginUnmap(address, size);
