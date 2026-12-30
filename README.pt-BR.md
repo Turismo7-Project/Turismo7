@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.0.0
+# Turismo7 3.1.0
 
 [Manual](docs/GUIA.md) · [Desempenho](docs/DESEMPENHO.md) · [Shaders](docs/SHADERS.pt-BR.md) · [Online](docs/ONLINE.pt-BR.md)
 
@@ -27,13 +27,17 @@ Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é m
 <!-- FEAT-RT-194 -->
 ## Downloads para Windows x64
 
-**3.0.0 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Windows-x64.zip) · [Guest x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Guest-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+**3.1.0 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-3.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
 
-Use o **Windows x64** para a instalação principal ou o **Guest x64** para entrar como convidado. Confira o SHA-256, faça backup dos saves e extraia o ZIP em uma pasta nova. O jogo não está incluído.
+**Online experimental.** Não há relay público incluído. A partida entre redes diferentes ainda precisa de validação. [Guia do online](https://github.com/Turismo7-Project/Turismo7/blob/v3.1.0/docs/rc310/ONLINE.md)
 
-## Novidades do Turismo7 3.0.0
+Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, faça backup dos saves e extraia em uma pasta nova. O jogo não está incluído.
 
-### Qual perfil gráfico escolher?
+## Novidades do Turismo7 3.1.0
+
+Nova arte do launcher, três idiomas, perfis portáteis de gráficos e controles, Benchmark com percentis e diagnóstico de salas do GT7.
+
+## Qual perfil gráfico escolher?
 
 | Objetivo | Ajuste recomendado |
 | --- | --- |

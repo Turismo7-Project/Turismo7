@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.0.0
+# Turismo7 3.1.0
 
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
@@ -26,13 +26,17 @@
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
-**3.0.0 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Windows-x64.zip) · [Guest x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-3.0.0-Guest-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.0.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.0.0)
+**3.1.0 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-3.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
 
-Choose **Windows x64** for the main installation or **Guest x64** to join as a guest. Check the SHA-256, back up your saves and extract the ZIP to a new folder. Game files are not included.
+**Experimental online play.** No public relay is included. Cross-network racing still needs validation. [Online guide](https://github.com/Turismo7-Project/Turismo7/blob/v3.1.0/docs/rc310/ONLINE.md)
 
-## What’s new in Turismo7 3.0.0
+One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves and extract to a new folder. Game files are not included.
 
-### Which graphics profile should I use?
+## What’s new in Turismo7 3.1.0
+
+New launcher artwork, three languages, portable graphics and input profiles, benchmark percentiles and GT7 lobby diagnostics.
+
+## Which graphics profile should I use?
 
 | Goal | Recommended setting |
 | --- | --- |
