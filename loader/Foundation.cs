@@ -72,6 +72,50 @@ namespace Turismo7
             }
             return clean;
         }
+        static readonly string[] GraphicSwitches={"GPU.fsr_enabled","GPU.fsr3_enabled","GPU.dlss_enabled","GPU.rcas_enabled","GPU.screen_stretch","GPU.framegen_enabled","GPU.dlssg_enabled"};
+        static readonly string[] Shapes={"auto","16:9","16:10","4:3","21:9","32:9"};
+        internal static string GraphicsJson(Map config){
+            var data=Capture(config).Where(x=>x.Key.StartsWith("GPU.")).ToDictionary(x=>x.Key,x=>x.Value);
+            foreach(string k in GraphicSwitches){
+                var value=Get(config,k);
+                data[k]=value is bool?value:(object)(k=="GPU.fsr3_enabled" || k=="GPU.rcas_enabled");
+            }
+            var shape=Get(config,"GPU.screen_aspect") as string;
+            data["GPU.screen_aspect"]=Shapes.Contains(shape)?shape:"auto";
+            return Json(new {format="Turismo7.Graphics.1",values=data});
+        }
+        internal static Map GraphicsRead(string text){
+            var obj=new JavaScriptSerializer{MaxJsonLength=8192,RecursionLimit=5}.DeserializeObject(text) as Map;
+            if(obj==null)throw new InvalidDataException("Turismo7.Graphics.1");
+            if(obj.ContainsKey("schema")){
+                var old=Parse(text).Where(x=>x.Key.StartsWith("GPU.")).ToDictionary(x=>x.Key,x=>x.Value);
+                if(old.Count==0)throw new InvalidDataException("GPU");
+                return old;
+            }
+            if(obj.Count!=2 || !obj.ContainsKey("format") || !Equals(obj["format"],"Turismo7.Graphics.1"))
+                throw new InvalidDataException("Turismo7.Graphics.1");
+            var values=obj["values"] as Map;
+            if(values==null || values.Count==0)throw new InvalidDataException("GPU");
+            foreach(var kv in values){
+                if(!kv.Key.StartsWith("GPU.") || !(Accepted(kv.Key,kv.Value) ||
+                    (GraphicSwitches.Contains(kv.Key) && kv.Value is bool) ||
+                    (kv.Key=="GPU.screen_aspect" && Shapes.Contains(kv.Value as string))))
+                    throw new InvalidDataException(kv.Key);
+            }
+            if(Equals(values.ContainsKey("GPU.framegen_enabled")?values["GPU.framegen_enabled"]:null,true)
+                && Equals(values.ContainsKey("GPU.dlssg_enabled")?values["GPU.dlssg_enabled"]:null,true))
+                throw new InvalidDataException("DLSS-G + FSR-G");
+            return values;
+        }
+        internal static void ApplyGraphics(Map config,string text){
+            var values=GraphicsRead(text);
+            if(!values.ContainsKey("GPU.t7_profile"))values["GPU.t7_profile"]=5;
+            if(Equals(values.ContainsKey("GPU.dlss_enabled")?values["GPU.dlss_enabled"]:Get(config,"GPU.dlss_enabled"),true)
+                && Equals(values.ContainsKey("GPU.fsr_enabled")?values["GPU.fsr_enabled"]:Get(config,"GPU.fsr_enabled"),true))
+                throw new InvalidDataException("DLSS + FSR");
+            Merge(config,values);
+        }
+
         internal static string Pack(Map values) {
             string text=Json(new {schema=1,values=values});
             Parse(text);

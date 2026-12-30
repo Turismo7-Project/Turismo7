@@ -2420,6 +2420,26 @@ namespace Turismo7
                 LoaderForm.WriteBenchmark(sessionFile,0,0,"test");
                 string mix=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt")).Replace(',', '.');
                 Check(mix.Contains("50.00") && mix.Contains("* 2 frames"),"T7 race gate survives false demo and ignores transitions");
+                w310.Choose(Wheel.Role.Pedals,"046d:c294");
+                w310.Rows[0].Source="JOYAXIS:3";w310.Rows[0].Invert=true;
+                var rigText=w310.ExportRig();
+                var imported=Wheel.ParseRig(rigText,lab310,GameInfo.GT7);
+                Check(imported.Rotation==1080 && imported.Gain==77 && imported.ChoiceOf(Wheel.Role.Pedals)=="046d:c294" && imported.Rows[0].Invert && imported.Rows[0].Source=="JOYAXIS:3","JSON wheel roundtrip");
+                bool reject=false;
+                try{Wheel.ParseRig(rigText.Replace("JOYAXIS:3","JOYAXIS:3\\nkey=bad"),lab310,GameInfo.GT7);}catch(InvalidDataException){reject=true;}
+                Check(reject,"Reject injected wheel data");
+                var sample=new Dictionary<string,object>();
+                PortableProfile.Merge(sample,new Dictionary<string,object>{{"GPU.t7_profile",7},{"GPU.fsr_enabled",true},{"GPU.screen_aspect","21:9"},{"GPU.native_resolution","2560x1080"},{"GPU.shadow_map_size","4096"},{"Account.secret","private"}});
+                string payload=PortableProfile.GraphicsJson(sample);
+                var restored310=new Dictionary<string,object>();
+                PortableProfile.Merge(restored310,new Dictionary<string,object>{{"GPU.dlss_enabled",true}});
+                PortableProfile.ApplyGraphics(restored310,payload);
+                Check(Equals(PortableProfile.Get(restored310,"GPU.dlss_enabled"),false),"Import disables previous reconstruction");
+                Check(!payload.Contains("private") && Equals(PortableProfile.Get(restored310,"GPU.t7_profile"),7) && Equals(PortableProfile.Get(restored310,"GPU.native_resolution"),"2560x1080") && Equals(PortableProfile.Get(restored310,"GPU.fsr_enabled"),true),"Graphics JSON roundtrip");
+                reject=false;
+                try{PortableProfile.ApplyGraphics(restored310,payload.Replace("GPU.t7_profile","Account.secret"));}catch(InvalidDataException){reject=true;}
+                Check(reject,"Reject unrelated settings");
+                Console.WriteLine("PASS Preview 2 wheel and graphics JSON export/import, filtering and invalid inputs");
                 if(args.Contains("--preview310")){Console.WriteLine("PASS Preview 310 benchmark, wheel, network history, profiles");return 0;}
                 // DIAG-RT-201, FEAT-RT-202: simulated adapters exercise selection only.
                 var adapters=new List<VulkanDevice>();

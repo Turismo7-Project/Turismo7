@@ -861,6 +861,52 @@ namespace Turismo7
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
+        internal string ExportRig()
+        {
+            return PortableProfile.Json(new {
+                format="Turismo7.Wheel.1", Rotation, Gain, Damping, Detail, Smoothing,
+                PedalDeadzone, Present, InvertForces, PadIsWheel, RestartForce,
+                Device=Choice, Pedals=ChoiceOf(Role.Pedals), Shifter=ChoiceOf(Role.Shifter),
+                bindings=Rows.ToDictionary(r=>r.Action,r=>new object[]{r.Source,r.Invert,r.DeviceName})
+            });
+        }
+
+        internal static Wheel ParseRig(string text,string root,GameInfo game)
+        {
+            var doc=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=65536,RecursionLimit=6}
+                .DeserializeObject(text) as Dictionary<string,object>;
+            if(doc==null || doc.Count!=15 || !doc.ContainsKey("format") || !Equals(doc["format"],"Turismo7.Wheel.1"))
+                throw new InvalidDataException("Turismo7.Wheel.1");
+            Func<string,int,int,int> number=(key,min,max)=>{
+                if(!(doc[key] is int) || (int)doc[key]<min || (int)doc[key]>max)throw new InvalidDataException(key);
+                return (int)doc[key];
+            };
+            var w=new Wheel(root,game);
+            foreach(Role role in Enum.GetValues(typeof(Role))){
+                var id=doc[role.ToString()] as string;
+                if(id==null || id!=CleanId(id))throw new InvalidDataException(role.ToString());
+                w.Choose(role,id);
+            }
+            w.Rotation=number("Rotation",90,2880); w.Gain=number("Gain",0,200);
+            w.Damping=number("Damping",0,100); w.Detail=number("Detail",0,200);
+            w.Smoothing=number("Smoothing",0,100); w.PedalDeadzone=number("PedalDeadzone",0,20);
+            w.Present=number("Present",0,PresentIds.Length-1);
+            w.InvertForces=(bool)doc["InvertForces"]; w.PadIsWheel=(bool)doc["PadIsWheel"]; w.RestartForce=(bool)doc["RestartForce"];
+            var map=doc["bindings"] as Dictionary<string,object>;
+            if(map==null || map.Count!=w.Rows.Length)throw new InvalidDataException("bindings");
+            foreach(var row in w.Rows){
+                var fields=map[row.Action] as object[];
+                if(fields==null || fields.Length!=3 || !(fields[1] is bool))throw new InvalidDataException(row.Action);
+                string source=fields[0] as string,device=fields[2] as string;
+                if(fields[0]!=null && (source==null || !System.Text.RegularExpressions.Regex.IsMatch(source,@"\A(?:JOY(?:AXIS|BUTTON):[0-9]{1,4}|JOYHAT:(?:UP|RIGHT|DOWN|LEFT))\z")))
+                    throw new InvalidDataException(row.Action);
+                if(fields[2]!=null && (device==null || device.Length>256 || device.Any(char.IsControl)))
+                    throw new InvalidDataException(row.Action);
+                row.Source=source;row.Invert=(bool)fields[1];row.DeviceName=device;
+            }
+            return w;
+        }
+
         internal void ApplyRig(Wheel from)
         {
             foreach(Role role in Enum.GetValues(typeof(Role))) Choose(role,from.ChoiceOf(role));

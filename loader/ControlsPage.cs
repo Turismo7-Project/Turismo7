@@ -2005,6 +2005,28 @@ namespace Turismo7
                 if(form!=null) form.BeginInvoke(new Action(form.ReloadRig));
             });};
             to.Controls.Add(new SettingRow("Turismo7 · "+T("Wheel"),bar));
+            var io=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
+            var importRig=new Button{Text=T("Import"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            var exportRig=new Button{Text=T("Export"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            io.Controls.AddRange(new Control[]{importRig,exportRig});
+            to.Controls.Add(new SettingRow("Turismo7 · JSON",io));
+            exportRig.Click+=delegate{Try(()=>{
+                using(var pick=new SaveFileDialog{Filter="Turismo7 |*.json",FileName="Turismo7-Wheel.json",DefaultExt="json",RestoreDirectory=true})
+                    if(pick.ShowDialog(this)==DialogResult.OK)PortableProfile.Write(pick.FileName,wheel.ExportRig());
+            });};
+            importRig.Click+=delegate{Try(()=>{
+                using(var pick=new OpenFileDialog{Filter="Turismo7 |*.json",RestoreDirectory=true}){
+                    if(pick.ShowDialog(this)!=DialogResult.OK)return;
+                    if(new System.IO.FileInfo(pick.FileName).Length>65536)throw new System.IO.InvalidDataException("64 KiB");
+                    var incoming=Wheel.ParseRig(System.IO.File.ReadAllText(pick.FileName),rigHome,game);
+                    if(MessageBox.Show(this,importRig.Text+" · "+pick.SafeFileName+"?\n"+incoming.Rotation+"° · FFB "+incoming.Gain+"%","Turismo7",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                    var previous=Wheel.ParseRig(wheel.ExportRig(),rigHome,game);
+                    PortableProfile.Write(System.IO.Path.Combine(rigHome,"BeforeImport-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".json"),previous.ExportRig());
+                    try{wheel.ApplyRig(incoming);}catch{wheel.ApplyRig(previous);throw;}
+                    var owner=FindForm() as LoaderForm;
+                    if(owner!=null)owner.BeginInvoke(new Action(owner.ReloadRig));
+                }
+            });};
             AddPicker(to, Wheel.Role.Device, "My wheel is");
             to.Controls.Add(new SettingRow("Rotation", WheelSlider(90, 2880, 10, (char)0xB0 + "", () => wheel.Rotation, v => wheel.Rotation = v)));
             to.Controls.Add(Note("Degrees, as set in your wheel's software."));

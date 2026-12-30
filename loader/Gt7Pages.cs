@@ -937,6 +937,32 @@ namespace Turismo7
             var bench=new Button{Text="Turismo7 Benchmark",Width=250,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
             bench.Click+=delegate {try {ShowBenchmark();}catch(Exception ex){MessageBox.Show(ex.Message);}};
             box.Controls.Add(bench);
+            var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
+            var importImage=new Button{Text=LocalText("Import","Importar"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            var exportImage=new Button{Text=LocalText("Export","Exportar"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            actions.Controls.AddRange(new Control[]{importImage,exportImage});
+            box.Controls.Add(new SettingRow("Turismo7 · JSON",actions));
+            exportImage.Click+=delegate{
+                try{
+                    using(var pick=new SaveFileDialog{Filter="Turismo7 |*.json",FileName="Turismo7-Graphics.json",DefaultExt="json",RestoreDirectory=true})
+                        if(pick.ShowDialog(this)==DialogResult.OK)PortableProfile.Write(pick.FileName,PortableProfile.GraphicsJson(LoadConfig()));
+                }catch(Exception ex){MessageBox.Show(this,ex.Message);}
+            };
+            importImage.Click+=delegate{
+                try{
+                    using(var pick=new OpenFileDialog{Filter="Turismo7 |*.json",RestoreDirectory=true}){
+                        if(pick.ShowDialog(this)!=DialogResult.OK)return;
+                        if(new FileInfo(pick.FileName).Length>8192)throw new InvalidDataException("8 KiB");
+                        var config=LoadConfig();
+                        string old=PortableProfile.GraphicsJson(config);
+                        PortableProfile.ApplyGraphics(config,File.ReadAllText(pick.FileName));
+                        if(MessageBox.Show(this,importImage.Text+" · "+pick.SafeFileName+"?","Turismo7",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)return;
+                        PortableProfile.Write(Path.Combine(root,"launcher","Graphics","BeforeImport-"+DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".json"),old);
+                        PortableProfile.Write(ConfigPath,PortableProfile.Json(config));
+                        BeginInvoke((Action)delegate{BuildPages();ShowSettings("Graphics",false);});
+                    }
+                }catch(Exception ex){MessageBox.Show(this,ex.Message);}
+            };
             var detail=new DarkComboBox {Name="t7_detail",Width=250,DropDownStyle=ComboBoxStyle.DropDownList};
             detail.Items.AddRange(new[]{"Off","On"});
             detail.SelectedIndex=ReadSetting("GPU","t7_detail",false)?1:0;
