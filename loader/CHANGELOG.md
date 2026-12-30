@@ -9,7 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
-## 3.1.0 - RC1 · Local validation only
+## 3.1.0 - 2026-12-30
+
+Online remains experimental. Includes authenticated GT7 room search diagnostics and optional relay configuration. No public relay included.
 
 Unified host and guest, named profiles and portable presets, three launcher languages,
 session and race metrics, updated graphics presets, and protected profile backups.

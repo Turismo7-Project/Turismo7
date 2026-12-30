@@ -17,7 +17,7 @@ namespace Turismo7.Lan
 {
     static class Wire
     {
-        internal const string Release="3.1.0-rc.3";
+        internal const string Release="3.1.0";
         internal const int Port = 17892;
         internal static bool Private(IPAddress a)
         {

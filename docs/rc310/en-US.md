@@ -1,6 +1,6 @@
-# Turismo7 3.1.0 RC2 · Validation guide
+# Turismo7 3.1.0 · Windows x64
 
-**Local testing on Windows x64.** The public version remains 3.0.0. This candidate awaits acceptance testing.
+**Online play is experimental. No public relay included.**
 
 ## Setup and recovery
 
@@ -25,18 +25,20 @@ The report in launcher/Benchmark measures distinct game frames, excluding frame 
 
 ## Online, content and support
 
-In Online, host a game and create a private invitation. The guest should use the same RC and game version and join by invitation. Keep the code private. Check connectivity and latency, open the in-game lobby, create a room and check its visibility on the other PC. Remove incompatible filters. Test joining, starting, traffic, reconnecting and closing. Launcher connectivity does not confirm room visibility. Testing across networks is pending.
+In Online, host a game and create a private invitation. The guest should use the same Turismo7 release and game version and join by invitation. Keep the code private. Check connectivity and latency, open the in-game lobby, create a room and check its visibility on the other PC. Remove incompatible filters. Test joining, starting, traffic, reconnecting and closing. Launcher connectivity does not confirm room visibility. Testing across networks is pending.
 
 The unavailable store returns cancellation. No purchase, authorization or paid credits are generated. Use Power Pack only with authorized content. Sophy requires your own compatible files. Sophy 3.0 and Power Pack progression await validation. For black screens, shader failures or device loss, retain stdout.log, stderr.log, setup.log and the CSV before restarting. Note track, vehicle, time and last action.
 
 ## Changes and limits
 
-Unified Windows and guest package, portable profiles, persistence improvements, Benchmark, three languages and session recovery. RC2 protects profile folders, reduces telemetry flush frequency and adds spike analysis. Gameplay, services, physical peripherals and performance still need acceptance tests. See AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md and licenses for credits and licensing.
+Unified Windows and guest package, portable profiles, persistence improvements, Benchmark, three languages and session recovery. 3.1.0 protects profile folders, reduces telemetry flush frequency and adds spike analysis. Gameplay, services, physical peripherals and performance still need acceptance tests. See AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md and licenses for credits and licensing.
 
 ```powershell
 powershell.exe -NoProfile -File .\tools\validation\Monitor-RC.ps1
 ```
 
-## RC2
+## 3.1.0
 
 Automatic limits preload workers by CPU and local GPU memory. Reports include P50, P95, P99, 0.1% Low and spikes above 100 ms. With -Hardware, process dedicated memory depends on Windows counters. Blank readings mean unavailable.
+
+[Online](ONLINE.md)

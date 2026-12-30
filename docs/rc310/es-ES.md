@@ -1,6 +1,6 @@
-# Turismo7 3.1.0 RC2 · Guía de validación
+# Turismo7 3.1.0 · Windows x64
 
-**Pruebas locales en Windows x64.** La versión pública sigue siendo la 3.0.0. Esta candidata aún requiere validación práctica.
+**Multijugador experimental. No se incluye un relay público.**
 
 ## Instalación y recuperación
 
@@ -25,18 +25,20 @@ El informe de launcher/Benchmark mide fotogramas distintos del juego sin contar 
 
 ## Online, contenido y asistencia
 
-En Online, aloja una partida y crea una invitación privada. El invitado debe usar la misma RC y versión del juego y unirse mediante invitación. Mantén el código en privado. Comprueba conexión y latencia, abre el lobby del juego, crea una sala y confirma su visibilidad en el otro PC. Retira filtros incompatibles. Prueba entrada, salida de carrera, tráfico, reconexión y cierre. La conexión del lanzador no confirma la visibilidad de la sala. Falta probar entre redes.
+En Online, aloja una partida y crea una invitación privada. El invitado debe usar la misma versión de Turismo7 y versión del juego y unirse mediante invitación. Mantén el código en privado. Comprueba conexión y latencia, abre el lobby del juego, crea una sala y confirma su visibilidad en el otro PC. Retira filtros incompatibles. Prueba entrada, salida de carrera, tráfico, reconexión y cierre. La conexión del lanzador no confirma la visibilidad de la sala. Falta probar entre redes.
 
 La tienda no disponible devuelve una cancelación. No se generan compras, autorizaciones ni créditos de pago. Usa Power Pack solo con contenido autorizado. Sophy requiere tus propios archivos compatibles. Faltan pruebas de Sophy 3.0 y del progreso de Power Pack. Ante pantalla negra, fallo de shaders o pérdida del dispositivo, conserva stdout.log, stderr.log, setup.log y CSV antes de reiniciar. Anota circuito, coche, hora y última acción.
 
 ## Novedades y límites
 
-Paquete unificado de Windows e invitado, perfiles portátiles, mejoras de persistencia, Benchmark, tres idiomas y recuperación de sesión. RC2 protege los perfiles, reduce la frecuencia de escritura de telemetría y analiza picos. Juego, servicios, periféricos físicos y rendimiento aún requieren validación. Consulta AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md y licenses para créditos y licencias.
+Paquete unificado de Windows e invitado, perfiles portátiles, mejoras de persistencia, Benchmark, tres idiomas y recuperación de sesión. 3.1.0 protege los perfiles, reduce la frecuencia de escritura de telemetría y analiza picos. Juego, servicios, periféricos físicos y rendimiento aún requieren validación. Consulta AUTHORS.md, LICENSE, THIRD_PARTY_NOTICES.md y licenses para créditos y licencias.
 
 ```powershell
 powershell.exe -NoProfile -File .\tools\validation\Monitor-RC.ps1
 ```
 
-## RC2
+## 3.1.0
 
 El perfil Automático limita los hilos de precarga según CPU y memoria local de GPU. El informe incluye P50, P95, P99, 0,1% Low y picos superiores a 100 ms. Con -Hardware, la memoria dedicada del proceso depende de los contadores de Windows. Los campos vacíos indican datos no disponibles.
+
+[Online](ONLINE.md)
