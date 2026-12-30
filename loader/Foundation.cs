@@ -74,12 +74,24 @@ namespace Turismo7
         }
         static readonly string[] GraphicSwitches={"GPU.fsr_enabled","GPU.fsr3_enabled","GPU.dlss_enabled","GPU.rcas_enabled","GPU.screen_stretch","GPU.framegen_enabled","GPU.dlssg_enabled"};
         static readonly string[] Shapes={"auto","16:9","16:10","4:3","21:9","32:9"};
+        internal static readonly string[] ViewOptions={"GPU.full_screen","GPU.full_screen_mode","GPU.window_width","GPU.window_height","GPU.race_fps_lock","GPU.hdr_allowed"};
+        static bool ValidView(string key,object value){
+            switch(key){
+                case "GPU.full_screen":case "GPU.hdr_allowed":return value is bool;
+                case "GPU.full_screen_mode":return new[]{"Windowed","Borderless","Fullscreen"}.Contains(value as string);
+                case "GPU.window_width":return value is int && (int)value>=320 && (int)value<=7680;
+                case "GPU.window_height":return value is int && (int)value>=200 && (int)value<=4320;
+                case "GPU.race_fps_lock":return value is int && LoaderForm.OfferedRaceFrameRate(value)==(int)value;
+                default:return false;
+            }
+        }
         internal static string GraphicsJson(Map config){
             var data=Capture(config).Where(x=>x.Key.StartsWith("GPU.")).ToDictionary(x=>x.Key,x=>x.Value);
             foreach(string k in GraphicSwitches){
                 var value=Get(config,k);
                 data[k]=value is bool?value:(object)(k=="GPU.fsr3_enabled" || k=="GPU.rcas_enabled");
             }
+            foreach(var key in ViewOptions)if(ValidView(key,Get(config,key)))data[key]=Get(config,key);
             var shape=Get(config,"GPU.screen_aspect") as string;
             data["GPU.screen_aspect"]=Shapes.Contains(shape)?shape:"auto";
             return Json(new {format="Turismo7.Graphics.1",values=data});
@@ -97,7 +109,7 @@ namespace Turismo7
             var values=obj["values"] as Map;
             if(values==null || values.Count==0)throw new InvalidDataException("GPU");
             foreach(var kv in values){
-                if(!kv.Key.StartsWith("GPU.") || !(Accepted(kv.Key,kv.Value) ||
+                if(!kv.Key.StartsWith("GPU.") || !(Accepted(kv.Key,kv.Value) || ValidView(kv.Key,kv.Value) ||
                     (GraphicSwitches.Contains(kv.Key) && kv.Value is bool) ||
                     (kv.Key=="GPU.screen_aspect" && Shapes.Contains(kv.Value as string))))
                     throw new InvalidDataException(kv.Key);
@@ -1334,5 +1346,248 @@ namespace Turismo7
                 "Abra Compatibilidade para conferir os componentes e a última execução monitorada."));
             return report.ToString();
         }
+    }
+}
+
+namespace Turismo7 {
+    // Only the four named sections are portable. No arbitrary paths, environment or credentials.
+    internal static class T7Profiles {
+        internal static readonly string[] Sections={"Controller","Keyboard","Wheel","Graphics","All"};
+        internal static string Folder(string root,GameInfo game,int scope){
+            return Path.Combine(root,"launcher","Turismo7Profiles",game.TitleId,Sections[scope]);
+        }
+        static bool Has(int scope,int i){return scope==4 || scope==i;}
+        static Map Config(string file){
+            return File.Exists(file)?new JavaScriptSerializer().Deserialize<Map>(File.ReadAllText(file)):new Map();
+        }
+        static Map AsMap(object value){
+            var m=value as Map;
+            if(m==null)throw new InvalidDataException("Turismo7 JSON");
+            return m;
+        }
+        static Map Decode(string text){
+            return AsMap(new JavaScriptSerializer{MaxJsonLength=262144,RecursionLimit=12}.DeserializeObject(text));
+        }
+        static int Number(object v,int lo,int hi){
+            if(!(v is int)||(int)v<lo||(int)v>hi)throw new InvalidDataException("Turismo7 · "+lo+" – "+hi);
+            return (int)v;
+        }
+        internal static string Capture(string root,GameInfo game,int scope,bool defaults=false){
+            string src=defaults?Path.Combine(root,"launcher",Guid.NewGuid().ToString("N")):root;
+            var b=new Bindings(src);
+            var data=new Map();
+            if(Has(scope,0)){
+                var pad=new Map();
+                foreach(var r in Bindings.Rows)if(!r.KeyboardOnly)pad[r.Output]=b.PadOf(r.Output);
+                var feedback=new Map();
+                foreach(var k in SharedControls.Keys)if(k!="keyboard_player")feedback[k]=SharedControls.ReadInt(src,k,100);
+                data["Controller"]=new {buttons=pad,feedback=feedback,zones=new[]{b.LeftDeadzone,b.RightDeadzone,b.L2Deadzone,b.R2Deadzone}};
+            }
+            if(Has(scope,1)){
+                var keys=new Map();
+                foreach(var r in Bindings.Rows)if(!r.ControllerOnly)keys[r.Output]=new[]{b.KeyOf(r.Output,0),b.KeyOf(r.Output,1)};
+                data["Keyboard"]=new {player=SharedControls.ReadInt(src,"keyboard_player",1),keys=keys};
+            }
+            if(Has(scope,2))data["Wheel"]=Decode(new Wheel(src,game).ExportRig());
+            if(Has(scope,3)){
+                var cfg=Config(game.ConfigPath(src));
+                if(defaults)PortableProfile.Merge(cfg,LoaderForm.DefaultProfileGraphics(root));
+                data["Graphics"]=Decode(PortableProfile.GraphicsJson(cfg));
+            }
+            return PortableProfile.Json(new {format="Turismo7.Profiles.1",game=game.TitleId,scope=Sections[scope],settings=data});
+        }
+        static string Input(object obj,bool pad){
+            if(obj==null)return null;
+            var key=obj as string;
+            if(key==null || !(pad?(Bindings.PadButtons.Contains(key)||Bindings.PadAxes.Contains(key)):Bindings.Keys.Contains(key)))
+                throw new InvalidDataException("Turismo7 · "+key);
+            return key;
+        }
+        internal static void Apply(string root,GameInfo game,int scope,string text,bool checkOnly=false){
+            var doc=Decode(text);
+            // Also accept individual exports from Preview 2.
+            if(scope==2 && doc.ContainsKey("format") && Equals(doc["format"],"Turismo7.Wheel.1"))
+                doc=new Map{{"format","Turismo7.Profiles.1"},{"scope","Wheel"},{"game",game.TitleId},{"settings",new Map{{"Wheel",doc}}}};
+            if(scope==3 && (doc.ContainsKey("schema") || (doc.ContainsKey("format") && Equals(doc["format"],"Turismo7.Graphics.1"))))
+                doc=new Map{{"format","Turismo7.Profiles.1"},{"scope","Graphics"},{"game",game.TitleId},{"settings",new Map{{"Graphics",doc}}}};
+            if(doc.Count!=4 || !Equals(doc["format"],"Turismo7.Profiles.1") || !Equals(doc["game"],game.TitleId) ||
+                !Equals(doc["scope"],Sections[scope]))throw new InvalidDataException("Turismo7 · "+Sections[scope]);
+            var data=AsMap(doc["settings"]);
+            if(data.Count!=(scope==4?4:1))throw new InvalidDataException("Turismo7 JSON");
+            var b=new Bindings(root);
+            string shared=SharedControls.PathOf(root),gpu=game.ConfigPath(root);
+            var input=(Has(scope,0)||Has(scope,1))?Config(shared):new Map();
+            int player=SharedControls.ReadInt(root,"keyboard_player",1);
+            Wheel rig=null;
+            Map graphics=null;
+            var files=new List<string>();
+            if(Has(scope,0)){
+                var pad=AsMap(data["Controller"]);
+                var buttons=AsMap(pad["buttons"]);var felt=AsMap(pad["feedback"]);
+                var zones=pad["zones"] as object[];
+                if(pad.Count!=3 || zones==null || zones.Length!=4 || buttons.Count!=Bindings.Rows.Where(r=>!r.KeyboardOnly).Select(r=>r.Output).Distinct().Count() ||
+                    felt.Count!=SharedControls.Keys.Distinct().Count()-1)throw new InvalidDataException("Controller");
+                b.LeftDeadzone=Number(zones[0],1,127);b.RightDeadzone=Number(zones[1],1,127);
+                b.L2Deadzone=Number(zones[2],1,127);b.R2Deadzone=Number(zones[3],1,127);
+                foreach(var r in Bindings.Rows)if(!r.KeyboardOnly)b.SetPad(r.Output,Input(buttons[r.Output],true));
+                foreach(string k in SharedControls.Keys)if(k!="keyboard_player")
+                    PortableProfile.Merge(input,new Map{{"Input."+k,Number(felt[k],0,200)}});
+            }
+            if(Has(scope,1)){
+                var kb=AsMap(data["Keyboard"]);var keys=AsMap(kb["keys"]);
+                player=Number(kb["player"],1,PortsForm.Players);
+                PortableProfile.Merge(input,new Map{{"Input.keyboard_player",player}});
+                if(kb.Count!=2 || keys.Count!=Bindings.Rows.Where(r=>!r.ControllerOnly).Select(r=>r.Output).Distinct().Count())throw new InvalidDataException("Keyboard");
+                b.Key.Clear();
+                foreach(var r in Bindings.Rows)if(!r.ControllerOnly){
+                    var pair=keys[r.Output] as object[];
+                    if(pair==null || pair.Length!=2)throw new InvalidDataException(r.Output);
+                    for(int i=0;i<2;i++)b.SetKey(r.Output,i,Input(pair[i],false));
+                }
+            }
+            if(Has(scope,0)||Has(scope,1)){
+                files.Add(shared);files.Add(Path.Combine(root,"user","input_config","default.ini"));
+            }
+            if(Has(scope,2)){
+                rig=Wheel.ParseRig(PortableProfile.Json(data["Wheel"]),root,game);
+                files.Add(Wheel.SettingsPath(root,game));files.Add(Path.Combine(root,"ryty-input.ini"));
+            }
+            if(Has(scope,3)){
+                graphics=Config(gpu);
+                var incoming=PortableProfile.Json(data["Graphics"]);
+                PortableProfile.GraphicsRead(incoming);
+                foreach(var key in PortableProfile.Rules.Keys.Where(k=>k.StartsWith("GPU.")).Concat(PortableProfile.ViewOptions))
+                    PortableProfile.Merge(graphics,new Map{{key,null}});
+                PortableProfile.Merge(graphics,new Map{{"GPU.native_4k",null}});
+                PortableProfile.ApplyGraphics(graphics,incoming);
+                files.Add(gpu);
+            }
+            if(checkOnly)return;
+            var old=files.ToDictionary(k=>k,k=>File.Exists(k)?File.ReadAllBytes(k):null);
+            var backup=Path.Combine(Folder(root,game,scope),"Previous",DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".json");
+            PortableProfile.Write(backup,Capture(root,game,scope));
+            try{
+                if(Has(scope,0)||Has(scope,1)){b.Save(player);PortableProfile.Write(shared,PortableProfile.Json(input));}
+                if(rig!=null)new Wheel(root,game).ApplyRig(rig);
+                if(graphics!=null)PortableProfile.Write(gpu,PortableProfile.Json(graphics));
+            }catch(Exception failure){
+                var errors=new List<Exception>{failure};
+                foreach(var f in old)try{
+                    if(f.Value==null)File.Delete(f.Key);else File.WriteAllBytes(f.Key,f.Value);
+                }catch(Exception ex){errors.Add(ex);}
+                throw new AggregateException(errors);
+            }
+        }
+    }
+
+    partial class LoaderForm {
+        internal static Map DefaultProfileGraphics(string directory){
+            bool light=NeedsLightDefaults(PreviewAdapter(directory),Environment.ProcessorCount);
+            var values=FirstGraphics(light);
+            if(!light)foreach(var item in PreviewValues(0,k=>null,directory))values[item.Key]=item.Value;
+            return values;
+        }
+
+        internal static Button ProfileButton(int index,Func<string,string> translate){
+            var button=new Button{Name="T7Profiles"+index,Text=translate("Manage profiles"),AutoSize=true,
+                MinimumSize=new Size(210,34),FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
+            button.FlatAppearance.BorderColor=Dark.ButtonHover;
+            button.Click+=delegate{
+                var owner=button.FindForm() as LoaderForm;
+                if(owner!=null)try{owner.ManageProfiles(index);}catch(Exception ex){MessageBox.Show(owner,ex.Message,LauncherVersion.Product);}
+            };
+            return button;
+        }
+        void ManageProfiles(int page){
+            Func<string,string,string,string> L=(en,pt,es)=>state.Language==LauncherText.Portuguese?pt:state.Language==LauncherText.Spanish?es:en;
+            var title=L("Manage profiles","Gerenciar perfis","Gestionar perfiles");
+            var tabs=new[]{L("Controller","Controle","Mando"),L("Keyboard","Teclado","Teclado"),L("Wheel and pedals","Volante e pedais","Volante y pedales"),L("Graphics","Gráficos","Gráficos"),L("All four categories","Todas as quatro categorias","Las cuatro categorías")};
+            using(var win=new Form{Text="Turismo7  /  "+title,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(620,454),BackColor=Dark.Panel,ForeColor=Color.White,Font=new Font("Segoe UI",10f),AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+                var scope=new DarkComboBox{Left=24,Top=58,Width=350,DropDownStyle=ComboBoxStyle.DropDownList};
+                scope.Items.AddRange(tabs);
+                var list=new ListBox{Left=24,Top=100,Width=572,Height=139,BorderStyle=BorderStyle.None,BackColor=Dark.Field,ForeColor=Color.White,IntegralHeight=false};
+                var name=new TextBox{Left=24,Top=252,Width=350,MaxLength=60,BackColor=Dark.Field,ForeColor=Color.White};
+                var status=new Label{Left=24,Top=390,Width=572,Height=58,ForeColor=Dark.DimText};
+                win.Controls.AddRange(new Control[]{new Label{Left=24,Top=18,Width=570,Height=30,Text="TURISMO7    /    "+title,Font=new Font("Segoe UI",13,FontStyle.Bold)},scope,list,name,status});
+                Func<int> current=()=>scope.SelectedIndex;
+                Func<string> folder=()=>T7Profiles.Folder(root,info,current());
+                Func<string,string> path=n=>Path.Combine(folder(),"T7-"+n+".json");
+                Func<string> selected=()=>{
+                    if(list.SelectedIndex<0)throw new InvalidDataException(L("Select a profile.","Selecione um perfil.","Selecciona un perfil."));
+                    return path((string)list.SelectedItem);
+                };
+                Action refresh=()=>{
+                    list.Items.Clear();name.Clear();
+                    if(Directory.Exists(folder()))foreach(var f in Directory.GetFiles(folder(),"T7-*.json").OrderBy(x=>x))
+                        list.Items.Add(Path.GetFileNameWithoutExtension(f).Substring(3));
+                    status.Text=L("Auto-save is on. Named profiles are snapshots. Export uses your current settings.",
+                        "Salvamento automático ativo. Perfis guardam uma cópia. Exportar usa os ajustes atuais.",
+                        "Guardado automático activo. Los perfiles son copias. Exportar usa los ajustes actuales.");
+                };
+                scope.SelectedIndexChanged+=delegate{refresh();};
+                list.SelectedIndexChanged+=delegate{if(list.SelectedItem!=null)name.Text=(string)list.SelectedItem;};
+                scope.SelectedIndex=page;
+                Func<string,bool> confirm=q=>MessageBox.Show(win,q,title,MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+                Func<bool,string> capture=defaults=>{
+                    string text=T7Profiles.Capture(root,info,current(),defaults);
+                    T7Profiles.Apply(root,info,current(),text,true);
+                    return text;
+                };
+                bool changed=false;
+                Action<string,string> apply=(text,label)=>{
+                    if(ThreadSafeRunning())throw new InvalidOperationException(L("Close the game first.","Feche o jogo primeiro.","Cierra el juego primero."));
+                    T7Profiles.Apply(root,info,current(),text,true);
+                    if(!confirm(label+" · "+tabs[current()]+"?\n"+L("A backup will be saved first.","Uma cópia de segurança será salva antes.","Se guardará una copia de seguridad.")))return;
+                    T7Profiles.Apply(root,info,current(),text);
+                    changed=true;win.Close();
+                };
+                Action<string,int,int,int,Action> add=(label,x,y,w,run)=>{
+                    var b=new Button{Text=label,Left=x,Top=y,Width=w,Height=36,BackColor=Dark.Field,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+                    b.FlatAppearance.BorderColor=Dark.ButtonHover;
+                    b.Click+=delegate{try{run();}catch(Exception ex){MessageBox.Show(win,ex.Message,title,MessageBoxButtons.OK,MessageBoxIcon.Warning);}};
+                    win.Controls.Add(b);
+                };
+                add(L("All settings","Todas as configurações","Todos los ajustes"),386,52,210,()=>scope.SelectedIndex=4);
+                add(L("Save as","Salvar como","Guardar como"),386,247,210,()=>{
+                    string n=name.Text.Trim();
+                    if(n.Length==0 || n.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || n.EndsWith("."))throw new InvalidDataException(L("Enter a valid name.","Digite um nome válido.","Escribe un nombre válido."));
+                    if(File.Exists(path(n))&&!confirm(L("Overwrite","Substituir","Reemplazar")+" "+n+"?"))return;
+                    PortableProfile.Write(path(n),capture(false));refresh();list.SelectedItem=n;
+                    status.Text=L("Profile saved","Perfil salvo","Perfil guardado")+" · "+n;
+                });
+                Func<string,string> read=f=>{
+                    if(new FileInfo(f).Length>262144)throw new InvalidDataException("256 KiB");
+                    return File.ReadAllText(f);
+                };
+                add(L("Load","Carregar","Cargar"),24,294,184,()=>apply(read(selected()),list.Text));
+                add(L("Delete","Excluir","Eliminar"),218,294,184,()=>{
+                    string f=selected();
+                    if(confirm(L("Delete","Excluir","Eliminar")+" "+list.Text+"?")){
+                        string bin=Path.Combine(folder(),"Removed");Directory.CreateDirectory(bin);
+                        File.Move(f,Path.Combine(bin,Guid.NewGuid().ToString("N")+".json"));refresh();
+                    }
+                });
+                add(L("Restore defaults","Restaurar padrões","Restaurar ajustes"),412,294,184,()=>apply(capture(true),L("Reset","Restaurar padrões","Restaurar")));
+                add(L("Import","Importar","Importar"),24,340,184,()=>{
+                    using(var pick=new OpenFileDialog{Filter="Turismo7 |*.json",RestoreDirectory=true})
+                        if(pick.ShowDialog(win)==DialogResult.OK)apply(read(pick.FileName),pick.SafeFileName);
+                });
+                add(L("Export","Exportar","Exportar"),218,340,184,()=>{
+                    using(var pick=new SaveFileDialog{FileName="Turismo7-"+T7Profiles.Sections[current()]+"-Profile.json",DefaultExt="json",Filter="Turismo7 |*.json",RestoreDirectory=true})
+                        if(pick.ShowDialog(win)==DialogResult.OK){PortableProfile.Write(pick.FileName,capture(false));status.Text=L("Exported","Exportado","Exportado")+" · "+Path.GetFileName(pick.FileName);}
+                });
+                add(L("Backups","Backups","Copias"),412,340,184,()=>{
+                    string prev=Path.Combine(folder(),"Previous");Directory.CreateDirectory(prev);
+                    using(var pick=new OpenFileDialog{InitialDirectory=prev,Filter="Turismo7 |*.json",RestoreDirectory=true})
+                        if(pick.ShowDialog(win)==DialogResult.OK)apply(read(pick.FileName),pick.SafeFileName);
+                });
+                win.ShowDialog(this);
+                if(changed)BeginInvoke((Action)delegate{
+                    BuildPages();ShowSettings(page==3?"Graphics":page==2?"Rig":"Controls",false);
+                    if(page<3)ShowControlsTab(page);
+                });
+            }
+        }
+        static bool ThreadSafeRunning(){return System.Threading.Volatile.Read(ref runningGames)>0;}
     }
 }

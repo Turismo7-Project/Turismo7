@@ -937,6 +937,7 @@ namespace Turismo7
             var bench=new Button{Text="Turismo7 Benchmark",Width=250,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
             bench.Click+=delegate {try {ShowBenchmark();}catch(Exception ex){MessageBox.Show(ex.Message);}};
             box.Controls.Add(bench);
+            box.Controls.Add(ProfileButton(3,Translate));
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
             var importImage=new Button{Text=LocalText("Import","Importar"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
             var exportImage=new Button{Text=LocalText("Export","Exportar"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};

@@ -1268,6 +1268,7 @@ namespace Turismo7
             {
                 // Controller: the sticks' and triggers' deadzones, what the game reads, trigger feedback, ports.
                 padExtras = Column(column);
+                padExtras.Controls.Add(LoaderForm.ProfileButton(0,T));
                 padExtras.Controls.Add(new Heading("Sticks"));
                 padExtras.Controls.Add(new SettingRow("Left deadzone", DeadzoneSlider(() => bindings.LeftDeadzone, v => bindings.LeftDeadzone = v)));
                 padExtras.Controls.Add(new SettingRow("Right deadzone", DeadzoneSlider(() => bindings.RightDeadzone, v => bindings.RightDeadzone = v)));
@@ -1295,6 +1296,7 @@ namespace Turismo7
 
                 // Keyboard: which player it is.
                 keyExtras = Column(column);
+                keyExtras.Controls.Add(LoaderForm.ProfileButton(1,T));
                 keyExtras.Controls.Add(new Heading("Keyboard"));
                 keyboardPlayer = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, Width = 120 };
                 keyboardPlayer.Items.AddRange(new object[] { "Player 1", "Player 2" });
@@ -1982,6 +1984,7 @@ namespace Turismo7
         void BuildWheel(TableLayoutPanel to, GameInfo game)
         {
             to.Controls.Add(new Heading("Wheel"));
+            to.Controls.Add(LoaderForm.ProfileButton(2,T));
             var slots=new DarkComboBox{Width=105,DropDownStyle=ComboBoxStyle.DropDownList};
             slots.Items.AddRange(new[]{"01","02","03","04","05","06","07","08"}); slots.SelectedIndex=0;
             var bar=new FlowLayoutPanel{AutoSize=true,WrapContents=false};

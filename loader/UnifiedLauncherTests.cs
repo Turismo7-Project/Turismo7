@@ -2440,6 +2440,40 @@ namespace Turismo7
                 try{PortableProfile.ApplyGraphics(restored310,payload.Replace("GPU.t7_profile","Account.secret"));}catch(InvalidDataException){reject=true;}
                 Check(reject,"Reject unrelated settings");
                 Console.WriteLine("PASS Preview 2 wheel and graphics JSON export/import, filtering and invalid inputs");
+                var homeP=Path.Combine(root,"profiles-test");
+                Directory.CreateDirectory(homeP);
+                var bindingsP=new Bindings(homeP);
+                bindingsP.LeftDeadzone=23; bindingsP.SetPad("cross","circle");bindingsP.SetKey("cross",0,"f");bindingsP.Save(2);
+                SharedControls.Write(homeP,"keyboard_player",2);
+                SharedControls.Write(homeP,SharedControls.Keys.First(k=>k!="keyboard_player"),123);
+                new Wheel(homeP,GameInfo.GT7).ApplyRig(w310);
+                PortableProfile.Write(GameInfo.GT7.ConfigPath(homeP),PortableProfile.Json(sample));
+                T7Profiles.Apply(homeP,GameInfo.GT7,2,rigText,true);
+                T7Profiles.Apply(homeP,GameInfo.GT7,3,payload,true);
+                PortableProfile.Merge(sample,new Dictionary<string,object>{{"GPU.race_fps_lock",60},{"GPU.full_screen_mode","Borderless"},{"GPU.full_screen",true}});
+                PortableProfile.Write(GameInfo.GT7.ConfigPath(homeP),PortableProfile.Json(sample));
+                var full=T7Profiles.Capture(homeP,GameInfo.GT7,4);
+                Check(!full.Contains("private"),"private profile data");
+                for(int scope=0;scope<=4;scope++){
+                    var saved=T7Profiles.Capture(homeP,GameInfo.GT7,scope);
+                    var standard=T7Profiles.Capture(homeP,GameInfo.GT7,scope,true);
+                    T7Profiles.Apply(homeP,GameInfo.GT7,scope,standard);
+                    if(scope==1)Check(new Bindings(homeP).LeftDeadzone==23,"keyboard leaves gamepad alone");
+                    T7Profiles.Apply(homeP,GameInfo.GT7,scope,saved);
+                    var readP=new Bindings(homeP);
+                    Check(readP.LeftDeadzone==23 && readP.PadOf("cross")=="circle" && readP.KeyOf("cross",0)=="f" && SharedControls.ReadInt(homeP,"keyboard_player",0)==2,"controller and keyboard round trip");
+                    Check(new Wheel(homeP,GameInfo.GT7).Gain==77,"rig round trip");
+                    Check(Directory.GetFiles(Path.Combine(T7Profiles.Folder(homeP,GameInfo.GT7,scope),"Previous")).Length>=1,"profile backups");
+                }
+                Check(full.Contains("race_fps_lock") && full.Contains("Borderless"),"screen profile");
+                var destP=Path.Combine(root,"second-install");Directory.CreateDirectory(destP);
+                T7Profiles.Apply(destP,GameInfo.GT7,4,full);
+                Check(new Bindings(destP).LeftDeadzone==23 && new Wheel(destP,GameInfo.GT7).Gain==77 &&
+                    SharedControls.ReadInt(destP,"keyboard_player",1)==2 && File.ReadAllText(GameInfo.GT7.ConfigPath(destP)).Contains("Borderless"),"migrate full JSON");
+                reject=false;
+                try{T7Profiles.Apply(homeP,GameInfo.GT7,4,full.Replace("JOYAXIS:3","bad"));}catch(InvalidDataException){reject=true;}
+                Check(reject && new Bindings(homeP).LeftDeadzone==23,"invalid combined profile rejected");
+                Console.WriteLine("PASS profiles: five scopes, backups, invalid input, isolation and restore");
                 if(args.Contains("--preview310")){Console.WriteLine("PASS Preview 310 benchmark, wheel, network history, profiles");return 0;}
                 // DIAG-RT-201, FEAT-RT-202: simulated adapters exercise selection only.
                 var adapters=new List<VulkanDevice>();
