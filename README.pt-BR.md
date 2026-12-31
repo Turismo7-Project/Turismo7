@@ -1,14 +1,16 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.0
+# Turismo7 3.1.1
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.0](docs/RELEASE-3.1.0.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.1](docs/RELEASE-3.1.1.md)
 
-![Turismo7 3.1.0 · Launcher](assets/turismo7/launcher-3.1.0.png)
+![Turismo7 3.1.1 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Instalação e saves](docs/GUIA.md) · [Imagem e desempenho](docs/DESEMPENHO.md) · [Shaders](docs/SHADERS.pt-BR.md) · [Online experimental](docs/ONLINE.pt-BR.md)
 
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
+
+**Graphics+ opcional** inclui FXAA, MLAA, FSR Native AA, DLAA e superamostragem. A validação do DLSS distingue a GPU dos arquivos instalados. O padrão continua Original 3.1.
 
 **PREPARE / TUNE / DRIVE** — Sua configuração. Sua linha.
 
@@ -31,13 +33,13 @@ Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é m
 <!-- FEAT-RT-194 -->
 ## Downloads para Windows x64
 
-**3.1.0 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-3.1.0-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
+**3.1.1 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-3.1.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.1)
 
 **Online experimental.** Não há relay público incluído. A partida entre redes diferentes ainda precisa de validação. [Guia do online](docs/ONLINE.pt-BR.md)
 
 Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, faça backup dos saves e extraia em uma pasta nova. O jogo não está incluído.
 
-## Novidades do Turismo7 3.1.0
+## Novidades do Turismo7 3.1.1
 
 - **Imagem e desempenho.** Perfis Automático, Desempenho, Equilibrado, Qualidade, Ultra, Personalizado, Fidelidade e Fidelidade+. Ajustes de sombras, reflexos em pista molhada, filtragem e nitidez. Preservação da escala nativa ultrawide e limite de pré-carga no Automático conforme CPU e memória local da GPU.
 - **Benchmark.** FPS do jogo, 1% e 0,1% Low, tempos por quadro, percentis e picos. Quadros gerados não entram na medição. Trechos que podem incluir demonstração recebem marcação.
@@ -58,7 +60,7 @@ Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, f
 
 ### Desempenho e shaders
 
-- **Automático** é a opção recomendada para jogar. A versão 3.1.0 reaproveita registros compatíveis de pipelines e otimiza o processamento da imagem em SDR nativo. Efeitos inéditos ainda podem exigir compilação durante a corrida.
+- **Automático** é a opção recomendada para jogar. A versão 3.1.1 reaproveita registros compatíveis de pipelines e otimiza o processamento da imagem em SDR nativo. Efeitos inéditos ainda podem exigir compilação durante a corrida.
 - **Completo no menu** permite iniciar e pausar a preparação dos pipelines conhecidos. Selecione o modo antes de abrir o GT7 e clique em **Iniciar** no launcher quando chegar ao menu do jogo. Pause antes de carregar uma corrida.
 - **Catálogo de carros e pistas (teste)** começa no Mapa Mundial sem seleção manual. Minimizar pausa novos carregamentos. **Permaneça no menu**, pois carregar uma corrida nesse modo pode causar travamento. Ao terminar, feche o GT7 e volte ao Automático.
 

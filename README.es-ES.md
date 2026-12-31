@@ -1,14 +1,16 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.0
+# Turismo7 3.1.1
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.0](docs/RELEASE-3.1.0.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.1](docs/RELEASE-3.1.1.md)
 
-![Turismo7 3.1.0 · Launcher](assets/turismo7/launcher-3.1.0.png)
+![Turismo7 3.1.1 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Instalación y partidas](docs/GUIA.es-ES.md) · [Imagen y rendimiento](docs/RENDIMIENTO.md) · [Shaders](docs/SHADERS.es-ES.md) · [Online experimental](docs/ONLINE.es-ES.md)
 
-**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-3.1.0-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.0/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.0)
+**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-3.1.1-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.1)
+
+**Graphics+ opcional** incluye FXAA, MLAA, FSR Native AA, DLAA y supermuestreo. La validación de DLSS distingue la GPU de los archivos instalados. Original 3.1 sigue activo por defecto.
 
 **Un único ZIP de Windows x64** reúne los modos individual, anfitrión e invitado. Comprueba la suma SHA-256 y extrae el paquete en una carpeta nueva. Abre Turismo7.exe y selecciona tu propia instalación de GT7. No se incluyen el juego ni cachés personales.
 
