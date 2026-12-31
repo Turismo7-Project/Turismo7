@@ -10,6 +10,7 @@
 #include "video_core/host_shaders/hud_bar_comp.h"
 #include "video_core/host_shaders/menu_edges_comp.h"
 #include "video_core/host_shaders/post_process_frag.h"
+#include "video_core/host_shaders/post_process_t7_frag.h"
 #include "video_core/host_shaders/post_process_map_frag.h"
 #include "video_core/renderer_vulkan/hdr_rolloff_policy.h"
 #include "video_core/renderer_vulkan/vk_platform.h"
@@ -33,12 +34,21 @@ bool RytyGt7ReplayReady();
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <vk_mem_alloc.h>
 
 namespace Vulkan::HostPasses {
 
 namespace {
+// FEAT-SGT-547. Select the original pipeline unless explicitly requested.
+static unsigned T7Filter() {
+    static const unsigned flags=[] {
+        auto s=std::getenv("TURISMO7_FILTER");
+        return s ? unsigned(std::strtoul(s,nullptr,10)) & 15u : 0u;
+    }();
+    return flags;
+}
 struct PostProcessingConstants {
     PostProcessingPass::Settings settings;
     float dlss_sharpening = 0.0f;
@@ -126,7 +136,7 @@ void PostProcessingPass::Create(vk::Device device, vk::PhysicalDevice physical_d
     ASSERT(vs_module);
     SetObjectName(device, vs_module, "fs_tri.vert");
 
-    const auto& fs_module = CompileSPV(POST_PROCESS_FRAG, device);
+    const auto& fs_module = T7Filter() ? CompileSPV(POST_PROCESS_T7_FRAG, device) : CompileSPV(POST_PROCESS_FRAG, device);
     ASSERT(fs_module);
     SetObjectName(device, fs_module, "post_process.frag");
 
@@ -909,9 +919,21 @@ void PostProcessingPass::Render(vk::CommandBuffer cmdbuf, vk::ImageView input,
         side_dim = brightness;
     }
 #endif
+    unsigned filter = 0;
+#ifdef RYTY_GPU
+    filter = T7Filter() && !with_maps && !frame.is_hdr && RytyGtsInRace() ? T7Filter() : 0u;
+    if (filter) {
+        static const bool announced = [filter] {
+            std::fprintf(stderr, "[Turismo7] Graphics Preview SDR race filter=%u active\n",filter);
+            return true;
+        }();
+        (void)announced;
+        dlss_sharpening=0.f;
+    }
+#endif
     const PostProcessingConstants constants{settings,   dlss_sharpening, side_x0,
                                             side_x1,    side_dim,        content_y0,
-                                            content_y1, with_maps ? InterfaceWhiteNits() : 250.0f};
+                                            content_y1, with_maps ? InterfaceWhiteNits() : float(filter)};
     cmdbuf.pushConstants(active_layout, vk::ShaderStageFlagBits::eFragment, 0,
                          sizeof(constants), &constants);
 

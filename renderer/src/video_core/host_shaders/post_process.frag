@@ -71,6 +71,8 @@ layout (push_constant) uniform settings {
     float content_y1;
 #ifdef GT7_HDR_MAPS
     float map_white_nits;
+#elif defined(T7_FILTER)
+    float filter_mode;
 #endif
 } pp;
 
@@ -214,6 +216,44 @@ bool pointer_at_seam(vec2 p) {
     return all(greaterThan(textureLod(hudBlack, p, 0.0).rgb, vec3(0.05)));
 }
 
+#ifdef T7_FILTER
+// FEAT-SGT-547. Work in perceptual space, before separate HUD composition.
+vec3 Fetch(ivec2 p) {
+    vec3 v = texelFetch(texSampler, p, 0).rgb;
+    return sqrt(max(v, vec3(0)));
+}
+#include "vr_fxaa.glsl"
+// Single pass morphological filter. Search coherent edges, stop at corners.
+float edgeDelta(ivec2 p, ivec2 n, ivec2 last) {
+    return Lightness(Fetch(clamp(p,ivec2(0),last))) -
+           Lightness(Fetch(clamp(p+n,ivec2(0),last)));
+}
+vec3 morphology(ivec2 p, ivec2 size) {
+    ivec2 last=size-1, n=ivec2(0);
+    float best=0.;
+    vec3 v=Fetch(p);
+    for(int i=0;i<4;++i) {
+        ivec2 dir=i<2?ivec2(i*2-1,0):ivec2(0,i*2-5);
+        float d=edgeDelta(p,dir,last);
+        if(abs(d)>abs(best)){best=d;n=dir;}
+    }
+    if(abs(best)<max(0.045,Lightness(v)*0.11)) return v;
+    ivec2 t=ivec2(-n.y,n.x);
+    vec2 lengths=vec2(0.5);
+    for(int i=0;i<2;++i){
+        for(int j=1;j<=8;++j){
+            ivec2 q=p+t*(i*2-1)*j;
+            if(any(lessThan(q,ivec2(0)))||any(greaterThan(q,last))||
+               edgeDelta(q,n,last)*sign(best)<abs(best)*0.5) break;
+            lengths[i]+=1.;
+        }
+    }
+    float w=abs(lengths.x-lengths.y)/(lengths.x+lengths.y);
+    float opposite=edgeDelta(p,-n,last)*sign(best);
+    if(opposite>abs(best)*0.65) w*=0.35;
+    return mix(v,Fetch(clamp(p+n,ivec2(0),last)),0.42*w*w);
+}
+#endif
 void main() {
     uv = frag_uv;
     bool bar = false;
@@ -260,6 +300,26 @@ void main() {
         color_linear.rgb = sharpened.rgb;
         if (native_rcas) color_linear.a = sharpened.a;
     }
+#ifdef T7_FILTER
+    if(!bar && pp.filter_mode>0.0) {
+        ivec2 sz=textureSize(texSampler,0);
+        ivec2 at=clamp(ivec2(uv*sz),ivec2(0),sz-1);
+        int flags=int(pp.filter_mode);
+        int aa=flags & 3;
+        if(aa!=0) {
+            vec3 filtered=aa==1?Smoothed(at,sz):morphology(at,sz);
+            color_linear.rgb=filtered*filtered;
+        }
+        if(flags>=4) {
+            float scale=clamp(float(sz.y)/1440.,0.45,1.);
+            float gain=float(flags>>2)*0.28*scale;
+            vec3 v=Fetch(at);
+            vec3 delta=(Sharpened(at,sz,0.55,1.)-v)*gain;
+            vec3 bounded=max(vec3(0),sqrt(max(color_linear.rgb,vec3(0)))+clamp(delta,vec3(-0.04),vec3(0.04)));
+            color_linear.rgb=bounded*bounded;
+        }
+    }
+#endif
     if (pp.side_dim < 1.0 && (uv.x < pp.side_x0 || uv.x > pp.side_x1)) {
         color_linear.rgb *= pp.side_dim;
     }
