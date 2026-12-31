@@ -104,8 +104,8 @@ namespace Turismo7
             // is off with it), and a renderer that reads those switches (an older one would ignore the setting).
             var detailKeys = new[] { "full", "reduced", "off" };
             var detail = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
-            detail.Items.AddRange(new object[] { "Full", "Reduced", "Off" });
-            detail.SelectedIndex = Math.Max(0, Array.IndexOf(detailKeys, ReadStringSetting("GPU", "dlss_texture_detail", "reduced")));
+            detail.Items.AddRange(new object[] { "Full (recommended)", "Reduced", "Off" });
+            detail.SelectedIndex = Math.Max(0, Array.IndexOf(detailKeys, ReadStringSetting("GPU", "dlss_texture_detail", "full")));
             var detailNote = noteLabel();
             var detailRow = comboRow("Texture detail", detail, detailNote);
             upscaling.Controls.Add(detailRow);
@@ -832,10 +832,9 @@ namespace Turismo7
                 values["GPU.ps4_pro_mode"]="custom";
                 values["GPU.ps4_pro_checkerboard"]=true;
             }
-            // FIX-RT-339. Avoid oversampling fine textures at lower internal resolution.
             object[] data={new[]{"","1024","2048","2048","4096"}[tier],
                 tier>=3?"2":"1",new[]{"","1","4","8","16"}[tier],true,
-                tier>=3 && !wide && pro?(profile==7?"1024":"512"):"256",tier<=2?"0":"-0.5",
+                tier>=3 && !wide && pro?(profile==7?"1024":"512"):"256",profile==7?"-0.5":tier<=2?"-0.5":"-1",
                 tier>=3,true,tier>=3,true,tier>=2};
             for(int i=0;i<data.Length;i++) values["GPU."+PreviewKeys[i]]=data[i];
             return values;
@@ -2182,7 +2181,7 @@ namespace Turismo7
                     // FEAT-GT7-181: DLSS texture detail from the Graphics page. Reduced: the bias without its -1;
                     // Off: no bias; Full sets nothing. A renderer without these switches ignores them.
                     string dlssBias, dlssExtra;
-                    DlssDetailVariables(GpuSetting(root, "dlss_texture_detail") as string ?? "reduced", out dlssBias, out dlssExtra);
+                    DlssDetailVariables(GpuSetting(root, "dlss_texture_detail") as string, out dlssBias, out dlssExtra);
                     if (dlssBias != null) start.EnvironmentVariables["RYGT_DLSS_TEMPORAL_MIP_BIAS"] = dlssBias;
                     if (dlssExtra != null) start.EnvironmentVariables["RYGT_DLSS_TEMPORAL_MIP_EXTRA"] = dlssExtra;
                     // FEAT-GTS-254: the Advanced page's switches and other variables last, so they win.

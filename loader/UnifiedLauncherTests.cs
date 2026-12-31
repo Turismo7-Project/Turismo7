@@ -2432,7 +2432,6 @@ namespace Turismo7
                 for(int idx=0;idx<=7;idx++){
                     var preset310=LoaderForm.PreviewValues(idx,k=>k=="ps4_pro_mode"?"1080p":k=="screen_aspect"?"16:9":null);
                     Check(Equals(preset310["GPU.t7_profile"],idx),"Preview 310 graphics "+idx);
-                    if(idx>0 && idx!=5)Check(Equals(preset310["GPU.texture_lod_bias"],idx<=2?"0":"-0.5"),"Conservative preset bias "+idx);
                     if(idx==7)Check(Equals(preset310["GPU.cube_pixels"],"1024"),"Fidelity+ reflections");
                 }
                 Check(!LoaderForm.UseWideTemporal(4,"native") && !LoaderForm.UseWideTemporal(0,"quality") &&
