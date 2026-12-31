@@ -10,8 +10,8 @@ namespace Turismo7
     static class LauncherVersion
     {
         public const string Product = "Turismo7";
-        public const string Value = "3.1.0";
-        public const string Semantic = "3.1.0";
+        public const string Value = "3.1.1";
+        public const string Semantic = "3.1.1-test.1";
         public const string Banner = Product + " " + Semantic;
     }
 }

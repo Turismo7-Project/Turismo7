@@ -711,7 +711,7 @@ namespace Turismo7
             {
                 var device = combo.SelectedItem as VulkanDevice;
                 if (device == null || device.Index == -2) return;
-                try { SaveVulkanDevice(device); }
+                try { SaveVulkanDevice(device); if(target==GameKind.GT7 && refreshGt7Adapter!=null) refreshGt7Adapter(); }
                 catch (Exception e) { MessageBox.Show(this, "Could not save Vulkan device: " + e.Message); }
             };
             row.Controls.Add(combo);

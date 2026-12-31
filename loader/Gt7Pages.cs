@@ -104,8 +104,8 @@ namespace Turismo7
             // is off with it), and a renderer that reads those switches (an older one would ignore the setting).
             var detailKeys = new[] { "full", "reduced", "off" };
             var detail = new DarkComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 210, FlatStyle = FlatStyle.Flat };
-            detail.Items.AddRange(new object[] { "Full (recommended)", "Reduced", "Off" });
-            detail.SelectedIndex = Math.Max(0, Array.IndexOf(detailKeys, ReadStringSetting("GPU", "dlss_texture_detail", "full")));
+            detail.Items.AddRange(new object[] { "Full", "Reduced", "Off" });
+            detail.SelectedIndex = Math.Max(0, Array.IndexOf(detailKeys, ReadStringSetting("GPU", "dlss_texture_detail", "reduced")));
             var detailNote = noteLabel();
             var detailRow = comboRow("Texture detail", detail, detailNote);
             upscaling.Controls.Add(detailRow);
@@ -153,11 +153,14 @@ namespace Turismo7
             bool loading = true;
             Func<string, bool> has = name => File.Exists(Path.Combine(dlssDir, name));
             Func<bool> hasPlugin = () => File.Exists(DistributionTools.DlssPlugin(dlssDir));
+            // FIX-RT-339. Refresh on a device change, including already constructed pages.
             var selectedAdapter=PreviewAdapter(root);
-            bool adapterDlss=CanUseDlss(selectedAdapter);
-            bool adapterDlssG=adapterDlss && System.Text.RegularExpressions.Regex.IsMatch(selectedAdapter.Name,@"RTX\s*[4-9][0-9]{3}",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            Func<bool> dlssReady = () => adapterDlss && has("nvngx_dlss.dll") && ((has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss.dll")) || hasPlugin());
-            Func<bool> dlssgReady = () => adapterDlssG && has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss_g.dll") && has("nvngx_dlssg.dll");
+            Func<bool> filesSR = () => has("nvngx_dlss.dll") && ((has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss.dll")) || hasPlugin());
+            Func<bool> filesFG = () => has("sl.interposer.dll") && has("sl.common.dll") && has("sl.dlss_g.dll") && has("nvngx_dlssg.dll");
+            Func<bool> dlssReady = () => CanUseDlss(selectedAdapter) && filesSR();
+            Func<bool> dlssgReady = () => CanUseGeneration(selectedAdapter) && filesFG();
+            Func<bool,string> issue = generation => DlssIssue(selectedAdapter,generation,generation?filesFG():filesSR(),state.Language);
+
             Action save = delegate
             {
                 if (loading) return;
@@ -188,7 +191,7 @@ namespace Turismo7
                                 : m == 2 ? (fsr3Installed ? "Any GPU. Sharper than FSR 1." : "Needs amd_fidelityfx_vk.dll next to Gran Turismo 7.exe.")
                                 : dlssOk && quality.SelectedIndex == 1 ? DlaaGuide
                                 : dlssOk ? UseDlssGuide
-                                         : "RTX cards only. Download the NVIDIA files below first.";
+                                         : issue(false);
                 dlssAdvice.Text = m == 3 ? DlssAdvice : "";
                 dlssAdvice.Visible = m == 3;
                 fsrAdvice.Visible = m == 1 || m == 2;
@@ -242,8 +245,8 @@ namespace Turismo7
                                       "A little softer, less shimmer. It comes on top of Texture sharpness.";
                 fgNote.Text = fg.SelectedIndex == 0 ? "Off: the game's own frame rate."
                             : fg.SelectedIndex == 1 ? (fsr3Installed ? "About 2x the frames on any GPU." : "Needs amd_fidelityfx_vk.dll next to Gran Turismo 7.exe.")
-                            : dlssgOk ? "Generated frames between game frames. RTX 40 or newer; RTX 20/30 with MFG-Unlocker 1.7.3 placed in the dlss folder."
-                                      : "RTX 40 or newer. Download the NVIDIA files above first.";
+                            : dlssgOk ? "Generated frames between game frames. RTX 40 or newer."
+                                      : issue(true);
                 // The launcher turns the label + list rows into SettingRows (Rowify), so the row on
                 // screen is the list's parent, not multRow.
                 (mult.Parent ?? multRow).Visible = fg.SelectedIndex == 2;
@@ -251,18 +254,9 @@ namespace Turismo7
                 fgAdvice.Text = fg.SelectedIndex == 1 ? FsrCrashAdvice
                               : "Not recommended for now: in our tests the game ran smoother without NVIDIA DLSS frame generation.";
                 fgAdvice.Visible = fg.SelectedIndex == 1 || fg.SelectedIndex == 2;
-                var missing = new List<string>();
-                if (!has("nvngx_dlss.dll")) missing.Add("nvngx_dlss.dll");
-                if (!has("sl.interposer.dll") || !has("sl.common.dll")) missing.Add("Streamline");
-                else if (!has("sl.dlss.dll") && !hasPlugin()) missing.Add("sl.dlss.dll");
-                if (!has("sl.dlss_g.dll") && has("sl.interposer.dll")) missing.Add("sl.dlss_g.dll");
-                if (!has("nvngx_dlssg.dll")) missing.Add("nvngx_dlssg.dll");
-                bool none = !has("nvngx_dlss.dll") && !has("sl.interposer.dll") && !has("nvngx_dlssg.dll");
-                dlssStatus.Text = none
-                    ? "NVIDIA DLSS files: not installed. Turismo7 does not include them; the button downloads NVIDIA's own signed files from NVIDIA's GitHub."
-                    : "NVIDIA DLSS files: " + (has("nvngx_dlss.dll") ? "DLSS " + FileVersion(Path.Combine(dlssDir, "nvngx_dlss.dll")) : "no DLSS") +
-                      ", " + (has("sl.interposer.dll") ? "Streamline " + FileVersion(Path.Combine(dlssDir, "sl.interposer.dll")) : "no Streamline") +
-                      (missing.Count == 0 ? ". Ready." : ". Missing: " + string.Join(", ", missing) + ".");
+                dlssStatus.Text = "DLSS SR — " + issue(false) + "   /   DLSS FG — " + issue(true)
+                    + (has("nvngx_dlss.dll") ? "   ·   DLSS " + FileVersion(Path.Combine(dlssDir,"nvngx_dlss.dll")) : "")
+                    + (has("sl.interposer.dll") ? "   ·   Streamline " + FileVersion(Path.Combine(dlssDir,"sl.interposer.dll")) : "");
                 proDlssRefresh(); // FEAT-GT7-180
             };
             Action load = delegate
@@ -276,16 +270,19 @@ namespace Turismo7
                 loading = false;
                 refresh();
             };
-            Action refreshDlss = delegate { load(); };
+            Action refreshDlss = delegate { selectedAdapter=PreviewAdapter(root); load(); };
+            refreshGt7Adapter=refreshDlss;
+            method.Disposed += delegate { if(refreshGt7Adapter==refreshDlss) refreshGt7Adapter=null; };
             int lastMethod = -1, lastFg = -1;
             method.SelectedIndexChanged += delegate
             {
+                if (!loading && method.SelectedIndex == 3) selectedAdapter=PreviewAdapter(root);
                 if (!loading && ((method.SelectedIndex == 3 && !dlssReady()) || (method.SelectedIndex == 2 && !fsr3Installed)))
                 {
                     MessageBox.Show(this, method.SelectedIndex == 3
-                        ? "DLSS needs NVIDIA's files. Use \"Download NVIDIA DLSS\" first (RTX cards only)."
+                        ? issue(false)
                         : "FSR 3.1 needs amd_fidelityfx_vk.dll next to Gran Turismo 7.exe.");
-                    method.SelectedIndex = Math.Max(0, lastMethod);
+                    loading=true; try { method.SelectedIndex = Math.Max(0, lastMethod); } finally { loading=false; } refresh();
                     return;
                 }
                 // FEAT-GT7-180: not with the PS4 Pro 3200 x 1800 picture (unless a saved configuration already
@@ -293,7 +290,7 @@ namespace Turismo7
                 if (!loading && method.SelectedIndex == 3 && lastMethod != 3 && checkerboard.Checked && !NativeWideActive())
                 {
                     MessageBox.Show(this, CheckerboardWarning + " " + UseDlssGuide, "PS4 Pro and DLSS");
-                    method.SelectedIndex = Math.Max(0, lastMethod);
+                    loading=true; try { method.SelectedIndex = Math.Max(0, lastMethod); } finally { loading=false; } refresh();
                     return;
                 }
                 if(!loading && method.SelectedIndex==2 && lastMethod!=2) WriteSetting("GPU","t7_wide",4);
@@ -311,12 +308,13 @@ namespace Turismo7
             };
             fg.SelectedIndexChanged += delegate
             {
+                if (!loading && fg.SelectedIndex == 2) selectedAdapter=PreviewAdapter(root);
                 if (!loading && ((fg.SelectedIndex == 2 && !dlssgReady()) || (fg.SelectedIndex == 1 && !fsr3Installed)))
                 {
                     MessageBox.Show(this, fg.SelectedIndex == 2
-                        ? "DLSS frame generation needs NVIDIA's files. Use \"Download NVIDIA DLSS\" first (RTX 40 or newer)."
+                        ? issue(true)
                         : "FSR frame generation needs amd_fidelityfx_vk.dll next to Gran Turismo 7.exe.");
-                    fg.SelectedIndex = Math.Max(0, lastFg);
+                    loading=true; try { fg.SelectedIndex = Math.Max(0, lastFg); } finally { loading=false; } refresh();
                     return;
                 }
                 lastFg = fg.SelectedIndex;
@@ -502,6 +500,21 @@ namespace Turismo7
             string mode=RenderResolution.SavedMode(false,read,output);
             return RenderResolution.PanelScene(false,RenderResolution.SavedShape(read,mode),output,mode,
                 RenderResolution.SavedStretch(read,mode),name=>RendererReads(root,name));
+        }
+
+        Action refreshGt7Adapter;
+        static bool CanUseGeneration(VulkanDevice gpu)
+        {
+            return CanUseDlss(gpu) && System.Text.RegularExpressions.Regex.IsMatch(gpu.Name,@"RTX\s*[4-9][0-9]{3}",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        }
+        internal static string DlssIssue(VulkanDevice gpu,bool generation,bool files,string lang)
+        {
+            Func<string,string,string,string> msg=(en,pt,es)=>lang==LauncherText.Portuguese?pt:lang==LauncherText.Spanish?es:en;
+            if(gpu==null) return msg("Select an RTX in Display.","Selecione uma RTX na aba Tela.","Selecciona una RTX en Pantalla.");
+            if(!(generation?CanUseGeneration(gpu):CanUseDlss(gpu)))
+                return (gpu.Name??"GPU")+msg(" requires "," requer "," requiere ")+(generation?"RTX 40+":"NVIDIA RTX");
+            if(!files) return msg("Download missing NVIDIA files.","Baixe os arquivos NVIDIA ausentes.","Descarga los archivos NVIDIA que faltan.");
+            return msg("Ready","Pronto","Listo");
         }
 
         static bool CanUseDlss(VulkanDevice gpu)
@@ -819,9 +832,10 @@ namespace Turismo7
                 values["GPU.ps4_pro_mode"]="custom";
                 values["GPU.ps4_pro_checkerboard"]=true;
             }
+            // FIX-RT-339. Avoid oversampling fine textures at lower internal resolution.
             object[] data={new[]{"","1024","2048","2048","4096"}[tier],
                 tier>=3?"2":"1",new[]{"","1","4","8","16"}[tier],true,
-                tier>=3 && !wide && pro?(profile==7?"1024":"512"):"256",profile==7?"-0.5":tier<=2?"-0.5":"-1",
+                tier>=3 && !wide && pro?(profile==7?"1024":"512"):"256",tier<=2?"0":"-0.5",
                 tier>=3,true,tier>=3,true,tier>=2};
             for(int i=0;i<data.Length;i++) values["GPU."+PreviewKeys[i]]=data[i];
             return values;
@@ -2168,7 +2182,7 @@ namespace Turismo7
                     // FEAT-GT7-181: DLSS texture detail from the Graphics page. Reduced: the bias without its -1;
                     // Off: no bias; Full sets nothing. A renderer without these switches ignores them.
                     string dlssBias, dlssExtra;
-                    DlssDetailVariables(GpuSetting(root, "dlss_texture_detail") as string, out dlssBias, out dlssExtra);
+                    DlssDetailVariables(GpuSetting(root, "dlss_texture_detail") as string ?? "reduced", out dlssBias, out dlssExtra);
                     if (dlssBias != null) start.EnvironmentVariables["RYGT_DLSS_TEMPORAL_MIP_BIAS"] = dlssBias;
                     if (dlssExtra != null) start.EnvironmentVariables["RYGT_DLSS_TEMPORAL_MIP_EXTRA"] = dlssExtra;
                     // FEAT-GTS-254: the Advanced page's switches and other variables last, so they win.

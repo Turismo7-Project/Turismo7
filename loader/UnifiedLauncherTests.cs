@@ -2432,6 +2432,7 @@ namespace Turismo7
                 for(int idx=0;idx<=7;idx++){
                     var preset310=LoaderForm.PreviewValues(idx,k=>k=="ps4_pro_mode"?"1080p":k=="screen_aspect"?"16:9":null);
                     Check(Equals(preset310["GPU.t7_profile"],idx),"Preview 310 graphics "+idx);
+                    if(idx>0 && idx!=5)Check(Equals(preset310["GPU.texture_lod_bias"],idx<=2?"0":"-0.5"),"Conservative preset bias "+idx);
                     if(idx==7)Check(Equals(preset310["GPU.cube_pixels"],"1024"),"Fidelity+ reflections");
                 }
                 Check(!LoaderForm.UseWideTemporal(4,"native") && !LoaderForm.UseWideTemporal(0,"quality") &&
@@ -2512,6 +2513,11 @@ namespace Turismo7
                 var adapters=new List<VulkanDevice>();
                 var one=new VulkanDevice {Index=0,Uuid="aa",ApiVersion=(1u<<22)|(3u<<12)};
                 var two=new VulkanDevice {Index=1,Uuid="bb",ApiVersion=(1u<<22)|(2u<<12)};
+                var rtxTest=new VulkanDevice {Name="NVIDIA GeForce RTX 3060", VendorId=0x10de};
+                Check(LoaderForm.DlssIssue(rtxTest,false,true,"pt-BR")=="Pronto","DLSS SR independent of FG");
+                Check(LoaderForm.DlssIssue(rtxTest,true,true,"pt-BR").Contains("40+"),"DLSS FG unsupported");
+                Check(LoaderForm.DlssIssue(null,false,true,"pt-BR").Contains("Selecione"),"Unresolved Vulkan device");
+                Check(LoaderForm.DlssIssue(rtxTest,false,false,"es-ES").Contains("Descarga"),"Missing files");
                 adapters.Add(one);
                 Check(LoaderForm.ProfileAdapter(adapters,"",-1)==one,"Single adapter automatic");
                 adapters.Add(two);
