@@ -948,6 +948,69 @@ namespace Turismo7
             }
         }
 
+        // FEAT-RT-341. Restore only values owned by this optional layer.
+        internal static int PlusMode(Func<string,object> get,string key,int max) {
+            var value=get(key);
+            return value is int && (int)value>=0 && (int)value<=max ? (int)value : 0;
+        }
+        internal static int PlusAA(Func<string,object> get) {
+            int p=PlusMode(get,"t7plus_profile",5);
+            return p==5 ? PlusMode(get,"t7plus_aa",7) : new[]{0,1,2,3,5}[p];
+        }
+        internal static void PlusSync(Dictionary<string,object> gpu) {
+            Func<string,object> get=k=>gpu.ContainsKey(k)?gpu[k]:null;
+            int aa=PlusAA(get);
+            foreach(string k in new[]{"dlss_enabled","fsr_enabled","fsr3_enabled","upscale_quality","rcas_enabled","t7_wide"}) {
+                string old="t7previous_"+k;
+                if(aa==0) {
+                    if(gpu.ContainsKey(old)) {
+                        if(gpu[old]==null)gpu.Remove(k); else gpu[k]=gpu[old];
+                        gpu.Remove(old);
+                    }
+                    continue;
+                }
+                if(!gpu.ContainsKey(old))gpu[old]=get(k);
+                if(k=="upscale_quality")gpu[k]="native";
+                else if(k=="t7_wide")gpu[k]=aa==3?1:0;
+                else gpu[k]=k=="dlss_enabled"?aa==4:(k=="fsr_enabled" || k=="fsr3_enabled") && aa==3;
+            }
+        }
+        internal static Size SuperSize(Size output,int aa) {
+            if(aa<5||aa>7)return output;
+            int percent=new[]{125,150,200}[aa-5];
+            int h=(int)Math.Round(output.Height*percent/100.0);
+            int w=(int)Math.Round(output.Width*percent/1600.0)*16;
+            if((long)output.Width*9==(long)output.Height*16)h=w/16*9;
+            var s=new Size(w,h);
+            if(h<=output.Height || w<=output.Width || !RenderResolution.NativeSize(RenderResolution.ModeKey(s),output).HasValue)
+                throw new InvalidOperationException("SSAA "+percent+"% ("+w+" × "+h+") — unsupported resolution. Max 2160p / 8.29 MP.");
+            return s;
+        }
+        internal static void ApplyPlus(ProcessStartInfo start,Func<string,object> get) {
+            var e=start.EnvironmentVariables;
+            int p=PlusMode(get,"t7plus_profile",5),aa=PlusAA(get);
+            e.Remove("TURISMO7_FILTER");
+            if(p==0)return;
+            e["TURISMO7_AA_MODE"]=new[]{"Original","FXAA","MLAA","FSR Native AA","DLAA","SSAA 125%","SSAA 150%","SSAA 200%"}[aa];
+            int af=p==5?PlusMode(get,"t7plus_af",4):p==1?3:4;
+            int sharp=p==5?PlusMode(get,"t7plus_sharp",3):0;
+            int level=p==5?PlusMode(get,"t7plus_texture",3):p==1?1:2;
+            if(af>0)e["SHADGT_ANISOTROPY"]=new[]{"","0","4","8","16"}[af];
+            if(level>0)e["SHADGT_TEXTURE_LOD_BIAS"]=e["RYGT_TEXTURE_LOD_BIAS"]=new[]{"","0","-0.5","-1"}[level];
+            if(aa==0 && sharp==0)return;
+            if(Equals(get("hdr_allowed"),true)||Equals(get("framegen_enabled"),true)||Equals(get("dlssg_enabled"),true))
+                throw new InvalidOperationException("Graphics Preview: SDR only. Disable HDR and frame generation or select Original 3.1.");
+            if(aa!=0 && (Equals(get("dlss_enabled"),true)!=(aa==4) || Equals(get("fsr_enabled"),true)!=(aa==3) ||
+               (aa==3 && Equals(get("fsr3_enabled"),false))))
+                throw new InvalidOperationException("Reconstruction changed. Select Original 3.1 and reselect the AA profile.");
+            int flags=(aa==1||aa==2?aa:0)+4*sharp;
+            if(flags!=0)e["TURISMO7_FILTER"]=flags.ToString();
+            if(aa==3){e["T7_FSR_WIDE"]="1";e["T7_FSR_MODE"]="native";}
+            if(aa>=3)e["SHADGT_UPSCALE_QUALITY"]="native";
+            if((aa==3 || aa==4) && !Equals(get("upscale_quality"),"native"))
+                throw new InvalidOperationException("Native AA: select Native in reconstruction settings.");
+        }
+
         void BuildGraphicsPreview(Control box)
         {
             var previewControls=new Dictionary<string,DarkComboBox>();
@@ -960,13 +1023,45 @@ namespace Turismo7
                 combo.SelectedIndexChanged+=delegate {
                     if(syncingPreview || combo.SelectedIndex<0) return;
                     try {
+                        if(key=="t7plus_aa" || key=="t7plus_profile") {
+                            int chosen=combo.SelectedIndex;
+                            int profile=key=="t7plus_profile"?chosen:ReadIntSetting("GPU","t7plus_profile",0);
+                            int method=profile==5?(key=="t7plus_aa"?chosen:ReadIntSetting("GPU","t7plus_aa",0)):profile==4?5:0;
+                            if(method>=5) {
+                                try {
+                                    var current=ReadGpuSettings(root,GameInfo.GT7);
+                                    SuperSize(OutputSize(k=>current.ContainsKey(k)?current[k]:null),method);
+                                } catch(InvalidOperationException e) {
+                                    syncingPreview=true;
+                                    try{combo.SelectedIndex=ReadIntSetting("GPU",key,0);}finally{syncingPreview=false;}
+                                    MessageBox.Show(this,e.Message);return;
+                                }
+                            }
+                        }
+                        if(key=="t7plus_aa" && combo.SelectedIndex==4 && previewControls["t7plus_profile"].SelectedIndex==5) {
+                            var device=PreviewAdapter(root);
+                            if(!CanUseDlss(device)||!SceneDlssAvailable(root,k=>null,null)) {
+                                syncingPreview=true;
+                                try {combo.SelectedIndex=ReadIntSetting("GPU",key,0);} finally {syncingPreview=false;}
+                                MessageBox.Show(this,DlssIssue(device,false,false,state.Language));return;
+                            }
+                        }
                         WriteSetting("GPU",key,combo.SelectedIndex);
-                        if(key=="t7_profile") BeginInvoke((Action)delegate { BuildPages(); ShowSettings("Graphics",false); });
+                        if(key=="t7_profile" || key=="t7plus_profile" || key=="t7plus_aa") BeginInvoke((Action)delegate { BuildPages(); ShowSettings("Graphics",false); });
                     }
                     catch(Exception ex){MessageBox.Show(this,ex.Message);}
                 };
                 box.Controls.Add(new SettingRow(label,combo));
             };
+            Func<string,string,string,string> txt=(en,pt,es)=>state.Language==LauncherText.Portuguese?pt:state.Language==LauncherText.Spanish?es:en;
+            add("t7plus_profile","Turismo7 • Graphics Preview",new[]{"Original 3.1",txt("Performance+","Desempenho+","Rendimiento+")+" · FXAA",txt("Balanced+","Equilibrado+","Equilibrado+")+" · MLAA",txt("Fidelity+","Fidelidade+","Fidelidad+")+" · FSR AA","Ultra · SSAA 125%",txt("Custom","Personalizado","Personalizado")},0);
+            add("t7plus_aa",txt("Race AA","Antisserrilhado","Antialiasing"),new[]{"Original","FXAA","MLAA","FSR 3.1 Native AA","NVIDIA DLAA","SSAA 125%","SSAA 150%","SSAA 200%"},0);
+            add("t7plus_texture",txt("Texture detail","Detalhe de texturas","Detalle de texturas"),new[]{"Original",txt("Stable","Estável","Estable")+" (0)",txt("High","Alto","Alto")+" (-0.5)","Ultra (-1)"},0);
+            add("t7plus_af",txt("Surface filtering","Filtro de superfícies","Filtro de superficies"),new[]{"Original","GT7","4×","8×","16×"},0);
+            add("t7plus_sharp",txt("Adaptive sharpening","Nitidez adaptativa","Nitidez adaptativa"),new[]{"Original",txt("Low","Baixa","Baja"),txt("Medium","Média","Media"),txt("High","Alta","Alta")},0);
+            bool customPlus=previewControls["t7plus_profile"].SelectedIndex==5;
+            foreach(string id in new[]{"t7plus_aa","t7plus_texture","t7plus_af","t7plus_sharp"})previewControls[id].Parent.Visible=customPlus;
+            box.Controls.Add(Hint(txt("Custom unlocks individual controls. Race filters require SDR without frame generation. Original restores reconstruction.","Personalizado libera ajustes individuais. Filtros de corrida exigem SDR sem geração de quadros. Original restaura a reconstrução.","Personalizado permite ajustes individuales. Los filtros requieren SDR sin generación de fotogramas. Original restaura la reconstrucción.")));
             add("t7_profile","Graphics profile",PreviewNames,0);
             var bench=new Button{Text="Turismo7 Benchmark",Width=250,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
             bench.Click+=delegate {try {ShowBenchmark();}catch(Exception ex){MessageBox.Show(ex.Message);}};
@@ -2210,7 +2305,7 @@ namespace Turismo7
                         Directory.CreateDirectory(folder);
                         session=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".csv");
                         sessionOptions="Turismo7 "+LauncherVersion.Semantic+"  /  "+PreviewNames[Math.Max(0,Math.Min(7,ReadIntSetting("GPU","t7_profile",0)))]+"  /  "+ReadStringSetting("GPU","native_resolution","auto")+Environment.NewLine+string.Join(Environment.NewLine,start.EnvironmentVariables.Keys.Cast<string>()
-                            .Where(k=>new[]{"TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
+                            .Where(k=>new[]{"TURISMO7_AA_MODE","TURISMO7_FILTER","SHADGT_TEXTURE_LOD_BIAS","TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
                             .OrderBy(k=>k).Select(k=>k+" = "+start.EnvironmentVariables[k]));
                         start.EnvironmentVariables["TURISMO7_FRAME_REPORT"]=session;
                     } catch(Exception ex) { session=null; audit.Record("benchmark="+ex.Message); }

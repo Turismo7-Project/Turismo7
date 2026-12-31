@@ -2397,6 +2397,50 @@ namespace Turismo7
             Directory.CreateDirectory(root);
             try
             {
+                if(args.Contains("--graphics311")){
+                    // FEAT-RT-341. Use the launcher's real option resolver and the 3.1 input values.
+                    var data=new Dictionary<string,object>{{"fsr_enabled",true},{"upscale_quality","quality"},{"t7_wide",4}};
+                    Func<string,object> get=k=>data.ContainsKey(k)?data[k]:null;
+                    for(int n=0;n<6;n++)for(int a=0;a<8;a++){
+                        data["t7plus_profile"]=n;data["t7plus_aa"]=a;
+                        LoaderForm.PlusSync(data);
+                        var launch=new System.Diagnostics.ProcessStartInfo();
+                        var e=launch.EnvironmentVariables;
+                        e["SHADGT_ANISOTROPY"]="8"; e["SHADGT_TEXTURE_LOD_BIAS"]="-1";
+                        LoaderForm.ApplyPlus(launch,get);
+                        int mode=n==5?a:new[]{0,1,2,3,5}[n];
+                        Check(e["TURISMO7_FILTER"]==(mode==1||mode==2?mode.ToString():null),"Spatial filter isolation");
+                        if(n==0)Check(e["SHADGT_ANISOTROPY"]=="8" && e["SHADGT_TEXTURE_LOD_BIAS"]=="-1","Original");
+                        if(mode!=0)Check(Equals(get("fsr_enabled"),mode==3)&&Equals(get("dlss_enabled"),mode==4),"Exclusive AA");
+                        data["t7plus_profile"]=0; LoaderForm.PlusSync(data);
+                        Check(Equals(get("upscale_quality"),"quality")&&Equals(get("t7_wide"),4)&&Equals(get("fsr_enabled"),true)&&!data.ContainsKey("dlss_enabled"),"Restore reconstruction");
+                    }
+                    for(int sharp=1;sharp<=3;sharp++) {
+                        data["t7plus_profile"]=5;data["t7plus_aa"]=1;data["t7plus_sharp"]=sharp;
+                        data["t7plus_af"]=4;data["t7plus_texture"]=1;
+                        LoaderForm.PlusSync(data);
+                        var si=new System.Diagnostics.ProcessStartInfo();
+                        LoaderForm.ApplyPlus(si,get);
+                        Check(si.EnvironmentVariables["TURISMO7_FILTER"]==(sharp*4+1).ToString() &&
+                            si.EnvironmentVariables["SHADGT_ANISOTROPY"]=="16" &&
+                            si.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]=="0","Custom filters");
+                    }
+                    foreach(int aa in new[]{5,6,7}) {
+                        var size=LoaderForm.SuperSize(new System.Drawing.Size(1920,1080),aa);
+                        Check(size.Width==new[]{2400,2880,3840}[aa-5],"1080p SSAA");
+                    }
+                    Check(LoaderForm.SuperSize(new System.Drawing.Size(2560,1080),6).Width==3840,"21:9 SSAA");
+                    bool rejected=false;
+                    try{LoaderForm.SuperSize(new System.Drawing.Size(3840,2160),5);}catch(InvalidOperationException){rejected=true;}
+                    Check(rejected,"SSAA over budget");
+                    Put(Path.Combine(root,"GT7.exe"),"MZ");
+                    Put(GameInfo.GT7.ConfigPath(root),"{\"GPU\":{}}");
+                    using(var form=new LoaderForm(GameKind.GT7,root)) {
+                        var pages=(Dictionary<string,System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
+                        Check(((System.Windows.Forms.ComboBox)pages["Graphics"].Controls.Find("t7plus_profile",true).Single()).SelectedIndex==0,"Original at first launch");
+                    }
+                    Console.WriteLine("PASS Graphics Preview "+checks);return 0;
+                }
                 foreach (var item in new[]{"Rigs","Graphics","Turismo7Profiles","Benchmark"})
                     Check(Updater.IsProtected("launcher/"+item+"/CUSA24769/settings.json"),"preserve "+item);
                 LauncherText.CheckCatalogs();

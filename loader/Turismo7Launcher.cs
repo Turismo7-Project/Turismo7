@@ -4434,6 +4434,7 @@ namespace Turismo7
             var section = config.TryGetValue(sectionName, out found) ? found as Dictionary<string, object> : null;
             if (section == null) { section = new Dictionary<string, object>(); config[sectionName] = section; }
             section[key] = on;
+            if(sectionName=="GPU" && target==GameKind.GT7 && (key=="t7plus_profile" || key=="t7plus_aa")) PlusSync(section);
             if(sectionName=="GPU" && target==GameKind.GT7) SyncPreviewEdit(config,key,on,root);
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
             File.WriteAllText(ConfigPath, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(config),
@@ -4777,6 +4778,7 @@ namespace Turismo7
                 PictureSettings.Apply(GameKind.GT7,setting,start.EnvironmentVariables);
                 ConfigureTextureDetail(start,root);
                 ConfigureGraphicsPreview(start,root,setting);
+                ApplyPlus(start,setting);
             }
             int count = CustomEnvironment.Apply(start, overrides);
             var env = start.EnvironmentVariables;
@@ -4870,12 +4872,17 @@ namespace Turismo7
             string dlssMode = RenderResolution.SavedDlssMode(gts, setting);
             bool previewFsr = nativeUltrawide && fsr && env["T7_FSR_WIDE"] == "1" &&
                 !Equals(setting("framegen_enabled"), true) && !Equals(setting("dlssg_enabled"), true);
+            int plus=gts?0:PlusAA(setting);
+            if(plus>=3 && (preset!=null || forced!=null || (pro!="off" && pro!="1080p")))
+                throw new InvalidOperationException("AA / SSAA: select base or Pro 1080p and remove aspect / resolution overrides.");
             if (previewFsr) dlssMode = env["T7_FSR_MODE"] ?? dlssMode;
+            if(plus==3 || plus==4)dlssMode="native";
             bool previewDlss = nativeUltrawide && dlss && !Equals(setting("framegen_enabled"),true) && !Equals(setting("dlssg_enabled"),true);
             bool layoutReady = (!nativeUltrawide || previewFsr || previewDlss) && (dlss || fsr) && (pro == "off" || (!gts && pro == "1080p")) &&
                 (dlss ? (gts || CanUseDlss(PreviewAdapter(root))) && SceneDlssAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])
                       : SceneFsrAvailable(root, setting, env["RYGT_DLSS_GUEST_OUTPUT"])) &&
                 (dlssMode != "native" || env["RYGT_NATIVE_DLAA"] != "0");
+            if(plus>=5)mode=RenderResolution.ModeKey(SuperSize(output,plus));
             if(nativeUltrawide && dlss && !layoutReady)
                 AppendSetupLog(root,game.TitleId,"T7-GFX DLSS temporal unavailable. Native scene layout.");
             if (nativeUltrawide && env["T7_FSR_WIDE"] == "1" && !layoutReady)
@@ -4912,6 +4919,12 @@ namespace Turismo7
             Size? size = plan.Scene;
             string renderer = Path.Combine(root, SwitchWalker.RendererFile);
             bool temporal = layoutReady && (size.HasValue || mode == "game");
+            if((plus==3 || plus==4) && !temporal)
+                throw new InvalidOperationException("Native AA unavailable. Check GPU, resolution and reconstruction files.");
+            if(plus>=5 && (!size.HasValue || size.Value!=SuperSize(output,plus)))
+                throw new InvalidOperationException("SSAA: incompatible aspect ratio or resolution.");
+            if(plus>0 || env["TURISMO7_FILTER"]!=null)
+                AppendSetupLog(root,game.TitleId,"T7 Graphics Preview AA="+plus+" filter="+env["TURISMO7_FILTER"]+" AF="+env["SHADGT_ANISOTROPY"]+" LOD="+env["SHADGT_TEXTURE_LOD_BIAS"]);
             string upscalerName = dlss ? "DLSS" : "FSR 3.1";
             Size? input = null;
             if (temporal) {
