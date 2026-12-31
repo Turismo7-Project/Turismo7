@@ -999,7 +999,7 @@ namespace Turismo7
             if(level>0)e["SHADGT_TEXTURE_LOD_BIAS"]=e["RYGT_TEXTURE_LOD_BIAS"]=new[]{"","0","-0.5","-1"}[level];
             if(aa==0 && sharp==0)return;
             if(Equals(get("hdr_allowed"),true)||Equals(get("framegen_enabled"),true)||Equals(get("dlssg_enabled"),true))
-                throw new InvalidOperationException("Graphics Preview: SDR only. Disable HDR and frame generation or select Original 3.1.");
+                throw new InvalidOperationException("Graphics+: SDR only. Disable HDR and frame generation or select Original 3.1.");
             if(aa!=0 && (Equals(get("dlss_enabled"),true)!=(aa==4) || Equals(get("fsr_enabled"),true)!=(aa==3) ||
                (aa==3 && Equals(get("fsr3_enabled"),false))))
                 throw new InvalidOperationException("Reconstruction changed. Select Original 3.1 and reselect the AA profile.");
@@ -1054,7 +1054,7 @@ namespace Turismo7
                 box.Controls.Add(new SettingRow(label,combo));
             };
             Func<string,string,string,string> txt=(en,pt,es)=>state.Language==LauncherText.Portuguese?pt:state.Language==LauncherText.Spanish?es:en;
-            add("t7plus_profile","Turismo7 • Graphics Preview",new[]{"Original 3.1",txt("Performance+","Desempenho+","Rendimiento+")+" · FXAA",txt("Balanced+","Equilibrado+","Equilibrado+")+" · MLAA",txt("Fidelity+","Fidelidade+","Fidelidad+")+" · FSR AA","Ultra · SSAA 125%",txt("Custom","Personalizado","Personalizado")},0);
+            add("t7plus_profile","Turismo7 • Graphics+",new[]{"Original 3.1",txt("Performance+","Desempenho+","Rendimiento+")+" · FXAA",txt("Balanced+","Equilibrado+","Equilibrado+")+" · MLAA",txt("Fidelity+","Fidelidade+","Fidelidad+")+" · FSR AA","Ultra · SSAA 125%",txt("Custom","Personalizado","Personalizado")},0);
             add("t7plus_aa",txt("Race AA","Antisserrilhado","Antialiasing"),new[]{"Original","FXAA","MLAA","FSR 3.1 Native AA","NVIDIA DLAA","SSAA 125%","SSAA 150%","SSAA 200%"},0);
             add("t7plus_texture",txt("Texture detail","Detalhe de texturas","Detalle de texturas"),new[]{"Original",txt("Stable","Estável","Estable")+" (0)",txt("High","Alto","Alto")+" (-0.5)","Ultra (-1)"},0);
             add("t7plus_af",txt("Surface filtering","Filtro de superfícies","Filtro de superficies"),new[]{"Original","GT7","4×","8×","16×"},0);
