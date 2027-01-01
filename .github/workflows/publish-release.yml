@@ -34,21 +34,22 @@ jobs:
         run: |
           set -euo pipefail
           test "$(jq -r .pipeline release/Turismo7-BuildManifest.json)" = "https://github.com/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID"
-          gh api "repos/$GITHUB_REPOSITORY" --jq '.private' | grep -qx true
+          test "$GITHUB_REPOSITORY" = "Turismo7-Project/Turismo7"
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq '.visibility')" = public
           version="${GITHUB_REF_NAME#v}"
           package="Turismo7-$version-Windows-x64.zip"
           (cd release && sha256sum -c Turismo7-SHA256.txt)
           test "$(jq -r .commit release/Turismo7-BuildManifest.json)" = "$GITHUB_SHA"
           test "$(jq -r .version release/Turismo7-BuildManifest.json)" = "$version"
           options=()
-          title="Turismo7 $version — Initial Release"
+          title="Turismo7 $version â€” Initial Release"
           if [[ "$version" == *-* ]]; then
             options+=(--prerelease)
-            title="Turismo7 $version — Release Candidate"
+            title="Turismo7 $version â€” Release Candidate"
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file docs/VALIDATION_REPORT.md \
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$title" --notes-file "$notes" \
             "${options[@]}" "release/$package" release/Turismo7-SHA256.txt release/Turismo7-BuildManifest.json \
-            docs/VALIDATION_REPORT.md CHANGELOG.md
+            "$notes"
           gh release view "$GITHUB_REF_NAME" --json tagName,assets,url
           gh release download "$GITHUB_REF_NAME" --pattern "$package" --dir verified-release
           (cd verified-release && sha256sum -c ../release/Turismo7-SHA256.txt)

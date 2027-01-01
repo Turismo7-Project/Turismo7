@@ -9,7 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
-## 3.1.3 - 2027-01-01 (rc.1)
+## 3.1.3 - 2027-01-01
+
+- Group Vulkan compatibility and NVIDIA parallel rendering in advanced graphics. Hide the NVIDIA option when the selected GPU cannot be confirmed as NVIDIA.
 
 - Restore the T7 wheel as the default and keep model diagrams optional. Preserve the original control palette.
 - Make texture sharpness editable per preset. Give wet roads and cars separate controls in Custom.
