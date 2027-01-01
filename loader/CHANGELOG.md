@@ -9,6 +9,12 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 3.1.3 - 2027-01-01 (rc.1)
+
+- Restore the T7 wheel as the default and keep model diagrams optional. Preserve the original control palette.
+- Make texture sharpness editable per preset. Give wet roads and cars separate controls in Custom.
+- Add an optional LivePix link to the launcher and GT7 title panel. Align the GT7 watermark and launcher version.
+
 - FEAT-RT-354: optional GT7 multithreaded graphics on NVIDIA, wheel diagrams and mappings, MOZA and Fanatec feedback, backward-compatible rig import and GT7 US 1.73 language preparation.
 - FIX-SGT-604, FIX-SGT-609, FIX-SGT-585: identify shader libraries by content, retain AMD modules and bound stale pipeline work. DIAG-SGT-596/601 record memory and skipped compute work. PERF-RT-186 limits semaphore wakeups.
 

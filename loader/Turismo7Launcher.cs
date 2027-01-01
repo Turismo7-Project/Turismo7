@@ -2759,7 +2759,7 @@ namespace Turismo7
             {
                 string installed = ready ? Updater.InstalledVersion(root) : null;
                 home.Caption = Dark.Spaced("CUSA03220   " + (char)183 + "   UPDATE 1.69");
-                home.Version = "Turismo7 " + LauncherVersion.Value + (installed == null ? "" : " " + Updater.Display(installed)) +
+                home.Version = "Turismo7 " + LauncherVersion.Semantic + (installed == null ? "" : " " + Updater.Display(installed)) +
                                "  " + (char)183 + "  GT Sport 1.69 " + (char)183 + " CUSA03220";
             }
             if (fadePictures) home.ReplacePictures(LoadBackgrounds());
@@ -3727,7 +3727,7 @@ namespace Turismo7
             if (Updater.ManagedElsewhere)
             {
                 string current = Updater.InstalledVersion(root);
-                panel.Controls.Add(new Label { Text = "Launcher " + LauncherVersion.Value + (current == null ? "" : " (" + Updater.Display(current) + ")"),
+                panel.Controls.Add(new Label { Text = "Launcher " + LauncherVersion.Semantic + (current == null ? "" : " (" + Updater.Display(current) + ")"),
                                                AutoSize = true, BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) });
                 panel.Controls.Add(Hint(Updater.ManagedElsewhereText + " The launcher's own updater is off while RecompLauncher starts it."));
                 return;
@@ -3753,7 +3753,7 @@ namespace Turismo7
             string installed = Updater.InstalledVersion(root);
             var label = new Label
             {
-                Text = "Launcher " + LauncherVersion.Value + (installed == null ? "" : " (" + Updater.Display(installed) + ")"),
+                Text = "Launcher " + LauncherVersion.Semantic + (installed == null ? "" : " (" + Updater.Display(installed) + ")"),
                 AutoSize = true, MinimumSize = new Size(196, 20), BackColor = Color.Transparent, Margin = new Padding(0, 6, 8, 0) // FIX-GTS-286: not cut off
             };
             var check = new Button { Text = "Check now", AutoSize = true, Margin = new Padding(0, 0, 6, 0) };
