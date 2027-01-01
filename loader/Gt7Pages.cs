@@ -1131,16 +1131,14 @@ namespace Turismo7
         Button graphicsBench;
         // FEAT-RT-350: retain stable profile IDs in saved settings and reports.
         static readonly string[] PresentModes={"Mailbox","Fifo","Immediate"};
-        internal static Dictionary<string,object> ManualLevel(int group,int level,bool pro) {
+        internal static Dictionary<string,object> ManualLevel(int group,int level) {
             if(level<0 || level>3)throw new ArgumentOutOfRangeException("level");
             switch(group) {
                 case 0:return new Dictionary<string,object>{{"t7plus_texture",new[]{1,1,2,3}[level]},{"t7plus_af",level+1}};
                 case 1:return new Dictionary<string,object>{{"shadow_map_size",new[]{"512","1024","2048","4096"}[level]},
                     {"shadow_range",new[]{"0.5","1","2","2"}[level]}};
-                case 2:return new Dictionary<string,object>{{"cube_pixels",new[]{"64","128","256",pro?"512":"256"}[level]},
-                    {"wet_reflections",true},{"wet_mirror_smooth",new[]{"0.5","4","8","16"}[level]}};
-                case 3:return new Dictionary<string,object>{{"no_spectators",level==0}};
-                case 4:return new Dictionary<string,object>{{"t7_tone",new[]{0,1,2,1}[level]},{"t7_highlights",new[]{0,1,1,2}[level]}};
+                case 2:return new Dictionary<string,object>{{"no_spectators",level==0}};
+                case 3:return new Dictionary<string,object>{{"t7_tone",new[]{0,1,2,1}[level]},{"t7_highlights",new[]{0,1,1,2}[level]}};
                 default:throw new ArgumentOutOfRangeException("group");
             }
         }
@@ -1155,31 +1153,22 @@ namespace Turismo7
             if(ReadIntSetting("GPU","t7plus_profile",0)!=5)return;
             Func<string,string,string,string> tr=GraphicsLabel;
             string[] labels={tr("Textures","Texturas","Texturas"),tr("Shadows","Sombras","Sombras"),
-                tr("Road + car reflections","Reflexos de pista e carros","Reflejos de pista y coches"),tr("Spectators","Espectadores","Público"),tr("Image treatment","Tratamento de imagem","Tratamiento de imagen")};
-            string[] keys={"QuickTextures","QuickShadows","QuickReflections","QuickCrowds","QuickColor"};
+                tr("Spectators","Espectadores","Público"),tr("Image treatment","Tratamento de imagem","Tratamiento de imagen")};
+            string[] keys={"QuickTextures","QuickShadows","QuickCrowds","QuickColor"};
             var levels=new[]{tr("Low","Baixa","Baja"),tr("Medium","Média","Media"),tr("High","Alta","Alta"),"Ultra"};
             var gpu=ReadGpuSettings(root,GameInfo.GT7);
             Func<string,object> read=k=>gpu.ContainsKey(k)?gpu[k]:null;
             for(int i=0;i<labels.Length;i++) {
                 int group=i;
                 var combo=new DarkComboBox{Name=keys[i],Width=250,DropDownStyle=ComboBoxStyle.DropDownList};
-                string[] choices=i==3?new[]{tr("Off","Desligados","No"),tr("On","Ligados","Sí")}:
-                    i==4?new[]{"Original",tr("Soft","Suave","Suave"),tr("Warm","Quente","Cálido"),tr("Reduced highlights","Luzes reduzidas","Luces reducidas")}:levels;
+                string[] choices=i==2?new[]{tr("Off","Desligados","No"),tr("On","Ligados","Sí")}:
+                    i==3?new[]{"Original",tr("Soft","Suave","Suave"),tr("Warm","Quente","Cálido"),tr("Reduced highlights","Luzes reduzidas","Luces reducidas")}:levels;
                 combo.Items.AddRange(choices);
-                Func<bool> pro=()=>LargeCarReflections(read);
                 Action update=delegate {
-                    bool large=group==2 && pro();
-                    if(group==2) {
-                        for(int j=0;j<choices.Length;j++) {
-                            var pair=ManualLevel(2,j,large);
-                            string caption=choices[j]+" · "+pair["wet_mirror_smooth"]+"× / "+pair["cube_pixels"]+" px";
-                            if(!Equals(combo.Items[j],caption))combo.Items[j]=caption;
-                        }
-                    }
                     int selected=-1;
                     for(int j=0;j<choices.Length;j++)
-                        if(ManualLevel(group,j,large).All(kv=>Equals(read(kv.Key),kv.Value)))selected=j;
-                    if(group==3)selected=Equals(read("no_spectators"),true)?0:1;
+                        if(ManualLevel(group,j).All(kv=>Equals(read(kv.Key),kv.Value)))selected=j;
+                    if(group==2)selected=Equals(read("no_spectators"),true)?0:1;
                     if(selected<0 && combo.Items.Count==choices.Length)combo.Items.Add(tr("Custom","Personalizado","Personalizado"));
                     combo.SelectedIndex=selected<0?choices.Length:selected;
                 };
@@ -1190,28 +1179,11 @@ namespace Turismo7
                 combo.SelectionChangeCommitted+=delegate {
                     if(combo.SelectedIndex<0 || combo.SelectedIndex>=choices.Length){update();return;}
                     gpu=ReadGpuSettings(root,GameInfo.GT7);
-                    var patch=ManualLevel(group,combo.SelectedIndex,pro());
+                    var patch=ManualLevel(group,combo.SelectedIndex);
                     UpdateGpuProfile(root,GameInfo.GT7,d=>{foreach(var pair in patch)d[pair.Key]=pair.Value;});
-                    if(group==2) {
-                        // Update both advanced selectors from the same atomic write as the quick control.
-                        syncingPreview=true;
-                        try {
-                            foreach(var spec in PictureSettings.For(GameKind.GT7).Where(x=>x.Name=="WetRoadReflections" || x.Name=="CarReflections")) {
-                                var row=graphicsPicture.Controls.Find(spec.Name,true).OfType<ComboBox>().FirstOrDefault();
-                                if(row==null)continue;
-                                row.SelectedIndex=spec.Selected(k=>patch.ContainsKey(k)?patch[k]:null);
-                                foreach(Control warning in graphicsPicture.Controls.Find(spec.Name+"Warning",true))
-                                    warning.Visible=row.SelectedIndex>=spec.WarnFrom;
-                            }
-                        } finally {syncingPreview=false;}
-                        refreshManualLevels();
-                    } else if(IsHandleCreated)BeginInvoke((Action)delegate {BuildPages();ShowSettings("Graphics",false);});
+                    if(IsHandleCreated)BeginInvoke((Action)delegate {BuildPages();ShowSettings("Graphics",false);});
                 };
                 box.Controls.Add(new SettingRow(labels[i],combo));
-                if(group==2)box.Controls.Add(Hint(tr(
-                    "Wet road multiplier / car resolution. Above 256 px requires PS4 Pro and a non-ultrawide layout.",
-                    "Pista molhada / resolução nos carros. Acima de 256 px requer PS4 Pro e tela sem ultrawide.",
-                    "Pista mojada / resolución del coche. Más de 256 px requiere PS4 Pro sin formato ultrapanorámico.")));
             }
             var refresh=refreshManualLevels;
             refreshManualLevels=delegate {gpu=ReadGpuSettings(root,GameInfo.GT7);refresh();};

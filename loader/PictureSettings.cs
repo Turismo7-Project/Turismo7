@@ -162,7 +162,10 @@ namespace Turismo7
                 bool locked=preset && !texture;
                 var list = new DarkComboBox { Name = setting.Name, DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
                 list.Items.AddRange(setting.Items);
-                var section=texture?graphicsProfiles:card;
+                // Reuse the independent picture controls so custom profiles retain every saved level.
+                bool reflection=gt7 && PlusMode(read,"t7plus_profile",5)==5 &&
+                    (setting.Name=="WetRoadReflections" || setting.Name=="CarReflections");
+                var section=texture?graphicsProfiles:reflection?graphicsManual:card;
                 section.Controls.Add(new SettingRow(setting.Label, list) { NoLine = true });
                 // The setting's line goes under its hint.
                 var hint = Hint(setting.Hint);
@@ -179,7 +182,7 @@ namespace Turismo7
                     warning = Hint(setting.Warning);
                     warning.Name = setting.Name + "Warning";
                     warning.ForeColor = Dark.AccentText;
-                    card.Controls.Add(warning);
+                    section.Controls.Add(warning);
                 }
                 list.SelectedIndex=setting.Selected(effective);
                 list.Enabled=!locked;

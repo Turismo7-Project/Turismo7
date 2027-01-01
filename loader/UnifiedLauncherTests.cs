@@ -2599,15 +2599,8 @@ namespace Turismo7
                         setup["window_width"]=2560;
                         Check(!LoaderForm.LargeCarReflections(current),"Wide guard "+mode);
                     }
-                    foreach(bool pro in new[]{false,true})for(int level=0;level<4;level++) {
-                        var pair=LoaderForm.ManualLevel(2,level,pro);
-                        var env=new System.Collections.Specialized.StringDictionary();
-                        PictureSettings.Apply(GameKind.GT7,k=>pair.ContainsKey(k)?pair[k]:null,env);
-                        Check((env["SHADGT_GT7_CUBE_PIXELS"]??"256")==new[]{"64","128","256",pro?"512":"256"}[level],"Car reflection level");
-                        Check(level==0?env["SHADGT_GT7_WET_MIRROR_STEPS"]=="-1":env["SHADGT_GT7_WET_MIRROR_SMOOTH"]==new[]{"","4","8","16"}[level],"Wet road level");
-                    }
-                    for(int group=0;group<5;group++)for(int level=0;level<(group==3?2:4);level++)
-                        foreach(var entry in LoaderForm.ManualLevel(group,level,false))
+                    for(int group=0;group<4;group++)for(int level=0;level<(group==2?2:4);level++)
+                        foreach(var entry in LoaderForm.ManualLevel(group,level))
                             Check(PortableProfile.Accepted("GPU."+entry.Key,entry.Value),"Manual level "+entry.Key);
                     Put(GameInfo.GT7.ConfigPath(root),"{\"GPU\":{\"t7plus_profile\":5,\"t7plus_aa\":2,\"present_mode\":\"Fifo\",\"shadow_range\":\"4\"}}");
                     using(var form=new LoaderForm(GameKind.GT7,root)) {
@@ -2618,17 +2611,30 @@ namespace Turismo7
                         Check(row("GraphicsVSync").SelectedIndex==1,"FIFO");
                         row("TextureSharpness").SelectedIndex=1;
                         Check(File.ReadAllText(GameInfo.GT7.ConfigPath(root)).Contains("\"t7plus_texture\":2"),"Custom texture detail synced");
-                        row("CarReflections").SelectedIndex=1;
-                        row("WetRoadReflections").SelectedIndex=3;
-                        Check(row("QuickReflections").SelectedIndex==1 && row("QuickReflections").Text.Contains("128 px"),"Paired reflection summary");
-                        row("CarReflections").SelectedIndex=0;
-                        Check(row("QuickReflections").SelectedIndex==4,"Custom car reflection updates summary");
-                        var paired=row("QuickReflections");
-                        paired.SelectedIndex=2;
-                        typeof(System.Windows.Forms.ComboBox).GetMethod("OnSelectionChangeCommitted",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(paired,new object[]{EventArgs.Empty});
-                        Check(row("CarReflections").SelectedIndex==2 && row("WetRoadReflections").SelectedIndex==4 && paired.SelectedIndex==2,"Quick reflections updates both selectors");
+                        var road=row("WetRoadReflections");
+                        var car=row("CarReflections");
+                        Check(page.Controls.Find("QuickReflections",true).Length==0,"No combined selector");
+                        Check(road.Parent.Parent==row("QuickShadows").Parent.Parent && car.Parent.Parent==road.Parent.Parent,"Both in Custom");
+                        Check(road.Items.Count==8 && car.Items.Count==5,"All reflection levels");
+                        var serializer=new System.Web.Script.Serialization.JavaScriptSerializer();
+                        for(int r=0;r<8;r++) {
+                            int previous=car.SelectedIndex;
+                            road.SelectedIndex=r;
+                            Check(car.SelectedIndex==previous,"Road preserves car");
+                            for(int c=0;c<5;c++) {
+                                car.SelectedIndex=c;
+                                var cfg=serializer.Deserialize<Dictionary<string,object>>(File.ReadAllText(GameInfo.GT7.ConfigPath(root)));
+                                Func<string,object> saved=k=>PortableProfile.Get(cfg,"GPU."+k);
+                                var env=new System.Collections.Specialized.StringDictionary();
+                                PictureSettings.Apply(GameKind.GT7,LoaderForm.GraphicsScene(saved),env);
+                                Check(road.SelectedIndex==r && Equals(saved("wet_reflections"),r!=0),"Car preserves wet road");
+                                Check((env["SHADGT_GT7_CUBE_PIXELS"]??"256")==new[]{"64","128","256","512","1024"}[c],"Car resolution");
+                                Check(r==0?env["SHADGT_WET_REFLECTIONS"]=="0":r==1?env["SHADGT_GT7_WET_MIRROR_STEPS"]=="-1":
+                                    (env["SHADGT_GT7_WET_MIRROR_SMOOTH"]??"1")==new[]{"","","1","4","8","16","32","64"}[r],"Road quality");
+                            }
+                        }
                         Check(row("QuickShadows").SelectedIndex==4,"Custom shadow values preserved");
-                        foreach(var key in new[]{"QuickTextures","QuickShadows","QuickReflections","QuickCrowds","QuickColor","t7plus_aa","t7plus_sharp"})Check(row(key)!=null,key);
+                        foreach(var key in new[]{"QuickTextures","QuickShadows","QuickCrowds","QuickColor","t7plus_aa","t7plus_sharp"})Check(row(key)!=null,key);
                     }
                     var pick7=new Dictionary<string,object>();
                     PortableProfile.Merge(pick7,new Dictionary<string,object>{{"GPU.t7plus_profile",5},{"GPU.t7plus_texture",3},{"GPU.present_mode","Fifo"}});
