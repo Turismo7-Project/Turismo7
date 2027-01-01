@@ -1,16 +1,16 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.1
+# Turismo7 3.1.2
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.1](docs/RELEASE-3.1.1.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.2](docs/RELEASE-3.1.2.md)
 
-![Turismo7 3.1.1 · Launcher](assets/turismo7/launcher-3.1.0.png)
+![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Instalação e saves](docs/GUIA.md) · [Imagem e desempenho](docs/DESEMPENHO.md) · [Shaders](docs/SHADERS.pt-BR.md) · [Online experimental](docs/ONLINE.pt-BR.md)
 
 **Launcher e runtime Vulkan para Windows x64, com arquivos do jogo fornecidos pelo jogador.** Prepare a instalação, ajuste como ela roda e inicie pelo mesmo lugar.
 
-**Graphics+ opcional** inclui FXAA, MLAA, FSR Native AA, DLAA e superamostragem. A validação do DLSS distingue a GPU dos arquivos instalados. O padrão continua Original 3.1.
+**Graphics+** reúne os controles de imagem e desempenho em uma aba Gráficos simplificada. Comece com **Equilibrado** e use **Personalizado** para ajustar cada efeito.
 
 **PREPARE / TUNE / DRIVE** — Sua configuração. Sua linha.
 
@@ -33,15 +33,15 @@ Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é m
 <!-- FEAT-RT-194 -->
 ## Downloads para Windows x64
 
-**3.1.1 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-3.1.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.1)
+**3.1.2 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-3.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.2)
 
 **Online experimental.** Não há relay público incluído. A partida entre redes diferentes ainda precisa de validação. [Guia do online](docs/ONLINE.pt-BR.md)
 
 Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, faça backup dos saves e extraia em uma pasta nova. O jogo não está incluído.
 
-## Novidades do Turismo7 3.1.1
+## Novidades do Turismo7 3.1.2
 
-- **Imagem e desempenho.** Perfis Automático, Desempenho, Equilibrado, Qualidade, Ultra, Personalizado, Fidelidade e Fidelidade+. Ajustes de sombras, reflexos em pista molhada, filtragem e nitidez. Preservação da escala nativa ultrawide e limite de pré-carga no Automático conforme CPU e memória local da GPU.
+- **Imagem e desempenho.** Desempenho, Equilibrado, Fidelidade, Ultra e Personalizado controlam sombras, reflexos e espectadores. Equilibrado e Fidelidade usam MLAA em resolução nativa. A atualização corrige o corte da imagem ultrawide em Fidelidade e ajusta o cache e a filtragem das texturas.
 - **Benchmark.** FPS do jogo, 1% e 0,1% Low, tempos por quadro, percentis e picos. Quadros gerados não entram na medição. Trechos que podem incluir demonstração recebem marcação.
 - **Perfis e progresso.** Configurações de controle, teclado, volante e gráficos com exportação conjunta, restauração e proteção de perfis em atualizações. Melhorias de persistência do GT Auto.
 - **Launcher.** Novo fundo panorâmico do T7, português, inglês e espanhol, abertura com transparência e correções na troca de idioma.
@@ -51,7 +51,7 @@ Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, f
 
 | Objetivo | Ajuste recomendado |
 | --- | --- |
-| Priorizar fluidez | Comece com **Automático**. A meta é 60 FPS. O resultado depende da GPU, da resolução e da pista. |
+| Priorizar fluidez | Comece com **Equilibrado**. Se precisar de mais FPS, experimente **Desempenho**. |
 | Realçar os detalhes do carro | **Fidelidade** parte do Ultra e acrescenta cores mais vivas nas corridas SDR e nitidez em resolução nativa. Pode reduzir o FPS. |
 | Controlar o brilho ao sol | Em **Redução de altas luzes em SDR**, experimente **Moderada**. Se o asfalto ou a pintura ainda perderem detalhes, compare com **Forte**. |
 | Ajustar a imagem ao monitor | Combine filtragem anisotrópica, contraste e nitidez em SDR. Para telas ultrawide, há ajustes de FSR 3.1 em equipamentos compatíveis. |

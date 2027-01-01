@@ -1,20 +1,20 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.1
+# Turismo7 3.1.2
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.1](docs/RELEASE-3.1.1.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.2](docs/RELEASE-3.1.2.md)
 
-![Turismo7 3.1.1 · Launcher](assets/turismo7/launcher-3.1.0.png)
+![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Instalación y partidas](docs/GUIA.es-ES.md) · [Imagen y rendimiento](docs/RENDIMIENTO.md) · [Shaders](docs/SHADERS.es-ES.md) · [Online experimental](docs/ONLINE.es-ES.md)
 
-**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-3.1.1-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.1)
+**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-3.1.2-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.2)
 
-**Graphics+ opcional** incluye FXAA, MLAA, FSR Native AA, DLAA y supermuestreo. La validación de DLSS distingue la GPU de los archivos instalados. Original 3.1 sigue activo por defecto.
+**Graphics+** reúne los controles de imagen y rendimiento en la pestaña Gráficos. Empieza con **Equilibrado** o elige **Personalizado** para ajustar cada efecto.
 
 **Un único ZIP de Windows x64** reúne los modos individual, anfitrión e invitado. Comprueba la suma SHA-256 y extrae el paquete en una carpeta nueva. Abre Turismo7.exe y selecciona tu propia instalación de GT7. No se incluyen el juego ni cachés personales.
 
-- **Imagen y rendimiento.** Automático, Rendimiento, Equilibrado, Calidad, Ultra, Personalizado, Fidelidad y Fidelidad+. Ajustes de sombras, reflejos sobre asfalto mojado, filtrado y nitidez. Escala nativa ultrapanorámica y precarga adaptada a la CPU y la memoria local de la GPU.
+- **Imagen y rendimiento.** Rendimiento, Equilibrado, Fidelidad, Ultra y Personalizado controlan sombras, reflejos y público. Equilibrado y Fidelidad usan MLAA a resolución nativa. La actualización corrige el recorte ultrapanorámico en Fidelidad y ajusta la caché y el filtrado de texturas.
 - **Benchmark.** FPS del juego, mínimos del 1 % y 0,1 %, tiempos por fotograma, percentiles y picos. Excluye los fotogramas generados y señala posibles secuencias de demostración.
 - **Perfiles y progreso.** Exportación conjunta de mando, teclado, volante y gráficos, restauración, protección de perfiles al actualizar y mejoras de persistencia en GT Auto.
 - **Launcher.** Fondo panorámico T7, inicio transparente y cambio entre español, portugués e inglés.
@@ -25,7 +25,7 @@
 ## Primera carrera
 
 1. Usa Windows x64 y un controlador Vulkan 1.3 actualizado. En F2 abre Instalación, configura el juego y comprueba la versión detectada.
-2. Selecciona Automático en la vista general y comprueba Imagen. En equipos modestos prueba Rendimiento. Para comparar Fidelidad y Fidelidad+ mantén la misma cámara, pista y clima.
+2. Selecciona Equilibrado en Gráficos. Para comparar el rendimiento, usa el mismo circuito, cámara y clima.
 3. Guarda los controles, comprueba los pedales y pulsa Play. La primera carga puede preparar más shaders. Abre el gestor de cámaras con F4.
 
 ## AMD y NVIDIA

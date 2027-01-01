@@ -1,16 +1,16 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.1
+# Turismo7 3.1.2
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.1](docs/RELEASE-3.1.1.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.2](docs/RELEASE-3.1.2.md)
 
-![Turismo7 3.1.1 · Launcher](assets/turismo7/launcher-3.1.0.png)
+![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Setup and saves](docs/GUIDE.md) · [Picture and performance](docs/PERFORMANCE.md) · [Shaders](docs/SHADERS.md) · [Experimental online](docs/ONLINE.md)
 
 **A Windows x64 launcher and Vulkan runtime for a player-provided racing title.** Prepare your installation, tune how it runs, and launch from one place.
 
-**Optional Graphics+** adds FXAA, MLAA, FSR Native AA, DLAA and supersampling. DLSS validation distinguishes GPU support from installed files. Original 3.1 remains the default.
+**Graphics+** brings image quality and performance controls together in a simpler Graphics tab. Start with **Balanced** or choose **Custom** to fine-tune individual effects.
 
 **PREPARE / TUNE / DRIVE** — Your setup. Your line.
 
@@ -31,15 +31,15 @@
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
-**3.1.1 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-3.1.1-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.1/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.1)
+**3.1.2 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-3.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.2)
 
 **Experimental online play.** No public relay is included. Cross-network racing still needs validation. [Online guide](docs/ONLINE.md)
 
 One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves and extract to a new folder. Game files are not included.
 
-## What’s new in Turismo7 3.1.1
+## What’s new in Turismo7 3.1.2
 
-- **Graphics and performance.** Automatic, Performance, Balanced, Quality, Ultra, Custom, Fidelity and Fidelity+ presets. Shadow, wet reflection, filtering and sharpening controls. Native ultrawide handling and CPU/GPU memory based preload limits in Automatic.
+- **Graphics and performance.** Choose Performance, Balanced, Fidelity, Ultra or Custom to control shadows, reflections and spectators. Balanced and Fidelity use native-resolution MLAA. This update fixes ultrawide cropping in Fidelity and adjusts caching and texture filtering.
 - **Benchmark.** Game FPS, 1% and 0.1% lows, frame times, percentiles and spikes. Generated frames are excluded. Possible demo samples are flagged.
 - **Profiles and progress.** Combined controller, keyboard, wheel and graphics exports, restore support, upgrade protection and GT Auto persistence improvements.
 - **Launcher.** New panoramic T7 background, English, Brazilian Portuguese and Spanish, transparent startup and language switching fixes.
@@ -49,7 +49,7 @@ One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves an
 
 | Goal | Recommended setting |
 | --- | --- |
-| Prioritize smooth gameplay | Start with **Automatic**. It targets 60 FPS. Actual performance depends on your GPU, resolution and track. |
+| Prioritize smooth gameplay | Start with **Balanced**. Try **Performance** for a lighter workload. |
 | Bring out car detail | **Fidelity** builds on Ultra with richer SDR race colors and native-resolution sharpening. It may lower frame rates. |
 | Control glare in sunlight | Try **Moderate** under **SDR highlight reduction**. Compare with **Strong** if bright pavement or paint still loses detail. |
 | Tune the image for your display | Adjust anisotropic filtering, contrast and SDR sharpening. Compatible ultrawide setups also have FSR 3.1 controls. |
