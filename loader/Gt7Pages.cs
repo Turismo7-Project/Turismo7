@@ -270,7 +270,11 @@ namespace Turismo7
                 loading = false;
                 refresh();
             };
-            Action refreshDlss = delegate { selectedAdapter=PreviewAdapter(root); load(); };
+            Action refreshDlss = delegate {
+                selectedAdapter=PreviewAdapter(root);
+                if(refreshExperimentalAdapter!=null)refreshExperimentalAdapter(selectedAdapter);
+                load();
+            };
             refreshGt7Adapter=refreshDlss;
             method.Disposed += delegate { if(refreshGt7Adapter==refreshDlss) refreshGt7Adapter=null; };
             int lastMethod = -1, lastFg = -1;
@@ -1126,7 +1130,7 @@ namespace Turismo7
         }
 
         // FEAT-RT-348: scope expansion to the current window. No writes to game profiles.
-        TableLayoutPanel graphicsProfiles,graphicsManual,graphicsPicture,graphicsExtras,graphicsCache;
+        TableLayoutPanel graphicsProfiles,graphicsManual,graphicsPicture,graphicsExtras,graphicsExperimental,graphicsCache;
         DarkComboBox graphicsNative;
         Button graphicsBench;
         // FEAT-RT-350: retain stable profile IDs in saved settings and reports.
@@ -1345,18 +1349,7 @@ namespace Turismo7
             var bench=new Button{Name="GraphicsBenchmark",Text="Benchmark",Width=190,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
             bench.Click+=delegate {try {ShowBenchmark();}catch(Exception ex){MessageBox.Show(ex.Message);}};
             graphicsBench=bench;
-            var safe=new CheckBox{Name="VulkanSingleQueue",AutoSize=true,ForeColor=Color.White,
-                Text=txt("Vulkan · single queue (experimental)","Vulkan · fila única (experimental)","Vulkan · cola única (experimental)"),
-                Checked=ReadIntSetting("GPU","t7_single_queue",0)==1};
-            safe.CheckedChanged+=delegate { WriteSetting("GPU","t7_single_queue",safe.Checked?1:0); };
-            extras.Controls.Add(safe);
-            // FEAT-RT-354: use the existing graphics page. Keep single recording as the default.
-            var threads=new CheckBox{Name="T7Recorders",AutoSize=true,ForeColor=Color.White,
-                Text=txt("Multithreaded rendering","Renderização multithread","Renderizado multihilo")+" · NVIDIA (experimental)",
-                Checked=ReadIntSetting("GPU","t7_recorders",1)==3};
-            threads.CheckedChanged+=delegate {WriteSetting("GPU","t7_recorders",threads.Checked?3:1);};
-            extras.Controls.Add(threads);
-            extras.Controls.Add(Hint(txt("Monitor only. More than 6 CPU cores recommended.","Somente monitor. Recomendado para CPUs com mais de 6 núcleos.","Solo monitor. Se recomiendan más de 6 núcleos.")));
+            BuildExperimentalGraphics(adapter);
             box.Controls.Add(ProfileButton(3,Translate));
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
             var importImage=new Button{Text=LocalText("Import","Importar"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
@@ -1395,6 +1388,7 @@ namespace Turismo7
             add("t7_wide","Ultrawide FSR 3.1",new[]{"Native (original)","Native AA (test)","Quality (test)","Adaptive (next launch)","Follow reconstruction"},0);
             add("t7_sharp","SDR race sharpening",new[]{"Automatic","Off","Low","Medium","High"},0);
             add("t7_parallel","Parallel Vulkan recording",new[]{"Off","Experimental"},0);
+            box.Controls.Add(Hint(txt("Parallel recording is experimental. Check for visual artifacts.","A gravação paralela é experimental e pode causar falhas visuais.","La grabación paralela es experimental y puede causar errores visuales.")));
             refreshPreviewOptions=delegate {
                 if(detail.IsDisposed)return;
                 int savedWide=ReadIntSetting("GPU","t7_wide",0);
@@ -1431,7 +1425,55 @@ namespace Turismo7
             refreshPreviewOptions();
             bool fixedAf=plus>0 && (plus!=5 || previewControls["t7plus_af"].SelectedIndex>0);
             previewControls["t7_af"].Parent.Visible=!fixedAf;
-            box.Controls.Add(Hint(txt("Parallel recording is experimental. Check for visual artifacts.","A gravação paralela é experimental e pode causar falhas visuais.","La grabación paralela es experimental y puede causar errores visuales.")));
+        }
+
+        Action<VulkanDevice> refreshExperimentalAdapter;
+        static bool SupportsParallelOption(VulkanDevice gpu) {
+            return gpu!=null && gpu.VendorId==0x10de;
+        }
+
+        void BuildExperimentalGraphics(VulkanDevice adapter) {
+            var panel=graphicsExperimental;
+            var safe=new DarkCheckBox {
+                Name="VulkanSingleQueue", AutoSize=true, ForeColor=Dark.Text,
+                Text=GraphicsLabel("Vulkan compatibility mode","Modo de compatibilidade Vulkan","Modo de compatibilidad Vulkan"),
+                Checked=ReadIntSetting("GPU","t7_single_queue",0)==1
+            };
+            safe.CheckedChanged+=delegate { WriteSetting("GPU","t7_single_queue",safe.Checked?1:0); };
+            panel.Controls.Add(safe);
+            var safeHint=Hint(GraphicsLabel(
+                "May reduce Vulkan crashes by disabling asynchronous compute and the separate VR particle queue. FPS may drop.",
+                "Pode reduzir travamentos ao desativar o processamento assíncrono e a fila separada de partículas em VR. Pode reduzir o FPS.",
+                "Puede reducir los bloqueos al desactivar el cálculo asíncrono y la cola separada de partículas en RV. Puede reducir los FPS."));
+            safeHint.Name="VulkanSingleQueueHint";
+            panel.Controls.Add(safeHint);
+            var threads=new DarkCheckBox {
+                Name="T7Recorders",AutoSize=true,ForeColor=Dark.Text,Margin=new Padding(3,16,3,3),
+                Text=GraphicsLabel("Parallel rendering (NVIDIA)","Renderização paralela (NVIDIA)","Renderizado paralelo (NVIDIA)"),
+                Checked=ReadIntSetting("GPU","t7_recorders",1)==3
+            };
+            threads.CheckedChanged+=delegate {WriteSetting("GPU","t7_recorders",threads.Checked?3:1);};
+            panel.Controls.Add(threads);
+            var threadHint=Hint(GraphicsLabel(
+                "Uses three CPU threads to prepare graphics commands. May improve FPS or cause visual artifacts. Monitor only. More than six CPU cores recommended.",
+                "Usa três threads da CPU para preparar comandos gráficos. Pode melhorar o FPS ou causar falhas visuais. Somente em monitor. Recomenda-se uma CPU com mais de seis núcleos.",
+                "Usa tres hilos de la CPU para preparar comandos gráficos. Puede mejorar los FPS o causar errores visuales. Solo en monitor. Se recomiendan más de seis núcleos."));
+            threadHint.Name="T7RecordersHint";
+            panel.Controls.Add(threadHint);
+            refreshExperimentalAdapter=gpu=>{
+                threads.Visible=threadHint.Visible=SupportsParallelOption(gpu);
+            };
+            refreshExperimentalAdapter(adapter);
+        }
+
+        internal static void ApplyExperimentalGraphics(ProcessStartInfo start,VulkanDevice gpu,bool parallel,bool singleQueue) {
+            var env=start.EnvironmentVariables;
+            if(parallel && SupportsParallelOption(gpu) && !env.ContainsKey("SHADGT_RECORDERS"))
+                env["SHADGT_RECORDERS"]="3";
+            if(singleQueue) {
+                env["SHADGT_ASYNC_COMPUTE"]="0";
+                env["SHADGT_VR_PARTICLE_QUEUE"]="0";
+            }
         }
 
         internal static int PreviousRaceFps(string home)
@@ -2568,14 +2610,9 @@ namespace Turismo7
                     // chosen: nothing is set, so an RTY_SYSTEM_LANGUAGE set by hand still applies.
                     GameLocale(start,GameSetting(root,"General","system_language"));
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"GT7 system_language="+start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]);
-                    if(ReadIntSetting("GPU","t7_recorders",1)==3 && !start.EnvironmentVariables.ContainsKey("SHADGT_RECORDERS")) {
-                        var gpu354=PreviewAdapter(root);
-                        if(gpu354!=null && gpu354.VendorId==0x10de) start.EnvironmentVariables["SHADGT_RECORDERS"]="3";
-                    }
-                    if(ReadIntSetting("GPU","t7_single_queue",0)==1) {
-                        start.EnvironmentVariables["SHADGT_ASYNC_COMPUTE"]="0";
-                        start.EnvironmentVariables["SHADGT_VR_PARTICLE_QUEUE"]="0";
-                    }
+                    bool parallelRequested=ReadIntSetting("GPU","t7_recorders",1)==3;
+                    ApplyExperimentalGraphics(start,parallelRequested?PreviewAdapter(root):null,parallelRequested,
+                        ReadIntSetting("GPU","t7_single_queue",0)==1);
                     // FEAT-GT7-181: DLSS texture detail from the Graphics page. Reduced: the bias without its -1;
                     // Off: no bias; Full sets nothing. A renderer without these switches ignores them.
                     string dlssBias, dlssExtra;

@@ -2567,6 +2567,7 @@ namespace Turismo7
                             Func<string,System.Windows.Forms.Control> find=id=>page.Controls.Find(id,true).Single();
                             Check(find("GraphicsPlusSummary").Visible && find("t7plus_profile").Visible && page.Controls.Find("t7_profile",true).Length==0,"Profile summary");
                             Check(!find("ShadowDistance").Visible && !find("t7_parallel").Visible,"Compact graphics");
+                            Check(!find("GraphicsExperimental").Visible,"Experiments start collapsed");
                             foreach(var id in new[]{"t7plus_profile","QuickResolution","UpscalingMethod","GraphicsGeneration","RaceFrameRate","GraphicsVSync","GraphicsRestore"})
                                 Check(find(id).Visible,"Main control "+id);
                             Check(find("TextureSharpness").Visible && find("TextureSharpness").Enabled,"Direct texture adjustment");
@@ -2575,6 +2576,48 @@ namespace Turismo7
                             Check(find("ShadowDistance").Visible && find("Spectators").Visible && find("t7_parallel").Visible,"Advanced controls");
                             Check(pages["Shaders"].Controls.Find("GraphicsShaderCache",true).Length==1,"Cache on Shaders");
                             Check(before==File.ReadAllText(GameInfo.GT7.ConfigPath(root)),"Expanding does not write settings");
+                            var safe=(System.Windows.Forms.CheckBox)find("VulkanSingleQueue");
+                            var threads=(System.Windows.Forms.CheckBox)find("T7Recorders");
+                            Check(safe.Parent==find("GraphicsExperimental") && threads.Parent==safe.Parent &&
+                                safe.Visible && find("VulkanSingleQueueHint").Visible && !safe.Checked && !threads.Checked,"Experimental defaults");
+                            var refresh=(Action<VulkanDevice>)typeof(LoaderForm).GetField("refreshExperimentalAdapter",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
+                            var nv=new VulkanDevice {VendorId=0x10de};
+                            refresh(nv);
+                            safe.Checked=true;
+                            threads.Checked=true;
+                            string savedOptions=File.ReadAllText(GameInfo.GT7.ConfigPath(root));
+                            Check(savedOptions.Contains("\"t7_single_queue\":1") && savedOptions.Contains("\"t7_recorders\":3"),"Save experimental settings");
+                            foreach(var gpu in new[]{new VulkanDevice {VendorId=0x1002},new VulkanDevice {VendorId=0x8086},null,nv}) {
+                                refresh(gpu);
+                                Check(threads.Visible==(gpu==nv) && find("T7RecordersHint").Visible==(gpu==nv) && safe.Visible,"Filter NVIDIA controls");
+                                foreach(bool parallel in new[]{false,true})foreach(bool single in new[]{false,true}) {
+                                    var launch=new System.Diagnostics.ProcessStartInfo();
+                                    var vars=launch.EnvironmentVariables;
+                                    vars.Clear();
+                                    LoaderForm.ApplyExperimentalGraphics(launch,gpu,parallel,single);
+                                    Check(vars["SHADGT_RECORDERS"]==(parallel && gpu==nv?"3":null),"Parallel recording vendor");
+                                    Check(vars["SHADGT_ASYNC_COMPUTE"]==(single?"0":null) && vars["SHADGT_VR_PARTICLE_QUEUE"]==(single?"0":null),"Queue independent of vendor");
+                                }
+                            }
+                            Check(threads.Checked && savedOptions==File.ReadAllText(GameInfo.GT7.ConfigPath(root)),"GPU change preserves choices");
+                            var enumerate=LoaderForm.ProfileDevices;
+                            var changeAdapter=(Action)typeof(LoaderForm).GetField("refreshGt7Adapter",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
+                            try {
+                                var amd=new VulkanDevice {VendorId=0x1002};
+                                LoaderForm.ProfileDevices=()=>new List<VulkanDevice>{amd,nv};
+                                changeAdapter();
+                                Check(!threads.Visible && !find("T7RecordersHint").Visible,"No vendor guess on automatic multi-GPU");
+                                LoaderForm.ProfileDevices=()=>new List<VulkanDevice>{nv};
+                                changeAdapter();
+                                Check(threads.Visible && threads.Checked && safe.Checked,"GPU refresh restores NVIDIA choice");
+                            } finally { LoaderForm.ProfileDevices=enumerate; }
+                            var advanced=new System.Diagnostics.ProcessStartInfo();
+                            advanced.EnvironmentVariables["SHADGT_RECORDERS"]="2";
+                            LoaderForm.ApplyExperimentalGraphics(advanced,nv,true,false);
+                            Check(advanced.EnvironmentVariables["SHADGT_RECORDERS"]=="2","Keep advanced recorder override");
+                            safe.Checked=threads.Checked=false;
+                            var resetOptions=File.ReadAllText(GameInfo.GT7.ConfigPath(root));
+                            Check(resetOptions.Contains("\"t7_single_queue\":0") && resetOptions.Contains("\"t7_recorders\":1"),"Disable experimental settings");
                             oldParent.Controls.Add(page);
                         }
 

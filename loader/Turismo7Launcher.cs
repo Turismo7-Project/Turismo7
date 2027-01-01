@@ -2836,7 +2836,7 @@ namespace Turismo7
                 if (target == GameKind.GT7)
                 {
                     afterRowify = BuildGt7Pages(graphicsPage, pro, upscaling, frameGen);
-                    GraphicsFold(graphicsProfiles,"GraphicsAdvanced",GraphicsLabel("advanced settings","configurações avançadas","ajustes avanzados"),pro,upscaling,frameGen,graphicsPicture,graphicsExtras);
+                    GraphicsFold(graphicsProfiles,"GraphicsAdvanced",GraphicsLabel("advanced settings","configurações avançadas","ajustes avanzados"),pro,upscaling,frameGen,graphicsPicture,graphicsExtras,graphicsExperimental);
                 }
                 else
                     BuildGtsPages(graphicsPage, pro, upscaling, frameGen);

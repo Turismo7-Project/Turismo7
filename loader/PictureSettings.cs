@@ -145,6 +145,9 @@ namespace Turismo7
             bool gt7=game==GameKind.GT7;
             if(gt7) {
                 var extras=Section(graphicsPage,GraphicsLabel("Advanced image settings","Imagem avançada","Imagen avanzada"));
+                graphicsExperimental=Section(graphicsPage,GraphicsLabel("Experimental performance and compatibility",
+                    "Desempenho e compatibilidade experimental","Rendimiento y compatibilidad experimentales"));
+                graphicsExperimental.Name="GraphicsExperimental";
                 BuildGraphicsPreview(graphicsProfiles,extras,card);
                 graphicsPicture=card;
                 graphicsExtras=extras;
