@@ -4446,7 +4446,11 @@ namespace Turismo7
             if (section == null) { section = new Dictionary<string, object>(); config[sectionName] = section; }
             section[key] = on;
             if(sectionName=="GPU" && target==GameKind.GT7 && (key=="t7plus_profile" || key=="t7plus_aa")) PlusSync(section);
-            if(sectionName=="GPU" && target==GameKind.GT7) SyncPreviewEdit(config,key,on,root);
+            if(sectionName=="GPU" && target==GameKind.GT7) {
+                if(key=="texture_lod_bias" && Equals(section.ContainsKey("t7plus_profile")?section["t7plus_profile"]:null,5))
+                    section["t7plus_texture"]=on as string=="-1"?3:on as string=="-0.5"?2:1;
+                SyncPreviewEdit(config,key,on,root);
+            }
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath));
             File.WriteAllText(ConfigPath, new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(config),
                               new UTF8Encoding(false));
@@ -4458,7 +4462,7 @@ namespace Turismo7
                     catch (UnauthorizedAccessException) { }
                 }
                 RefreshQuality(config);
-                if(refreshPreviewOptions!=null && (key=="ps4_pro_mode" || key=="ps4_pro" || key=="t7_wide" || key=="t7_detail" || key=="hdr_allowed" || key=="fsr_enabled" || key=="fsr3_enabled" || key=="dlssg_enabled" || key=="framegen_enabled" || key=="screen_aspect" || key.StartsWith("window_") || key.StartsWith("full_screen"))) refreshPreviewOptions();
+                if(refreshPreviewOptions!=null && (key=="ps4_pro_mode" || key=="ps4_pro" || key=="ps4_pro_checkerboard" || key=="t7_wide" || key=="t7_detail" || key=="hdr_allowed" || key=="fsr_enabled" || key=="fsr3_enabled" || key=="dlssg_enabled" || key=="framegen_enabled" || key=="screen_aspect" || key.StartsWith("window_") || key.StartsWith("full_screen"))) refreshPreviewOptions();
                 if(key!="t7_profile" && section.ContainsKey("t7_profile") && (Equals(section["t7_profile"],5) || key=="screen_aspect")) {
                     foreach(string id in new[]{"t7_profile","t7_af","CarReflections"}) {
                         var control=Controls.Find(id,true).OfType<ComboBox>().FirstOrDefault();

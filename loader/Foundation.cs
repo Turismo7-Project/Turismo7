@@ -29,6 +29,10 @@ namespace Turismo7
             {"GPU.t7_af",new[]{"0","1","2","3","4"}},{"GPU.t7_detail",null},
             {"GPU.t7_highlights",new[]{"0","1","2"}},{"GPU.t7_tone",new[]{"0","1","2"}},
             {"GPU.t7plus_profile",new[]{"0","1","2","3","4","5"}},{"GPU.t7plus_aa",new[]{"0","1","2","3","4","5","6","7"}},
+            {"GPU.t7plus_lod_1",new[]{"0","1","2","3"}},
+            {"GPU.t7plus_lod_2",new[]{"0","1","2","3"}},
+            {"GPU.t7plus_lod_3",new[]{"0","1","2","3"}},
+            {"GPU.t7plus_lod_4",new[]{"0","1","2","3"}},
             {"GPU.t7plus_af",new[]{"0","1","2","3","4"}},{"GPU.t7plus_texture",new[]{"0","1","2","3"}},{"GPU.t7plus_sharp",new[]{"0","1","2","3"}},
             {"GPU.t7_sharp",new[]{"0","1","2","3","4"}},{"GPU.t7_wide",new[]{"0","1","2","3","4"}},{"GPU.t7_parallel",new[]{"0","1"}},
             {"GPU.shadow_map_size",new[]{"512","1024","2048","4096","8192"}},
@@ -1251,6 +1255,8 @@ namespace Turismo7
             string follow=profile==0?"Follow profile":profile==5?"Game default":profile==1?"4x":profile==2?"8x":"16x";
             int plus=PortableProfile.Get(config,"GPU.t7plus_profile") as int? ?? 0;
             string af=FixedPlus(plus)?(plus<=2?"8x":"16x"):option("t7_af",new[]{follow,"Game default","4x","8x","16x"},0);
+            if(plus==5 && PortableProfile.Get(config,"GPU.t7plus_af") is int && (int)PortableProfile.Get(config,"GPU.t7plus_af")>0)
+                af=option("t7plus_af",new[]{follow,"Game default","4x","8x","16x"},0);
             return "AF · "+af+
                 "   SDR · "+option("t7_tone",new[]{"Original","Soft contrast","Warm contrast"},0)+
                 L("   Highlights · ","   Altas luzes · ")+option("t7_highlights",new[]{"Off","Moderate","Strong"},1)+

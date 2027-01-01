@@ -158,10 +158,12 @@ namespace Turismo7
             foreach (var each in PictureSettings.For(game))
             {
                 var setting = each;
-                bool locked=preset || (gt7 && setting.Name=="TextureSharpness" && PlusTextureBias(read)!=null);
+                bool texture=gt7 && setting.Name=="TextureSharpness";
+                bool locked=preset && !texture;
                 var list = new DarkComboBox { Name = setting.Name, DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
                 list.Items.AddRange(setting.Items);
-                card.Controls.Add(new SettingRow(setting.Label, list) { NoLine = true });
+                var section=texture?graphicsProfiles:card;
+                section.Controls.Add(new SettingRow(setting.Label, list) { NoLine = true });
                 // The setting's line goes under its hint.
                 var hint = Hint(setting.Hint);
                 hint.AutoSize = false;
@@ -170,7 +172,7 @@ namespace Turismo7
                 hint.Height = 28;
                 hint.Margin = new Padding(0);
                 hint.Paint += (sender, e) => { using (var line = new Pen(Dark.Line)) e.Graphics.DrawLine(line, 0, hint.Height - 1, hint.Width, hint.Height - 1); };
-                card.Controls.Add(hint);
+                section.Controls.Add(hint);
                 Label warning = null;
                 if (setting.Warning != null)
                 {
@@ -184,13 +186,19 @@ namespace Turismo7
                 if (warning != null) warning.Visible = list.SelectedIndex >= setting.WarnFrom;
                 list.SelectedIndexChanged += delegate
                 {
-                    if(syncingPreview) return;
+                    if(syncingPreview || list.SelectedIndex<0) return;
                     int at = list.SelectedIndex;
                     if (warning != null) warning.Visible = at >= setting.WarnFrom;
                     try
                     {
+                        if(texture && preset) {
+                            WriteSetting("GPU","t7plus_lod_"+PlusMode(read,"t7plus_profile",5),at+1);
+                            if(refreshPreviewOptions!=null)refreshPreviewOptions();
+                            return;
+                        }
                         if (setting.Flag != null) WriteSetting("GPU", setting.Flag, (at == 0) == setting.FlagWhenFirst);
                         if (setting.Key != null && setting.Saved[at] != null) WriteSetting("GPU", setting.Key, setting.Saved[at]);
+                        if(gt7 && refreshManualLevels!=null)refreshManualLevels();
                     }
                     catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
                 };

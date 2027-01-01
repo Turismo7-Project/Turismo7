@@ -835,7 +835,7 @@ namespace Turismo7
             if(bias!=null)scene["texture_lod_bias"]=bias;
             if(FixedPlus(p)) {
                 // Leave the user's PS4 mode and panel shape alone. Larger cubes need a Pro TV layout.
-                bool pro=(saved("ps4_pro_mode") as string ?? (Equals(saved("ps4_pro"),true)?"1080p":"off"))=="1080p" && !RenderResolution.SupportsWideScene(OutputSize(saved));
+                bool pro=LargeCarReflections(saved);
                 scene["shadow_map_size"]=new[]{"","1024","2048","2048","4096"}[p];
                 scene["shadow_range"]=p==1?"0.5":p==2?"1":"2";
                 scene["wet_reflections"]=true;
@@ -1085,9 +1085,14 @@ namespace Turismo7
             return s;
         }
         // FEAT-RT-348: the base setting and the launch must agree about texture overrides.
+        // The saved manual bias stays independent of each fixed preset.
         internal static string PlusTextureBias(Func<string,object> get) {
             int p=PlusMode(get,"t7plus_profile",5);
             int level=p==0?0:p==5?PlusMode(get,"t7plus_texture",3):p==1?1:p==3?3:2;
+            if(FixedPlus(p)) {
+                int custom=PlusMode(get,"t7plus_lod_"+p,3);
+                if(custom!=0)level=custom;
+            }
             return new string[]{null,"0","-0.5","-1"}[level];
         }
         internal static void ApplyPlus(ProcessStartInfo start,Func<string,object> get) {
@@ -1139,11 +1144,18 @@ namespace Turismo7
                 default:throw new ArgumentOutOfRangeException("group");
             }
         }
+        Action refreshManualLevels;
+        internal static bool LargeCarReflections(Func<string,object> read) {
+            string mode=read("ps4_pro_mode") as string;
+            return (mode=="1080p" || UsesCheckerboard(mode,Equals(read("ps4_pro_checkerboard"),true))) &&
+                !RenderResolution.SupportsWideScene(OutputSize(read));
+        }
         void BuildManualLevels(Control box) {
+            refreshManualLevels=null;
             if(ReadIntSetting("GPU","t7plus_profile",0)!=5)return;
             Func<string,string,string,string> tr=GraphicsLabel;
             string[] labels={tr("Textures","Texturas","Texturas"),tr("Shadows","Sombras","Sombras"),
-                tr("Reflections","Reflexos","Reflejos"),tr("Spectators","Espectadores","Público"),tr("Image treatment","Tratamento de imagem","Tratamiento de imagen")};
+                tr("Road + car reflections","Reflexos de pista e carros","Reflejos de pista y coches"),tr("Spectators","Espectadores","Público"),tr("Image treatment","Tratamento de imagem","Tratamiento de imagen")};
             string[] keys={"QuickTextures","QuickShadows","QuickReflections","QuickCrowds","QuickColor"};
             var levels=new[]{tr("Low","Baixa","Baja"),tr("Medium","Média","Media"),tr("High","Alta","Alta"),"Ultra"};
             var gpu=ReadGpuSettings(root,GameInfo.GT7);
@@ -1154,16 +1166,25 @@ namespace Turismo7
                 string[] choices=i==3?new[]{tr("Off","Desligados","No"),tr("On","Ligados","Sí")}:
                     i==4?new[]{"Original",tr("Soft","Suave","Suave"),tr("Warm","Quente","Cálido"),tr("Reduced highlights","Luzes reduzidas","Luces reducidas")}:levels;
                 combo.Items.AddRange(choices);
-                Func<bool> pro=()=>Equals(read("ps4_pro_mode"),"1080p") && !RenderResolution.SupportsWideScene(OutputSize(read));
+                Func<bool> pro=()=>LargeCarReflections(read);
                 Action update=delegate {
+                    bool large=group==2 && pro();
+                    if(group==2) {
+                        for(int j=0;j<choices.Length;j++) {
+                            var pair=ManualLevel(2,j,large);
+                            string caption=choices[j]+" · "+pair["wet_mirror_smooth"]+"× / "+pair["cube_pixels"]+" px";
+                            if(!Equals(combo.Items[j],caption))combo.Items[j]=caption;
+                        }
+                    }
                     int selected=-1;
                     for(int j=0;j<choices.Length;j++)
-                        if(ManualLevel(group,j,pro()).All(kv=>Equals(read(kv.Key),kv.Value)))selected=j;
+                        if(ManualLevel(group,j,large).All(kv=>Equals(read(kv.Key),kv.Value)))selected=j;
                     if(group==3)selected=Equals(read("no_spectators"),true)?0:1;
                     if(selected<0 && combo.Items.Count==choices.Length)combo.Items.Add(tr("Custom","Personalizado","Personalizado"));
                     combo.SelectedIndex=selected<0?choices.Length:selected;
                 };
                 update();
+                refreshManualLevels+=update;
                 combo.DropDown+=delegate {gpu=ReadGpuSettings(root,GameInfo.GT7);update();};
                 combo.VisibleChanged+=delegate {if(combo.Visible){gpu=ReadGpuSettings(root,GameInfo.GT7);update();}};
                 combo.SelectionChangeCommitted+=delegate {
@@ -1171,10 +1192,29 @@ namespace Turismo7
                     gpu=ReadGpuSettings(root,GameInfo.GT7);
                     var patch=ManualLevel(group,combo.SelectedIndex,pro());
                     UpdateGpuProfile(root,GameInfo.GT7,d=>{foreach(var pair in patch)d[pair.Key]=pair.Value;});
-                    BeginInvoke((Action)delegate {BuildPages();ShowSettings("Graphics",false);});
+                    if(group==2) {
+                        // Update both advanced selectors from the same atomic write as the quick control.
+                        syncingPreview=true;
+                        try {
+                            foreach(var spec in PictureSettings.For(GameKind.GT7).Where(x=>x.Name=="WetRoadReflections" || x.Name=="CarReflections")) {
+                                var row=graphicsPicture.Controls.Find(spec.Name,true).OfType<ComboBox>().FirstOrDefault();
+                                if(row==null)continue;
+                                row.SelectedIndex=spec.Selected(k=>patch.ContainsKey(k)?patch[k]:null);
+                                foreach(Control warning in graphicsPicture.Controls.Find(spec.Name+"Warning",true))
+                                    warning.Visible=row.SelectedIndex>=spec.WarnFrom;
+                            }
+                        } finally {syncingPreview=false;}
+                        refreshManualLevels();
+                    } else if(IsHandleCreated)BeginInvoke((Action)delegate {BuildPages();ShowSettings("Graphics",false);});
                 };
                 box.Controls.Add(new SettingRow(labels[i],combo));
+                if(group==2)box.Controls.Add(Hint(tr(
+                    "Wet road multiplier / car resolution. Above 256 px requires PS4 Pro and a non-ultrawide layout.",
+                    "Pista molhada / resolução nos carros. Acima de 256 px requer PS4 Pro e tela sem ultrawide.",
+                    "Pista mojada / resolución del coche. Más de 256 px requiere PS4 Pro sin formato ultrapanorámico.")));
             }
+            var refresh=refreshManualLevels;
+            refreshManualLevels=delegate {gpu=ReadGpuSettings(root,GameInfo.GT7);refresh();};
         }
         void BuildQuickGraphics(DarkComboBox method,DarkComboBox fg,DarkComboBox fps,Label note) {
             Func<string,string,string,string> tr=GraphicsLabel;
@@ -1290,7 +1330,8 @@ namespace Turismo7
                             }
                         }
                         WriteSetting("GPU",key,value);
-                        if(IsHandleCreated && (key=="t7plus_profile" || key=="t7plus_aa" || key=="t7plus_af" || key=="t7plus_texture")) BeginInvoke((Action)delegate { BuildPages(); ShowSettings("Graphics",false); });
+                        if(refreshManualLevels!=null && (key=="t7_tone" || key=="t7_highlights"))refreshManualLevels();
+                        if(IsHandleCreated && (key=="t7plus_profile" || key=="t7plus_aa" || key=="t7plus_af")) BeginInvoke((Action)delegate { BuildPages(); ShowSettings("Graphics",false); });
                     }
                     catch(Exception ex){MessageBox.Show(this,ex.Message);}
                 };
@@ -1305,7 +1346,7 @@ namespace Turismo7
             box=graphicsManual;
             add("t7plus_aa",txt("Race AA","Antisserrilhado","Antialiasing"),new[]{"Original","FXAA","MLAA","FSR 3.1 Native AA","NVIDIA DLAA","SSAA 125%","SSAA 150%","SSAA 200%"},0);
             box=extras;
-            add("t7plus_texture",txt("Texture detail","Detalhe de texturas","Detalle de texturas"),new[]{"Original",txt("Stable","Estável","Estable")+" (0)",txt("High","Alto","Alto")+" (-0.5)","Ultra (-1)"},0);
+            // TextureSharpness is the single editable LOD control, including legacy custom profiles.
             add("t7plus_af",txt("Surface filtering","Filtro de superfícies","Filtro de superficies"),new[]{"Original","GT7","4×","8×","16×"},0);
             box=graphicsManual;
             add("t7plus_sharp",txt("Adaptive sharpening","Nitidez adaptativa","Nitidez adaptativa"),new[]{"Original",txt("Low","Baixa","Baja"),txt("Medium","Média","Media"),txt("High","Alta","Alta")},0);
@@ -1314,9 +1355,9 @@ namespace Turismo7
             int plus=PlusMode(k=>ReadIntSetting("GPU",k,0),"t7plus_profile",5);
             string[] summary={
                 txt("Uses your saved settings.","Usa os ajustes salvos.","Usa los ajustes guardados."),
-                "FXAA  ·  AF 8×  ·  LOD 0",
-                "MLAA  ·  AF 8×  ·  LOD −0.5  ·  "+txt("Low sharpening","Nitidez baixa","Nitidez baja"),
-                "MLAA  ·  AF 16×  ·  LOD −1  ·  "+txt("Medium sharpening","Nitidez média","Nitidez media"),
+                "FXAA  ·  AF 8×",
+                "MLAA  ·  AF 8×  ·  "+txt("Low sharpening","Nitidez baixa","Nitidez baja"),
+                "MLAA  ·  AF 16×  ·  "+txt("Medium sharpening","Nitidez média","Nitidez media"),
                 txt("SSAA renders 125% on each axis. Higher GPU load.","O SSAA usa 125% em cada eixo e exige mais da GPU.","SSAA usa un 125% por eje y exige más a la GPU."),
                 txt("Adjust filters and scene settings separately.","Ajuste os filtros e os detalhes da cena separadamente.","Ajusta los filtros y la escena por separado.")
             };
@@ -1392,9 +1433,10 @@ namespace Turismo7
                 }
                 var settings=ReadGpuSettings(root,GameInfo.GT7);
                 Func<string,object> get=k=>settings.ContainsKey(k)?settings[k]:null;
+                if(refreshManualLevels!=null && !syncingPreview)refreshManualLevels();
                 if(sceneSummary!=null && !syncingPreview) {
                     var scene=GraphicsScene(get);
-                    sceneSummary.Text=txt("Shadows ","Sombras ","Sombras ")+scene("shadow_map_size")+" · "+
+                    sceneSummary.Text="LOD "+scene("texture_lod_bias")+" · "+txt("Shadows ","Sombras ","Sombras ")+scene("shadow_map_size")+" · "+
                     txt("Range ","Alcance ","Alcance ")+scene("shadow_range")+"× · "+
                     txt("Wet road ","Pista molhada ","Pista mojada ")+scene("wet_mirror_smooth")+"× · "+
                     txt("Car reflections ","Reflexos dos carros ","Reflejos del coche ")+scene("cube_pixels")+" · "+

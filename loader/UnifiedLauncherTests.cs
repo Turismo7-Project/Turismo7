@@ -2555,6 +2555,7 @@ namespace Turismo7
                             Check(!find("ShadowDistance").Visible && !find("t7_parallel").Visible,"Compact graphics");
                             foreach(var id in new[]{"t7plus_profile","QuickResolution","UpscalingMethod","GraphicsGeneration","RaceFrameRate","GraphicsVSync","GraphicsRestore"})
                                 Check(find(id).Visible,"Main control "+id);
+                            Check(find("TextureSharpness").Visible && find("TextureSharpness").Enabled,"Direct texture adjustment");
                             Check(!find("t7plus_aa").Visible,"No custom AA on preset");
                             ((System.Windows.Forms.CheckBox)find("GraphicsAdvanced")).Checked=true;
                             Check(find("ShadowDistance").Visible && find("Spectators").Visible && find("t7_parallel").Visible,"Advanced controls");
@@ -2569,10 +2570,41 @@ namespace Turismo7
                         var pages=(Dictionary<string,System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
                         var page=pages["Graphics"];
                         Func<string,System.Windows.Forms.ComboBox> row=id=>(System.Windows.Forms.ComboBox)page.Controls.Find(id,true).Single();
+                        Check(row("TextureSharpness").Enabled && row("TextureSharpness").SelectedIndex==2,"Fidelity editable LOD");
+                        row("TextureSharpness").SelectedIndex=0;
+                        Check(File.ReadAllText(GameInfo.GT7.ConfigPath(root)).Contains("\"t7plus_lod_3\":1"),"Fidelity saves local override");
+                        Check(page.Controls.Find("GraphicsSceneSummary",true).Single().Text.Contains("LOD 0"),"Updated LOD summary");
                         Check(row("ShadowResolution").SelectedIndex==2 && !row("ShadowResolution").Enabled,"Preset shadows");
                         Check(row("CarReflections").SelectedIndex==2 && row("WetRoadReflections").SelectedIndex==4,"Preset reflections");
                         Check(row("Spectators").SelectedIndex==1 && !row("Spectators").Enabled,"Preset spectators");
                         Check(page.Controls.Find("GraphicsSceneSummary",true).Single().Text.Contains("2048"),"Preset summary");
+                    }
+                    for(int profile=1;profile<=4;profile++)for(int lod=1;lod<=3;lod++) {
+                        var cfg=new Dictionary<string,object>{{"t7plus_profile",profile},{"t7plus_lod_"+profile,lod},{"texture_lod_bias","-1"}};
+                        Func<string,object> read=k=>cfg.ContainsKey(k)?cfg[k]:null;
+                        string expected=new[]{"0","-0.5","-1"}[lod-1];
+                        var start=new System.Diagnostics.ProcessStartInfo();
+                        LoaderForm.ApplyPlus(start,read);
+                        Check(Equals(LoaderForm.GraphicsScene(read)("texture_lod_bias"),expected) &&
+                            start.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]==expected &&
+                            start.EnvironmentVariables["RYGT_TEXTURE_LOD_BIAS"]==expected,"LOD at launch");
+                        Check(PortableProfile.Accepted("GPU.t7plus_lod_"+profile,lod),"Portable LOD");
+                        cfg["t7plus_profile"]=5;
+                        Check(Equals(LoaderForm.GraphicsScene(read)("texture_lod_bias"),"-1"),"Preserve custom LOD");
+                    }
+                    foreach(string mode in new[]{"1080p","4k","full","custom","off"}) {
+                        var setup=new Dictionary<string,object>{{"ps4_pro_mode",mode},{"ps4_pro_checkerboard",true},{"window_width",1920},{"window_height",1080}};
+                        Func<string,object> current=k=>setup.ContainsKey(k)?setup[k]:null;
+                        Check(LoaderForm.LargeCarReflections(current)==(mode!="off"),"Pro mode "+mode);
+                        setup["window_width"]=2560;
+                        Check(!LoaderForm.LargeCarReflections(current),"Wide guard "+mode);
+                    }
+                    foreach(bool pro in new[]{false,true})for(int level=0;level<4;level++) {
+                        var pair=LoaderForm.ManualLevel(2,level,pro);
+                        var env=new System.Collections.Specialized.StringDictionary();
+                        PictureSettings.Apply(GameKind.GT7,k=>pair.ContainsKey(k)?pair[k]:null,env);
+                        Check((env["SHADGT_GT7_CUBE_PIXELS"]??"256")==new[]{"64","128","256",pro?"512":"256"}[level],"Car reflection level");
+                        Check(level==0?env["SHADGT_GT7_WET_MIRROR_STEPS"]=="-1":env["SHADGT_GT7_WET_MIRROR_SMOOTH"]==new[]{"","4","8","16"}[level],"Wet road level");
                     }
                     for(int group=0;group<5;group++)for(int level=0;level<(group==3?2:4);level++)
                         foreach(var entry in LoaderForm.ManualLevel(group,level,false))
@@ -2584,6 +2616,17 @@ namespace Turismo7
                         Func<string,System.Windows.Forms.ComboBox> row=id=>(System.Windows.Forms.ComboBox)page.Controls.Find(id,true).Single();
                         Check(row("t7plus_profile").SelectedIndex==4 && row("t7plus_profile").Items.Count==5,"Custom profile preserved");
                         Check(row("GraphicsVSync").SelectedIndex==1,"FIFO");
+                        row("TextureSharpness").SelectedIndex=1;
+                        Check(File.ReadAllText(GameInfo.GT7.ConfigPath(root)).Contains("\"t7plus_texture\":2"),"Custom texture detail synced");
+                        row("CarReflections").SelectedIndex=1;
+                        row("WetRoadReflections").SelectedIndex=3;
+                        Check(row("QuickReflections").SelectedIndex==1 && row("QuickReflections").Text.Contains("128 px"),"Paired reflection summary");
+                        row("CarReflections").SelectedIndex=0;
+                        Check(row("QuickReflections").SelectedIndex==4,"Custom car reflection updates summary");
+                        var paired=row("QuickReflections");
+                        paired.SelectedIndex=2;
+                        typeof(System.Windows.Forms.ComboBox).GetMethod("OnSelectionChangeCommitted",BindingFlags.NonPublic|BindingFlags.Instance).Invoke(paired,new object[]{EventArgs.Empty});
+                        Check(row("CarReflections").SelectedIndex==2 && row("WetRoadReflections").SelectedIndex==4 && paired.SelectedIndex==2,"Quick reflections updates both selectors");
                         Check(row("QuickShadows").SelectedIndex==4,"Custom shadow values preserved");
                         foreach(var key in new[]{"QuickTextures","QuickShadows","QuickReflections","QuickCrowds","QuickColor","t7plus_aa","t7plus_sharp"})Check(row(key)!=null,key);
                     }
