@@ -2429,6 +2429,19 @@ namespace Turismo7
             Directory.CreateDirectory(root);
             try
             {
+                using (var drawing = new WheelDiagram())
+                {
+                    Check(!drawing.ModelDrawing, "Turismo7 wheel is the default");
+                    for (int model = 0; model < 12; ++model)
+                    {
+                        drawing.Model = model;
+                        var targets = drawing.WheelTargets.OrderBy(t => t).ToArray();
+                        drawing.ModelDrawing = true;
+                        Check(targets.SequenceEqual(drawing.WheelTargets.OrderBy(t => t)), "wheel controls match model " + model);
+                        drawing.ModelDrawing = false;
+                        Check(drawing.Model == model && targets.SequenceEqual(drawing.WheelTargets.OrderBy(t => t)), "restore T7 wheel " + model);
+                    }
+                }
                 if(args.Contains("--graphics311")){
                     // FEAT-RT-341. Use the launcher's real option resolver and the 3.1 input values.
                     var data=new Dictionary<string,object>{{"fsr_enabled",true},{"upscale_quality","quality"},{"t7_wide",4}};

@@ -703,8 +703,8 @@ namespace Turismo7
             // The line from the label to the part, starting at the label's nearest edge.
             var from = new PointF(Math.Max(r.Left, Math.Min(r.Right, anchor.X)), Math.Max(r.Top, Math.Min(r.Bottom, anchor.Y)));
             using (var line = new Pen(on ? SelectColor : Color.FromArgb(78, 84, 96), 1f)) g.DrawLine(line, from, anchor);
-            Color fill = on ? Color.FromArgb(34, 84, 214) : over ? Color.FromArgb(34, 37, 44) : Color.FromArgb(20, 22, 27);
-            Color edge = on ? Color.FromArgb(120, 168, 255) : Color.FromArgb(104, 110, 124);
+            Color fill = on ? Color.FromArgb(71, 71, 74) : over ? Color.FromArgb(34, 37, 44) : Color.FromArgb(20, 22, 27);
+            Color edge = on ? Color.FromArgb(199, 199, 201) : Color.FromArgb(104, 110, 124);
             Dark.FillRounded(g, fill, r, 6);
             using (var path = Dark.RoundedRect(r, 6))
             using (var pen = new Pen(edge, 1.2f))
@@ -952,7 +952,7 @@ namespace Turismo7
             return kind == (Pedals.Contains(part.Target) ? View_.Pedals : Wheel.GearActions.Contains(part.Target) ? View_.Shifter : View_.Wheel);
         }
 
-        static readonly PointF C = new PointF(270, 232);
+        PointF C { get { return new PointF(270, modelDrawing ? 232 : 228); } }
         const float R = 190, Thick = 28; // the rim
         static readonly float[] PedalX = { 545, 600, 655 };
         static readonly string[] Pedals = { "Clutch", "Brake", "Throttle" };
@@ -1082,10 +1082,23 @@ namespace Turismo7
             }
         }
 
-        protected override Color LitTop { get { return Color.FromArgb(74, 144, 255); } }
-        protected override Color LitBottom { get { return Color.FromArgb(34, 92, 226); } }
+        // Changing the drawing must never change the emulated device or bindings.
+        bool modelDrawing;
+        public bool ModelDrawing
+        {
+            get { return modelDrawing; }
+            set
+            {
+                if (modelDrawing == value) return;
+                modelDrawing = value;
+                Pivot = C;
+                Build();
+                hover = null;
+                Invalidate();
+            }
+        }
 
-        static PointF At(float x, float y) { return new PointF(C.X + x, C.Y + y); }
+        PointF At(float x, float y) { return new PointF(C.X + x, C.Y + y); }
         float Scale_ { get { return R / layout.Radius; } }
 
         /// A rounded box around a place on the game's page, turned by `angle`.
@@ -1116,7 +1129,7 @@ namespace Turismo7
         }
 
         /// A circle that is cut off at the bottom.
-        static void AddFlat(GraphicsPath path, float r, float bottom)
+        void AddFlat(GraphicsPath path, float r, float bottom)
         {
             float half = (float)(Math.Acos(bottom / r) * 180 / Math.PI); // from straight down to where the cut begins
             path.StartFigure();
@@ -1124,7 +1137,7 @@ namespace Turismo7
             path.CloseFigure();
         }
 
-        static GraphicsPath RimShape(Layout of)
+        GraphicsPath RimShape(Layout of)
         {
             var path = new GraphicsPath();
             const float inner = R - Thick;
@@ -1156,6 +1169,59 @@ namespace Turismo7
         {
             foreach (var old in parts) old.Shape.Dispose();
             parts.Clear();
+            var stick = modelDrawing ? BuildModel() : BuildTurismo7();
+            stick.ChipPicking = false;   // clicking the label does not pick the arm it hangs from
+            stick.ChipFor = new List<string> { "RightStickUp", "RightStickRight", "RightStickDown", "RightStickLeft" };
+            // FEAT-RT-056: the shifter is part of the wheel drawing, so its dots are picked and
+            // detected exactly like the wheel buttons and pedals; no side-panel rows.
+            for (int i = 0; i < Wheel.GearActions.Length; ++i)
+                Add(Wheel.GearActions[i], Circle(GearX[i], GearY[i], 11));
+            for (int i = 0; i < 3; ++i) Add(Pedals[i], Rect(PedalX[i] - 20, 232, 40, 120, 9));
+        }
+
+        Part BuildTurismo7()
+        {
+            // Behind the rim: the paddles.
+            Part part;
+            part = Add("L1", Rect(C.X - 188, C.Y - 62, 34, 124, 14), true); part.Chip = new PointF(56, 112); part.Anchor = new PointF(C.X - 176, C.Y - 62);
+            part = Add("R1", Rect(C.X + 154, C.Y - 62, 34, 124, 14), true); part.Chip = new PointF(484, 112); part.Anchor = new PointF(C.X + 176, C.Y - 62);
+            if (layout.Paddles != null)
+            {
+                part = Add("L4", Rect(C.X - 188, C.Y - 104, 34, 32, 10), true);
+                part.Chip = new PointF(56, 66); part.Anchor = new PointF(C.X - 176, C.Y - 104);
+                part = Add("R4", Rect(C.X + 154, C.Y - 104, 34, 32, 10), true);
+                part.Chip = new PointF(484, 66); part.Anchor = new PointF(C.X + 176, C.Y - 104);
+            }
+            var rim = new GraphicsPath();
+            rim.AddEllipse(C.X - 160, C.Y - 160, 320, 320);
+            rim.AddEllipse(C.X - 134, C.Y - 134, 268, 268);
+            part = Add("Steering", rim, true); part.Chip = new PointF(C.X, 30); part.Anchor = new PointF(C.X, C.Y - 160);
+            // On the hub and the spokes.
+            Add("Triangle", Circle(C.X + 100, C.Y - 22, 10), true);
+            Add("Circle", Circle(C.X + 122, C.Y, 10), true);
+            Add("Cross", Circle(C.X + 100, C.Y + 22, 10), true);
+            Add("Square", Circle(C.X + 78, C.Y, 10), true);
+            Add("Up", Rect(C.X - 107, C.Y - 30, 14, 20, 3), true);
+            Add("Down", Rect(C.X - 107, C.Y + 10, 14, 20, 3), true);
+            Add("Left", Rect(C.X - 130, C.Y - 7, 20, 14, 3), true);
+            Add("Right", Rect(C.X - 90, C.Y - 7, 20, 14, 3), true);
+            Add("L2", Rect(C.X - 52, C.Y - 36, 30, 16, 6), true);
+            Add("Options", Rect(C.X - 15, C.Y - 36, 30, 16, 6), true);
+            Add("R2", Rect(C.X + 22, C.Y - 36, 30, 16, 6), true);
+            Add("L3", Circle(C.X - 15, C.Y + 66, 8), true);
+            Add("R3", Circle(C.X + 15, C.Y + 66, 8), true);
+            Add("TouchLeft", Rect(C.X - 17, C.Y + 86, 34, 16, 6), true);
+            // The right stick, bottom left of the wheel.
+            Add("RightStickUp", Rect(143, 386, 14, 22, 3));
+            Add("RightStickRight", Rect(164, 413, 22, 14, 3));
+            Add("RightStickDown", Rect(143, 414, 14, 22, 3));
+            var stick = Add("RightStickLeft", Rect(114, 413, 22, 14, 3));
+            stick.Chip = new PointF(48, 411); stick.Anchor = new PointF(106, 411);   // the group's label
+            return stick;
+        }
+
+        Part BuildModel()
+        {
             // Behind the rim: the paddles.
             Part part;
             if (layout.Paddles != null)
@@ -1192,13 +1258,7 @@ namespace Turismo7
             Add("RightStickDown", Rect(43, 446, 14, 18, 3));
             var stick = Add("RightStickLeft", Rect(18, 435, 20, 12, 3));
             stick.Chip = new PointF(50, 386); stick.Anchor = new PointF(50, 404);   // the group's label
-            stick.ChipPicking = false;   // clicking the label does not pick the arm it hangs from
-            stick.ChipFor = new List<string> { "RightStickUp", "RightStickRight", "RightStickDown", "RightStickLeft" };
-            // FEAT-RT-056: the shifter is part of the wheel drawing, so its dots are picked and
-            // detected exactly like the wheel buttons and pedals; no side-panel rows.
-            for (int i = 0; i < Wheel.GearActions.Length; ++i)
-                Add(Wheel.GearActions[i], Circle(GearX[i], GearY[i], 11));
-            for (int i = 0; i < 3; ++i) Add(Pedals[i], Rect(PedalX[i] - 20, 232, 40, 120, 9));
+            return stick;
         }
 
         public float WheelAngle { get { return Angle; } set { if (Math.Abs(value - Angle) > 0.05f) { Angle = value; Invalidate(); } } }
@@ -1219,6 +1279,15 @@ namespace Turismo7
             using (var path = Rect(512, 214, 176, 182, 14))
                 g.FillPath(fill, path);
             if (kind != View_.Wheel) return;
+            if (!modelDrawing)
+            {
+                // The right stick's frame, around its four directions.
+                using (var pen = new Pen(Color.FromArgb(84, 88, 100), 1.2f))
+                    g.DrawPath(pen, Dark.RoundedRect(new RectangleF(106, 378, 88, 66), 10));
+                // The right stick's centre, between its four arms.
+                using (var dot = new SolidBrush(Color.FromArgb(44, 46, 54))) g.FillEllipse(dot, 143, 413, 14, 14);
+                return;
+            }
             // The right stick's frame, around its four directions.
             using (var pen = new Pen(Color.FromArgb(84, 88, 100), 1.2f))
                 g.DrawPath(pen, Dark.RoundedRect(new RectangleF(10, 404, 80, 64), 10));
@@ -1262,9 +1331,27 @@ namespace Turismo7
                 g.DrawString(Localize("SHIFTER"), SmallFont, heading, new RectangleF(512, 56, 176, 16), format);
         }
 
+        void PaintTurismo7Hub(Graphics g)
+        {
+            if (kind != View_.Wheel) return;
+            using (var spoke = new LinearGradientBrush(new RectangleF(C.X - 140, C.Y - 60, 280, 200), Color.FromArgb(52, 55, 63), Color.FromArgb(32, 34, 40), 90f))
+            {
+                using (var path = Rect(C.X - 142, C.Y - 22, 284, 44, 16)) g.FillPath(spoke, path);
+                using (var path = Rect(C.X - 30, C.Y + 30, 60, 112, 18)) g.FillPath(spoke, path);
+                using (var path = Rect(C.X - 66, C.Y - 48, 132, 100, 26)) g.FillPath(spoke, path);
+            }
+            using (var hub = new Pen(Color.FromArgb(70, 74, 85), 1f))
+            using (var path = Rect(C.X - 66, C.Y - 48, 132, 100, 26))
+                g.DrawPath(hub, path);
+            using (var logo = new SolidBrush(Color.FromArgb(30, 32, 38))) g.FillEllipse(logo, C.X - 18, C.Y - 6, 36, 36);
+            using(var ring=new Pen(Dark.Apex,2))g.DrawEllipse(ring,C.X-18,C.Y-6,36,36);
+            g.DrawString("T7",ChipFont,Brushes.White,C.X-8,C.Y+5);
+        }
+
         protected override void PaintGroupUnder(Graphics g)
         {
             if (kind != View_.Wheel) return;
+            if (!modelDrawing) { PaintTurismo7Hub(g); return; }
             using (var spoke = new LinearGradientBrush(new RectangleF(C.X - R, C.Y - 120, 2 * R, 300), Color.FromArgb(54, 57, 65), Color.FromArgb(30, 32, 38), 90f))
             using (var edge = new Pen(Color.FromArgb(70, 74, 85), 2f))
             {
@@ -1306,7 +1393,7 @@ namespace Turismo7
             }
         }
 
-        static void DrawDial(Graphics g, Brush fill, Pen ring, float x, float y, float r)
+        void DrawDial(Graphics g, Brush fill, Pen ring, float x, float y, float r)
         {
             g.FillEllipse(fill, C.X + x - r, C.Y + y - r, r * 2, r * 2);
             g.DrawEllipse(ring, C.X + x - r, C.Y + y - r, r * 2, r * 2);
@@ -1317,12 +1404,31 @@ namespace Turismo7
         {
             if (part.Target == "Steering")
             {
-                // The rim, with light edges and the centre marker on top; then what lies on the plates.
-                using (var rim = new SolidBrush(Color.FromArgb(40, 42, 48))) g.FillPath(rim, part.Shape);
-                using (var shine = new Pen(Color.FromArgb(62, 66, 76), 1.6f)) g.DrawPath(shine, part.Shape);
-                if (part.Target == hover) using (var lit = new SolidBrush(Color.FromArgb(24, 255, 255, 255))) g.FillPath(lit, part.Shape);
-                if (layout.Rim != Rim.Formula) Dark.FillRounded(g, Color.FromArgb(236, 238, 242), new RectangleF(C.X - 5, C.Y - R, 10, Thick), 3);
-                DrawFittings(g);
+                if (!modelDrawing)
+                {
+                    // The rim: a thick ring with a light grip line and the centre marker on top.
+                    using (var rim = new Pen(Color.FromArgb(40, 42, 48), 26f)) g.DrawEllipse(rim, C.X - 147, C.Y - 147, 294, 294);
+                    using (var shine = new Pen(Color.FromArgb(146, 146, 148), 2f)) g.DrawEllipse(shine, C.X - 158, C.Y - 158, 316, 316);
+                    using (var inner = new Pen(Color.FromArgb(24, 25, 30), 2f)) g.DrawEllipse(inner, C.X - 135, C.Y - 135, 270, 270);
+                    using(var grip=new Pen(Dark.Back,24f))
+                    using(var seam=new Pen(Dark.Apex,2f){DashStyle=DashStyle.Dash}){
+                        foreach(int angle in new[]{-35,145}){
+                            g.DrawArc(grip,C.X-147,C.Y-147,294,294,angle,70);
+                            g.DrawArc(seam,C.X-138,C.Y-138,276,276,angle,70);
+                        }
+                    }
+                    if (part.Target == hover) using (var lit = new Pen(Color.FromArgb(24, 255, 255, 255), 26f)) g.DrawEllipse(lit, C.X - 147, C.Y - 147, 294, 294);
+                    Dark.FillRounded(g, Dark.Apex, new RectangleF(C.X - 5, C.Y - 160, 10, 26), 3);
+                }
+                else
+                {
+                    // The rim, with light edges and the centre marker on top; then what lies on the plates.
+                    using (var rim = new SolidBrush(Color.FromArgb(40, 42, 48))) g.FillPath(rim, part.Shape);
+                    using (var shine = new Pen(Color.FromArgb(62, 66, 76), 1.6f)) g.DrawPath(shine, part.Shape);
+                    if (part.Target == hover) using (var lit = new SolidBrush(Color.FromArgb(24, 255, 255, 255))) g.FillPath(lit, part.Shape);
+                    if (layout.Rim != Rim.Formula) Dark.FillRounded(g, Dark.Apex, new RectangleF(C.X - 5, C.Y - R, 10, Thick), 3);
+                    DrawFittings(g);
+                }
                 if (part.Target == Selected)
                 {
                     using (var glow = new Pen(Color.FromArgb(70, SelectColor), 7f)) g.DrawPath(glow, part.Shape);
@@ -1397,7 +1503,10 @@ namespace Turismo7
                     case "Square": g.DrawRectangle(pen, cx - 4, cy - 4, 8, 8); break;
                     case "L1": case "R1": case "L4": case "R4": g.DrawString(part.Target, SmallFont, brush, new RectangleF(b.X, b.Y, b.Width, b.Height), format); break;
                     case "L2": case "R2": case "L3": case "R3": g.DrawString(part.Target, SmallFont, brush, new RectangleF(b.X - 4, b.Y, b.Width + 8, b.Height), format); break;
-                    case "Options": for (int line = -1; line <= 1; ++line) g.DrawLine(pen, cx - 4, cy + line * 3, cx + 4, cy + line * 3); break;
+                    case "Options":
+                        if (!modelDrawing) g.DrawString("OPT", SmallFont, brush, new RectangleF(b.X - 4, b.Y, b.Width + 8, b.Height), format);
+                        else for (int line = -1; line <= 1; ++line) g.DrawLine(pen, cx - 4, cy + line * 3, cx + 4, cy + line * 3);
+                        break;
                     case "TouchLeft": g.DrawString("TOUCH", SmallFont, brush, new RectangleF(b.X - 6, b.Y, b.Width + 12, b.Height), format); break;
                 }
             }
@@ -2377,6 +2486,9 @@ namespace Turismo7
             };
             to.Controls.Add(presentRow = new SettingRow("Game sees", present));
             to.Controls.Add(presentNote);
+            var drawing = new ToggleRow { Text = T("Show model diagram"), Checked = wheelView.ModelDrawing };
+            drawing.CheckedChanged += delegate { wheelView.ModelDrawing = drawing.Checked; };
+            to.Controls.Add(drawing);
             if (game.TitleId == GameInfo.GT7.TitleId)
             {
                 var buttons = Note(ButtonsNote);
