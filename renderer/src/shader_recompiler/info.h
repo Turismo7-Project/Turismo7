@@ -97,6 +97,11 @@ struct InfoPersistent {
         : hw_stage{hw_stage_}, sw_stage{sw_stage_}, pgm_hash{pgm_hash_} {}
 };
 
+#ifdef RYGT_REPLAY
+/// DIAG-SGT-522: told where a program's descriptors and constants were read from, word by word (0: nowhere).
+inline void (*g_replay_tables)(const u64* sources, size_t count) = nullptr;
+#endif
+
 struct Info : InfoPersistent {
     // Parsed while translating; guest fetch code may be reused before async results are harvested.
     std::shared_ptr<const Gcn::FetchShaderData> translated_fetch_shader;
@@ -193,6 +198,8 @@ struct Info : InfoPersistent {
     bool translation_failed{};
     /// PERF-GT7-714: its SPIR-V reads the flat words of the right eye this many words on (0: it doesn't).
     u16 eye_words{};
+    /// FIX-GT7-998 (bindless): the game's temporal anti-aliasing, and the pipeline runs vr_taa.frag in its place. Noted at each draw as eye_words.
+    bool own_smoothing{};
 
     // FIX-043: which bound-resource properties translation read, so StageSpecialization keys a
     // permutation only on those. Set by the resource patching pass; false for a shader loaded
@@ -356,6 +363,9 @@ struct Info : InfoPersistent {
                 }
             }
         }
+#ifdef RYGT_REPLAY
+        if (g_replay_tables) g_replay_tables(flattened_ud_src.data(), flattened_ud_src.size()); // DIAG-SGT-522
+#endif
         if (log) {
             log->Append(Common::FlatBufReadTag, flattened_ud_buf.data(),
                         flattened_ud_buf.size() * sizeof(u32));

@@ -25,12 +25,25 @@ namespace AmdGpu {
 /// that nothing ran between it and the draw before.
 inline thread_local u64 t_recorder_jobs = 0;
 
+/// PERF-GT7-994: the draws recorded from the one before them (or put into it) and those recorded in full, for the recorder's
+/// line in the log. Only the thread that records draws adds to them.
+inline std::atomic<u64> g_draws_repeated{0}, g_draws_full{0};
+inline void CountDraw(bool repeated) {
+    auto& count = repeated ? g_draws_repeated : g_draws_full;
+    count.store(count.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+}
+
 /// DIAG-GT7-005 (SHADGT_NATIVE_AB=1 or SHADGT_DIAG_RECORDER_PARTS=1): the recorder thread's time
 /// while it runs jobs, by part. Each part counts its own time only (a draw inside a draw job is
 /// the draw's); the time waiting for jobs is not counted.
 #ifdef RYGT_VR_DEV
 /// DIAG-GT7-402: what the recorder's present job is: 1 a draw, 2 a repeated one, 3 a dispatch; and the picture's size.
 inline u32 g_job_kind = 0, g_job_width = 0, g_job_height = 0; // the recorder's thread only
+/// DIAG-GT7-1216 (RYGT_TEST_WHERE=1): the draw's programs, how much it draws and from which mesh, for [where].
+struct JobDraw {
+    u64 vertex = 0, pixel = 0, mesh = 0, indices = 0;
+};
+inline JobDraw g_job_draw{}; // the recorder's thread only
 /// DIAG-GT7-878 (RYGT_TEST_ANEW=1): the job's draw is one the repeat test never sees.
 struct AnewDraw {
     u32 what = 0; ///< 0 none; kind (1 geometry shader, 2 tessellated, 3 quad list, 4 other) | AsBefore | OtherPiece
@@ -155,14 +168,26 @@ public:
     static constexpr size_t DefaultMaxPending = 4096;
     /// The idle hook is installed before starting the recorder, avoiding a
     /// setter race. It runs before sleeping and excludes a concurrent Drain.
+    /// PERF-GT7-1177: before the idle hook the recorder may look for a job for a moment. `may` (with the caches, as the hook) gives what
+    /// `goes_on` (without them) gets, 0: no wait.
+    struct IdleWait {
+        u32 us; ///< at most; 0: never
+        std::function<u64()> may;
+        std::function<bool(u64)> goes_on;
+    };
     explicit DrawPipe(std::function<void()> thread_init,
                       size_t max_pending = DefaultMaxPending,
-                      std::function<void()> idle_hook = {});
+                      std::function<void()> idle_hook = {}, IdleWait idle_wait = {0, {}, {}});
     ~DrawPipe();
 
     DrawPipe(const DrawPipe&) = delete;
     DrawPipe& operator=(const DrawPipe&) = delete;
 
+    /// PERF-SGT-516 (the pushing thread, before its first use): called before a Push waits for room, with the pipe's lock held.
+    /// The job that is running may be waiting for this very thread: here it gets what it waits for.
+    void SetFullHook(std::function<void()> hook) {
+        full_hook = std::move(hook);
+    }
     /// Queues work behind everything pushed before it. Waits while `max_pending` jobs are queued.
     void Push(Work&& work);
     /// PERF-067: the same, with the job's kind and the work the buffer stage does for it first
@@ -210,6 +235,14 @@ public:
     }
     /// Recorder thread, at a point where no job is half done: runs the queued urgent work.
     void RunUrgent();
+    /// PERF-SGT-516 (recorder thread): between two draws of a section it records alone, what Run does between two jobs.
+    void BetweenDraws() {
+        RunUrgent();
+        RunFast();
+    }
+    bool HasUrgent() const noexcept {
+        return has_urgent.load(std::memory_order_acquire);
+    }
 
     /// Command thread: runs the queued urgent work if it owns the caches after a drain.
     void RunUrgentIfExclusive();
@@ -323,16 +356,18 @@ private:
     std::mutex mutex;
     std::condition_variable_any work_cv;
     std::condition_variable_any done_cv;
-    std::deque<Work> queue;
+    /// PERF-GT7-923: MSVC's deque has two of these a block, so every second job was a miss that nothing asked for ahead.
+    std::vector<Work> queue;
     // PERF-050
     std::deque<Work> urgent;
-    std::atomic<bool> has_urgent{};
+    /// PERF-SGT-555: read by the command thread at each packet, hardly ever written: not on a line the recorder writes at each job.
+    alignas(64) std::atomic<bool> has_urgent{};
     struct FastJob {
         Work run;
         u64 after;
     };
     void RunFast();
-    std::deque<FastJob> fast; // PERF-GT7-398
+    alignas(64) std::deque<FastJob> fast; // PERF-GT7-398
     std::atomic<u64> fast_after{~u64{0}}; ///< the first one's `after`; ~0: none
     u64 fast_pushed{};
     u64 fast_finished{};
@@ -347,9 +382,13 @@ private:
     alignas(64) std::atomic<u64> finished_jobs{};
     alignas(64) bool recorder_waiting{}; // PERF-GT7-858: read at each push, not on the line the recorder writes at each job
     const size_t max_pending;
+    std::function<void()> full_hook; ///< the pushing thread's
+    [[gnu::noinline]] void TellFull() noexcept; ///< (a function of its own: Push keeps its speed profile)
     std::atomic<std::thread::id> recorder_id{};
     std::function<void()> thread_init;
     const std::function<void()> idle_hook; // D5
+    const IdleWait idle_wait;              // PERF-GT7-1177
+    void WaitBeforeIdle(std::unique_lock<std::mutex>& lk) noexcept;
     Stats stats{};
     std::jthread recorder;
     std::mutex idle_mutex; // DIAG-114

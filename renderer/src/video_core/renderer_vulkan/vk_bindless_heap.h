@@ -142,6 +142,11 @@ public:
 
     // Reserve all the permanent descriptors for one retained page, or none.
     bool KeptWindows(vk::Buffer buffer, u64 bytes, std::span<u32> slots_out);
+    /// FIX-GT7-995: a slot for one view or whole buffer of the headset's own. It is no answer of Slots, so handles that die
+    /// or come back do not touch it: it stays until FreeOwn. 0: the heap is full.
+    u32 OwnSlot(Kind kind, u64 handle);
+    /// The GPU must be done with every list whose tables name the slot.
+    void FreeOwn(Kind kind, u32 slot);
     /// FEAT-SGT-083: moves on whenever handles are dropped (odd while they are): a table whose
     /// slots were looked up at one even value still holds while it stays.
     u64 DropSequence() const {

@@ -9,6 +9,7 @@
 
 #include "SceTypes.hpp"
 #include "prx//libc/include/General.hpp"
+#include "prx/libScePad/include/FanatecVibration.hpp"
 #include "prx/libScePad/include/Pad.hpp"
 #include "prx/libScePad/include/PadState.hpp"
 #include "prx/libScePad/include/WheelInput.hpp"
@@ -17,6 +18,7 @@ namespace {
 
 constexpr int PAD_ERROR_DEVICE_NO_HANDLE = static_cast<int>(0x80920008);
 constexpr int PAD_ERROR_ALREADY_OPENED = static_cast<int>(0x80920004);
+constexpr int PAD_ERROR_BUSY = static_cast<int>(0x80920105); // GT7's Fanatec SDK tries the same report again
 
 constexpr int USER_ID_FIRST = 0x10000000; // libSceUserService's player 1
 
@@ -63,7 +65,7 @@ bool IsWheelHandle(int handle) {
 constexpr std::uint8_t CapabilityShifter = 0x04;
 
 bool HasG29Shifter() {
-    return !Pad::Wheel().IsFanatec() && !Pad::Wheel().IsT300() && Pad::WheelHasShifter();
+    return !Pad::Wheel().IsFanatec() && !Pad::Wheel().IsT300() && !Pad::Wheel().IsMoza() && Pad::WheelHasShifter();
 }
 
 void FillControllerInformation(PadControllerInformation* info, int slot, int handle) {
@@ -244,7 +246,7 @@ int APS5_VABI scePadGetExtControllerInformation(int handle, void* info) {
   // capability, then the class's union (max wheel angle).
   auto* bytes = static_cast<std::uint8_t*>(info);
   const auto vendor = static_cast<std::uint16_t>(Pad::Wheel().vendor);
-  const auto product = static_cast<std::uint16_t>(Pad::Wheel().product);
+  const auto product = static_cast<std::uint16_t>(Pad::Wheel().UsbProduct());
   std::memcpy(bytes + 0x1c, &vendor, 2);
   std::memcpy(bytes + 0x1e, &product, 2);
   bytes[0x20] = static_cast<std::uint8_t>(Pad::Wheel().capability);
@@ -307,7 +309,7 @@ int APS5_VABI scePadOpenExt(int userId, int type, int index, const std::uint16_t
  const WheelState wheel = Pad::ReadWheel();
  const auto& settings = Pad::Wheel();
  const unsigned last = product2 != 0 ? product2 : product;
- const bool wanted = vendor == settings.vendor && settings.product >= product && settings.product <= last;
+ const bool wanted = vendor == settings.vendor && settings.UsbProduct() >= product && settings.UsbProduct() <= last;
  int result;
  if (wheel.connected && g_wheelOpened && wanted && settings.IsFanatec()) {
   // The Fanatec SDK checks for the wheel now and then by opening it again; on a PS4 the wheel
@@ -339,7 +341,7 @@ int APS5_VABI scePadReadStateExt(int handle, PadData* data) {
  ++g_readWheel;
  const WheelState wheel = Pad::ReadWheel();
  std::memset(data, 0, sizeof(*data));
- data->buttons = wheel.buttons;
+ data->buttons = wheel.buttons & ~Pad::WheelOnlyButtons;
  data->left_stick_x = data->left_stick_y = data->right_stick_x = data->right_stick_y = 128;
  if (Pad::Wheel().IsT300()) {
   if (wheel.connected) Pad::KeepT300ForceFeedbackAlive();
@@ -421,6 +423,13 @@ int APS5_VABI scePadOutputReport(std::uint64_t a, std::uint64_t b, std::uint64_t
   if (g_wheelOpened && c > 0x10000 && d >= 2 && d <= 64 && Pad::Readable(reinterpret_cast<const void*>(c), d))
    Pad::WheelReport(reinterpret_cast<const std::uint8_t*>(c), static_cast<std::size_t>(d));
   return PAD_OK;
+ }
+
+ if (static_cast<int>(a) == PAD_WHEEL_HANDLE && b == 0x34 && Pad::Wheel().TakesVibration() && c > 0x10000 && d >= FanatecVibration::Length && d <= 64 &&
+  Pad::Readable(reinterpret_cast<const void*>(c), d) && FanatecVibration::Is(reinterpret_cast<const std::uint8_t*>(c), static_cast<std::size_t>(d))) {
+  // FEAT-RT-187: the game's Fanatec thread alone sends these; it waits and tries again.
+  static FanatecVibrationPace pace;
+  if (!pace.Turn(std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count())) return PAD_ERROR_BUSY;
  }
 
  const bool forwarded = static_cast<int>(a) == PAD_WHEEL_HANDLE && (b == 0x30 || b == 0x34) && c > 0x10000 && d >= 2 && d <= 64 &&

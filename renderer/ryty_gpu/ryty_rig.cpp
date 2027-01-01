@@ -16,6 +16,7 @@
 #include "common/types.h"
 #include "ryty_rig.h"
 #include "ryty_rig_core.h"
+#include "ryty_wheel.h"
 #include "ryty_gpu/ryty_vr_places.h"
 
 namespace RytyRig {
@@ -480,6 +481,7 @@ void BeforeUpdate() {
 }
 
 void Publish(const u8* packet) {
+    RytyWheel::CarData(packet, Now()); // FEAT-RT-354: local wheel feedback
     if (!g_on.load(std::memory_order_relaxed)) return;
     const double now = Now();
     {

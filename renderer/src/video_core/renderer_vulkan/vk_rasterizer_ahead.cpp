@@ -1,9 +1,14 @@
 // REFACTOR-SGT-308: Rasterizer's draw filtering, read-ahead pipeline selection and buffer planning, moved from vk_rasterizer.cpp.
 #include <chrono>
+#include <immintrin.h>
 #include <map>
 #include <string>
 
+#include "common/prefetch.h"
 #include "common/read_once.h"
+#include "shader_recompiler/ir/passes/srt_walk.h"
+#include "ryty_gpu/ryty_vr.h"
+#include "video_core/renderer_vulkan/seen_plan.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_internal.h"
 
 namespace Vulkan {
@@ -107,7 +112,7 @@ bool Rasterizer::SelectsPipelinesAhead() const {
     if (!RytyGtsInRace() && RytyGtsMenuCaptureAvailable()) return false;
 #endif
     // PERF-047: -DisablePerf 59 selects every pipeline on the recorder thread as before.
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([&] { return Common::PerfFeatureEnabled(59); });
     return enabled && liverpool->Pipelined();
 }
@@ -116,7 +121,7 @@ void Rasterizer::SeedStage(SelectedStage& selected, const Shader::Info* info) {
     // FIX-077: the recorder's ShadowOf copied a new info under the lookup lock, which the
     // command thread holds while it builds pipelines or waits for one; the recorder sat in the
     // lock (most of its time in GT Sport's hitches) with earlier draws still to record.
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([&] { return Common::PerfFeatureEnabled(101); });
     if (!enabled) {
         return;
@@ -214,7 +219,181 @@ static Rasterizer::RepeatRules MakeRepeatRules(const Shader::Info& info, const G
     return rules;
 }
 
+#ifdef RYGT_VR_DEV
+/// DIAG-GT7-1236 (RYGT_TEST_DECODER_COUNT=1): how many tables the decoder walks, and how many of the walkers are plain ones.
+static void CountWalk(const Shader::Info& info) {
+    static const bool on = std::getenv("RYGT_TEST_DECODER_COUNT") != nullptr;
+    if (!on) return;
+    static std::map<const void*, bool> plain;
+    static u64 walks = 0, plain_walks = 0, bytes = 0, words = 0;
+    const auto* const code = reinterpret_cast<const u8*>(info.srt_info.walker_func);
+    if (code) {
+        const auto [at, fresh] = plain.try_emplace(code, false);
+        if (fresh) at->second = Shader::ReadSrtWalker({code, info.srt_info.walker_func_size}).has_value();
+        plain_walks += at->second;
+        bytes += info.srt_info.walker_func_size;
+    }
+    words += info.srt_info.flattened_bufsize_dw;
+    if (++walks % 5'000'000 == 0) {
+        std::fprintf(stderr, "[decoder count] of %llu walks %.1f %% plain, %.0f bytes of code and %.0f words each, %zu walkers\n",
+                     (unsigned long long)walks, 100.0 * plain_walks / walks, double(bytes) / walks, double(words) / walks, plain.size());
+    }
+}
+#else
+static void CountWalk(const Shader::Info&) {}
+#endif
+
+/// PERF-GT7-1239: the walk of a stage's generated walker, or unusable where that does more than copy.
+static void ReadWalk(Rasterizer::WalkData& out, const Shader::Info& info) {
+    out = {.code = reinterpret_cast<const void*>(info.srt_info.walker_func)};
+    if (!out.code || info.pgm_hash == 0x0c4fac70) return; // the latter needs the words' addresses (FIX-GT7-295)
+    const auto walk = Shader::ReadSrtWalker({static_cast<const u8*>(out.code), info.srt_info.walker_func_size});
+    constexpr u32 Registers = Shader::NUM_USER_DATA_REGS;
+    if (!walk || walk->tables.size() > Shader::SrtWalk::MaxTables || info.srt_info.flattened_bufsize_dw > 0xFFFF) return;
+    std::array<std::vector<u16>, 5> lists;
+    u32 user_words = 0;
+    for (size_t t = 1; t < walk->tables.size(); ++t) {
+        const auto& table = walk->tables[t];
+        if (table.from >= t) return;
+        if (table.from == 0) user_words = std::max(user_words, table.dword + 2u);
+        lists[0].insert(lists[0].end(), {table.from, table.dword});
+    }
+    u32 next = Registers;
+    for (size_t i = 0; i < walk->reads.size();) {
+        const auto first = walk->reads[i];
+        u32 run = 0;
+        for (; i < walk->reads.size(); ++i, ++run) {
+            const auto& read = walk->reads[i];
+            if (read.table != first.table || read.dword != first.dword + run || read.to != first.to + run) break;
+        }
+        if (first.to != next || first.table == 0 || first.table >= walk->tables.size()) return;
+        next += run;
+        const u32 list = run >= 8 ? 1 : run >= 4 ? 2 : run >= 2 ? 3 : 4, size = 16u >> list;
+        for (u32 at = 0; at < run; at += size) { // the last piece of a run overlaps the one before it
+            const u32 from = std::min(at, run - size);
+            lists[list].insert(lists[list].end(), {first.table, u16(first.dword + from), u16(first.to + from)});
+        }
+    }
+    if (next != info.srt_info.flattened_bufsize_dw || user_words > Registers) return;
+    for (u32 i = 0; i < 5; ++i) {
+        out.counts[i] = u16(lists[i].size() / (i == 0 ? 2 : 3));
+        out.steps.insert(out.steps.end(), lists[i].begin(), lists[i].end());
+    }
+    if (auto plan = StagePlan::Make({.walk = &*walk,
+                                     .flat_dwords = next,
+                                     .user_dwords = Registers,
+                                     .buffers = {info.buffers.data(), info.buffers.size()},
+                                     .images = {info.images.data(), info.images.size()},
+                                     .fmasks = {info.fmasks.data(), info.fmasks.size()},
+                                     .samplers = {info.samplers.data(), info.samplers.size()}});
+        plan && plan->HasPictures()) {
+        out.plan = std::move(plan);
+    }
+    out.user_words = u16(user_words);
+    out.flat_words = next;
+    out.usable = true;
+}
+
+struct WalkWork {
+    const Rasterizer::WalkData* walk;
+    const u32* user_data;
+    u32* flat;
+};
+/// Reads the game's memory: inside a guarded read, so nothing here may need to be undone.
+static void RunWalk(void* context) {
+    const auto& [walk, user_data, flat] = *static_cast<const WalkWork*>(context);
+    const u16* at = walk->steps.data();
+    std::array<const u32*, Shader::SrtWalk::MaxTables> table;
+    table[0] = user_data;
+    for (u32 i = 1; i <= walk->counts[0]; ++i, at += 2) {
+        u64 address;
+        std::memcpy(&address, table[at[0]] + at[1], sizeof(address));
+        table[i] = reinterpret_cast<const u32*>(address & 0xFFFFFFFFFFFFull);
+    }
+    for (u32 i = walk->counts[1]; i != 0; --i, at += 3) std::memcpy(flat + at[2], table[at[0]] + at[1], 32);
+    for (u32 i = walk->counts[2]; i != 0; --i, at += 3) std::memcpy(flat + at[2], table[at[0]] + at[1], 16);
+    for (u32 i = walk->counts[3]; i != 0; --i, at += 3) std::memcpy(flat + at[2], table[at[0]] + at[1], 8);
+    for (u32 i = walk->counts[4]; i != 0; --i, at += 3) std::memcpy(flat + at[2], table[at[0]] + at[1], 4);
+}
+
+/// Shader::Info::RefreshFlatBuf for a stage whose walk is known (SHADGT_VR_WALK_DATA=0: always that one).
+static void RefreshWords(Shader::Info& info, const Rasterizer::RepeatRules& rules) {
+    static const bool on = [] {
+        const char* const env = std::getenv("SHADGT_VR_WALK_DATA");
+        return !(env && env[0] == '0');
+    }();
+    CountWalk(info);
+    if (!on || Common::t_guest_read_log || Shader::t_replay || !Vulkan::RytyVr::Ab::Side('-')) {
+        info.RefreshFlatBuf();
+        return;
+    }
+    auto& walk = rules.walk;
+    if (walk.code != reinterpret_cast<const void*>(info.srt_info.walker_func)) ReadWalk(walk, info);
+    if (!walk.usable || info.user_data.size() < walk.user_words) {
+        info.RefreshFlatBuf();
+        return;
+    }
+    auto& flat = info.flattened_ud_buf;
+    flat.resize(walk.flat_words);
+    std::memcpy(flat.data(), info.user_data.data(), info.user_data.size_bytes());
+    WalkWork work{&walk, info.user_data.data(), flat.data()};
+    if (!Core::RytyMemory::GuardedCall(&RunWalk, &work)) {
+        // A table the game took away: the generated walker's way, which mends its own code. Then that stays, as it does
+        // after a few faults that passed.
+        const u32 patches = Shader::SrtWalkerPatches();
+        info.RefreshFlatBuf();
+        walk.usable = patches == Shader::SrtWalkerPatches() && ++walk.faults < 8;
+        return;
+    }
+    if (info.flattened_ud_src_filled || info.flattened_ud_src.size() != flat.size()) { // as PERF-SGT-463
+        info.flattened_ud_src.assign(flat.size(), 0);
+        info.flattened_ud_src_filled = false;
+    }
+#ifdef RYGT_VR_DEV
+    static const bool check = std::getenv("RYGT_TEST_DECODER_CHECK") != nullptr;
+    if (check) {
+        static u64 walks = 0, wrong = 0, changing = 0;
+        const std::vector<u32> mine = flat;
+        info.RefreshFlatBuf();
+        if (flat != mine) { // or did the game write in between?
+            const std::vector<u32> theirs = flat;
+            Core::RytyMemory::GuardedCall(&RunWalk, &work);
+            ++(flat == theirs ? changing : wrong);
+            flat = theirs;
+        }
+        g_check_lookups = true; // PERF-GT7-1243: and one lookup in 256 the old way too
+        if (++walks % 5'000'000 == 0) {
+            std::string counts;
+            for (auto& count : g_stage_counts) counts += fmt::format(" {}", count.exchange(0, std::memory_order_relaxed));
+            std::fprintf(stderr, "[decoder check] stages, known, moves, moves known, checked, DIFFERED, vertices, checked, DIFFERED:%s\n",
+                         counts.c_str());
+            std::fprintf(stderr, "[decoder check] %llu walks by data, wrong: %llu, changed meanwhile: %llu\n",
+                         (unsigned long long)walks, (unsigned long long)wrong, (unsigned long long)changing);
+        }
+    }
+#endif
+}
+
+/// PERF-GT7-1236: whether eight words are the same. Most words of a second eye's draw are those of the first's.
+static bool SameEight(const u32* a, const u32* b) {
+#if defined(__AVX2__)
+    const __m256i x = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(a));
+    const __m256i y = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(b));
+    const __m256i other = _mm256_castps_si256(_mm256_xor_ps(_mm256_castsi256_ps(x), _mm256_castsi256_ps(y))); // (AVX alone: FEAT-SGT-536)
+    return _mm256_testz_si256(other, other) != 0;
+#else // FEAT-SGT-536
+    const auto four = [](const u32* from) { return _mm_loadu_si128(reinterpret_cast<const __m128i*>(from)); };
+    const __m128i other = _mm_or_si128(_mm_xor_si128(four(a), four(b)), _mm_xor_si128(four(a + 4), four(b + 4)));
+    return _mm_testz_si128(other, other) != 0;
+#endif
+}
+
 bool Rasterizer::RepeatSelection(SelectedPipeline& selected, bool& other_textures) {
+    static const bool sparse_on = [] { // SHADGT_VR_SPARSE_COMPARE=0: every word against the rules, as before
+        const char* const env = std::getenv("SHADGT_VR_SPARSE_COMPARE");
+        return !(env && env[0] == '0');
+    }();
+    const bool sparse = sparse_on && Vulkan::RytyVr::Ab::Side('_');
     other_textures = false;
     bool pictures = false;
     bool vertices = false;
@@ -237,21 +416,44 @@ bool Rasterizer::RepeatSelection(SelectedPipeline& selected, bool& other_texture
         if (!program || !rules || rules->identity != info->identity) return false;
         info->user_data = program->user_data;
         info->pgm_base = program->template Address<VAddr>();
-        info->RefreshFlatBuf();
+        RefreshWords(*info, *rules);
         refreshed[stage] = info;
         auto& flat = info->flattened_ud_buf;
         auto& before = last.flat[stage];
         if (flat.size() != before.size() || flat.size() != rules->same.size()) return false;
         u32 differs = 0, tables = 0, shown = 0, bases = 0, up = 0, down = 0;
         const bool vertex = stage == u32(Shader::SwStage::Vertex);
-        for (size_t i = 0; i < flat.size(); ++i) {
-            const u32 change = flat[i] ^ before[i];
-            differs |= change & rules->same[i];
-            tables |= change & rules->tables[i];
-            shown |= change & rules->pictures[i];
-            bases |= change & rules->bases[i];
-            up |= u32(change == 1) & u32(flat[i] == 1);
-            down |= u32(change == 1) & u32(flat[i] == 0);
+        bool any = true;
+        if (!sparse) { // exactly as before, so that the by-turns races are fair
+            for (size_t i = 0; i < flat.size(); ++i) {
+                const u32 change = flat[i] ^ before[i];
+                differs |= change & rules->same[i];
+                tables |= change & rules->tables[i];
+                shown |= change & rules->pictures[i];
+                bases |= change & rules->bases[i];
+                up |= u32(change == 1) & u32(flat[i] == 1);
+                down |= u32(change == 1) & u32(flat[i] == 0);
+            }
+        } else { // equal words change none of these
+            const size_t words = flat.size();
+            any = false;
+            const auto look = [&](size_t from, size_t to) {
+                for (size_t i = from; i < to; ++i) {
+                    const u32 change = flat[i] ^ before[i];
+                    any |= change != 0;
+                    differs |= change & rules->same[i];
+                    tables |= change & rules->tables[i];
+                    shown |= change & rules->pictures[i];
+                    bases |= change & rules->bases[i];
+                    up |= u32(change == 1) & u32(flat[i] == 1);
+                    down |= u32(change == 1) & u32(flat[i] == 0);
+                }
+            };
+            size_t i = 0;
+            for (; i + 8 <= words; i += 8) {
+                if (!SameEight(&flat[i], &before[i])) look(i, i + 8);
+            }
+            look(i, words);
         }
         moved |= bases != 0;
         to_one |= vertex && up != 0;
@@ -259,10 +461,10 @@ bool Rasterizer::RepeatSelection(SelectedPipeline& selected, bool& other_texture
         vertices |= tables != 0; // PERF-GT7-404
         pictures |= differs != 0;
         selected.other_pictures |= shown != 0; // PERF-GT7-768
-        for (const auto& [low, high] : rules->addresses) {
+        if (any) for (const auto& [low, high] : rules->addresses) {
             if (((flat[low] | (flat[high] & 0xff)) == 0) != ((before[low] | (before[high] & 0xff)) == 0)) return false;
         }
-        std::ranges::copy(flat, before.begin());
+        if (any) std::ranges::copy(flat, before.begin());
         out.pgm_base = info->pgm_base;
         out.num_user_data = static_cast<u32>(info->user_data.size());
         std::ranges::copy(info->user_data, out.user_data.begin());
@@ -441,6 +643,45 @@ static s64 ChoiceClock() {
                std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 
+/// PERF-GT7-1243 (SHADGT_VR_NUMBERS_AHEAD=0: off): the pictures and vertex buffers of a draw as numbers, made here where
+/// its words are at hand, so that the recorder finds their records without reading and hashing the words again. What
+/// PERF-SGT-490 and 491 do for recognised draws, which the headset does without.
+static void NumbersAhead(Rasterizer::SelectedPipeline& selected, const GraphicsPipeline& pipeline,
+                         const std::array<const Rasterizer::RepeatRules*, Shader::MaxStageTypes>& rules) {
+    static const bool on = [] {
+        const char* const env = std::getenv("SHADGT_VR_NUMBERS_AHEAD");
+        return !(env && env[0] == '0');
+    }();
+    if (!on || Common::t_guest_read_log || Shader::t_replay || !Vulkan::RytyVr::Ab::Side('.')) return;
+    const auto& stages = pipeline.CanonicalStages();
+    for (u32 stage = 0; stage < Shader::MaxStageTypes; ++stage) {
+        const Shader::Info* const info = stages[stage];
+        auto& out = selected.stages[stage];
+        if (!info || !out.present) continue;
+        if (info->images.empty() && info->samplers.empty()) {
+            out.contents.moving = StageContents::None;
+        } else if (const auto& walk = rules[stage]->walk;
+                   walk.usable && walk.plan && walk.flat_words == out.flattened.size() && info->moving_pictures) {
+            out.contents = walk.plan->Pictures(out.flattened.data(), info->identity,
+                                               info->moving_pictures->load(std::memory_order_relaxed));
+        }
+    }
+    const Shader::Info* const vertex = stages[u32(Shader::SwStage::Vertex)];
+    if (!vertex || pipeline.GetFetchShader().Empty()) return;
+    static thread_local std::array<AmdGpu::Buffer, MaxVertexBufferCount> raw;
+    const int count = pipeline.ReadRawVertexSharps(raw, *vertex); // (a guarded read)
+    if (count <= 0 || size_t(count) > selected.vertices.sharps.size()) return;
+    u64 number = u64(count);
+    for (int i = 0; i < count; ++i) {
+        u64 words[2];
+        std::memcpy(words, &raw[i], sizeof(words));
+        number = FoldWords(number, words[0], words[1]);
+        selected.vertices.sharps[i] = raw[i];
+    }
+    selected.vertices.count = u32(count);
+    selected.vertices.number = number != 0 ? number : 1;
+}
+
 bool Rasterizer::RememberedSelection(SelectedPipeline& selected, u64 state) {
     const auto found = choices.find(state);
     if (found == choices.end()) {
@@ -475,7 +716,7 @@ bool Rasterizer::RememberedSelection(SelectedPipeline& selected, u64 state) {
             if (refreshed[stage] != info) { // else RepeatSelection has read them for this very draw
                 info->user_data = program->user_data;
                 info->pgm_base = program->template Address<VAddr>();
-                info->RefreshFlatBuf();
+                RefreshWords(*info, *choice.repeat_rules[stage]);
                 refreshed[stage] = info;
             }
             if (info->flattened_ud_buf.size() != rules->flat_words) {
@@ -523,6 +764,7 @@ bool Rasterizer::RememberedSelection(SelectedPipeline& selected, u64 state) {
         }
         selected.pipeline = last_selection.pipeline = choice.pipeline;
         selected.keepalive[0] = last_selection.keepalive = choice.keepalive;
+        NumbersAhead(selected, *choice.pipeline, choice.repeat_rules);
         return true;
     }
     return false;
@@ -655,6 +897,7 @@ Rasterizer::SelectedPipelinePtr Rasterizer::SelectPipelineAhead(
         snapshot = std::make_unique<SelectedPipeline>();
     }
     SelectedPipeline& selected = *snapshot;
+    selected.present = SelectedPipeline::AllStages; // PERF-SGT-553: not said until NoteContents
     selected.is_compute = false;
     selected.compute = nullptr;
     selected.is_quad_list = quad_list;
@@ -889,7 +1132,7 @@ u64 Rasterizer::JobSharpsHash() {
 Rasterizer::SelectedPipelinePtr Rasterizer::SelectComputePipelineAhead() {
     // PERF-055: as SelectPipelineAhead, for a direct dispatch. -DisablePerf 66 looks every
     // compute pipeline up on the recorder, under the lookup lock, as before.
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([&] { return Common::PerfFeatureEnabled(66); });
     if (!enabled) {
         return nullptr;
@@ -901,20 +1144,21 @@ Rasterizer::SelectedPipelinePtr Rasterizer::SelectComputePipelineAhead() {
         snapshot = std::make_unique<SelectedPipeline>();
     }
     SelectedPipeline& selected = *snapshot;
+    selected.present = SelectedPipeline::AllStages; // PERF-SGT-553: not said until NoteContents
     selected.pipeline = nullptr;
     selected.indirect = false;
     selected.is_compute = true;
     selected.seen_tag = 0; // FEAT-SGT-083
     selected.retained_verify = false;
     std::scoped_lock lk{pipeline_cache.LookupMutex()};
-    selected.compute = pipeline_cache.GetComputePipeline(true);
+    selected.compute = pipeline_cache.ComputePipelineAhead(); // PERF-SGT-535
     if (pipeline_cache.TakeComputeDeferred()) {
         // PERF-GTS-501: its build started; no selection, so the dispatch is a barrier job for
         // the buffer stage and the recorder looks the pipeline up itself (and waits for it).
         selected_recycler.Give(std::move(snapshot));
         return nullptr;
     }
-    selected.keepalive[1] = pipeline_cache.KeepAlive(selected.compute);
+    selected.keepalive[1] = pipeline_cache.TakeJobKeepAlive();
     selected.vertices.number = 0;
     if (selected.compute) {
         CopyComputeStage(selected.stages);
@@ -1006,7 +1250,7 @@ void Rasterizer::HashDrawPagesAhead(const SelectedPipeline& selected, u32 epoch)
     // Opt-in (SHADGT_HASH_AHEAD=1): in the October 10 Nurburgring benchmark it hashed about
     // 600,000 pages per 2 s ahead (a new upload epoch starts about 10 times a frame) of which a
     // quarter were used, and decoding a submission went from 5 to 14 ms (27 FPS against 35).
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([&] {
         return [] {
         const char* env = std::getenv("SHADGT_HASH_AHEAD");
@@ -1628,7 +1872,7 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
     // PERF-061: the flattened user data the command thread read is used as is; the
     // recorder no longer walks the shader resource tables again to check it (in millions of
     // checks it never differed). -DisablePerf 69 reads them again and compares.
-    static constinit Common::ReadOnce<bool> trust_selection_once;
+    READ_ONCE(bool, trust_selection_once);
     const bool trust_selection = trust_selection_once([&] { return Common::PerfFeatureEnabled(69); });
     Rec().pixel_run = 0;
     Rec().vertices = nullptr; // PERF-SGT-491: whoever installs a selection's own stages sets it
@@ -1650,7 +1894,7 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
         // canonical info's identity; skipping both was 2 to 6% of the recorder's time in GT7's
         // cockpit view, by launch (which of the two costs it was not told apart). See
         // Pipeline::StageShadow for why the copy found once stays the right one.
-        static constinit Common::ReadOnce<bool> shadow_slot_once;
+        READ_ONCE(bool, shadow_slot_once);
         const bool shadow_slot = shadow_slot_once([] {
             const char* env = std::getenv("SHADGT_STAGE_SHADOW_SLOT");
             return !(env && env[0] == '0');
@@ -1676,16 +1920,17 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
         // PERF-GT7-721 (SHADGT_LIST_PREFETCH=0: off): BindStages waited for these lists of a stage it had not
         // bound lately. Asked for now, they arrive while the targets are resolved. The counts, which lie behind
         // the lists, first. More than these would fill the processor's queue of open reads.
-        static const bool list_prefetch = [] {
+        READ_ONCE(bool, list_prefetch_once);
+        const bool list_prefetch = list_prefetch_once([] {
             const char* const env = std::getenv("SHADGT_LIST_PREFETCH");
             return !(env && env[0] == '0');
-        }();
+        });
 #if defined(_M_X64) || defined(__x86_64__)
         if (fetch_lists && list_prefetch) {
             const auto ask = [](const void* at, size_t bytes) {
                 const uintptr_t end = uintptr_t(at) + bytes;
                 for (uintptr_t line = uintptr_t(at) & ~uintptr_t{63}; line < end; line += 64) {
-                    _mm_prefetch(reinterpret_cast<const char*>(line), _MM_HINT_T0);
+                    Common::FetchRead(reinterpret_cast<const char*>(line));
                 }
             };
             const auto ask_count = [&ask](const auto& list) {
@@ -1701,6 +1946,22 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
             ask_list(info.images, shadow.num_images, 6);
             ask_list(info.samplers, shadow.num_samplers, 4);
         }
+        // PERF-GT7-1244 (SHADGT_VR_LIST_PREFETCH=0: off): with bindless the headset's draws still go through these lists (the
+        // planned binds are a monitor's): the counts and the first buffers, whose first read waited.
+        READ_ONCE(bool, vr_lists_once);
+        const bool vr_lists = vr_lists_once([] {
+            const char* const env = std::getenv("SHADGT_VR_LIST_PREFETCH");
+            return !(env && env[0] == '0') && RytyVr::Requested();
+        });
+        if (!fetch_lists && vr_lists && RytyVr::Ab::Side('^')) {
+            const auto ask = [](const void* at) { Common::FetchRead(static_cast<const char*>(at)); };
+            ask(reinterpret_cast<const char*>(&info.buffers) + sizeof(info.buffers) - sizeof(u64));
+            ask(reinterpret_cast<const char*>(&info.images) + sizeof(info.images) - sizeof(u64));
+            ask(reinterpret_cast<const char*>(&info.samplers) + sizeof(info.samplers) - sizeof(u64));
+            const char* const list = reinterpret_cast<const char*>(info.buffers.data());
+            const size_t bytes = std::min<size_t>(shadow.num_buffers, 3) * sizeof(*info.buffers.data());
+            for (size_t at = 0; at < bytes; at += 64) ask(list + at);
+        }
 #else
         static_cast<void>(fetch_lists && list_prefetch);
 #endif
@@ -1715,7 +1976,7 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
             // another core a moment ago, and the first read of each stage's buffer descriptors
             // was 40% of BindBuffers' own time in a 20-car race (profile by line, 2026-11-10):
             // Asked for now, their cache lines arrive while the targets are resolved.
-            static constinit Common::ReadOnce<bool> prefetch_once;
+            READ_ONCE(bool, prefetch_once);
             const bool prefetch = prefetch_once([] {
                 const char* env = std::getenv("SHADGT_FLAT_PREFETCH");
                 return !(env && env[0] == '0');
@@ -1725,7 +1986,7 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
                 const char* const data = reinterpret_cast<const char*>(info.flattened_ud_buf.data());
                 const size_t bytes = std::min<size_t>(info.flattened_ud_buf.size() * sizeof(u32), 1024);
                 for (size_t at = 0; at < bytes; at += 64) {
-                    _mm_prefetch(data + at, _MM_HINT_T0);
+                    Common::FetchRead(data + at);
                 }
             }
 #else
@@ -1743,7 +2004,7 @@ bool Rasterizer::InstallDrawStages(const Pipeline* pipeline,
             // Tokyo cockpit replay zeroed 11.4 MB a frame again (9,900 installs, 2.4% of the
             // recorder's time in the fill alone). Zeroed when RefreshFlatBuf ran on this shadow
             // since, or the size changed. SHADGT_FLAT_SOURCES_REFILL=1: at every draw, as before.
-            static constinit Common::ReadOnce<bool> refill_always_once;
+            READ_ONCE(bool, refill_always_once);
             const bool refill_always = refill_always_once([] {
                 const char* env = std::getenv("SHADGT_FLAT_SOURCES_REFILL");
                 return env && env[0] == '1';

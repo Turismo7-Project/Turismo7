@@ -55,7 +55,7 @@
 #include "ryty_gpu/ryty_vr_ab.h"
 #include "ryty_gpu/native/upload_cause.h"
 #include "ryty_gpu/native/local_tiled_source.h"
-#include "video_core/renderer_vulkan/async_mirror_buffer.h"
+#include "video_core/renderer_vulkan/async_mirror_pool.h"
 #include "video_core/renderer_vulkan/vk_async_compute.h"
 #include "video_core/renderer_vulkan/descriptor_write_groups.h"
 #include "video_core/renderer_vulkan/upload_bytes_equal.h"
@@ -290,7 +290,7 @@ enum MirrorDiagnosticReason : u32 { MirrorCandidateNew,MirrorCandidateSameFrame,
     MirrorPromotionSuccess,MirrorPromotionCapacity,MirrorNoDirect,MirrorAcquireInvalid };
 inline bool MirrorDiagnosticEnabled() {
 #if !defined(NDEBUG)
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {const char* p=std::getenv("SHADGT_NATIVE_MIRROR_DIAG");return p && p[0]=='1' && !p[1];});
     return enabled;
 #else
@@ -349,17 +349,17 @@ inline thread_local ParallelBindingCapture* parallel_binding_capture=nullptr;
 struct ProofPhaseStats {u64 count{},wall_ns{},wall_max{};};
 struct RecordPartitionMetric {u64 count{},wall_ns{};};
 inline bool BatchViewWalkRequested() noexcept {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {const char* p=std::getenv("SHADGT_PARALLEL_BATCH_VIEW_WALK");return p && p[0]=='1' && !p[1];});
     return enabled;
 }
 inline bool TransferPassesRequested() noexcept {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {const char* p=std::getenv("SHADGT_PARALLEL_TRANSFER_PASSES");return p && p[0]=='1' && !p[1];});
     return enabled;
 }
 inline bool PreparedSampledProofRequested() noexcept {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {const char* p=std::getenv("SHADGT_PARALLEL_PREPARED_VIEW_PROOF");return p && p[0]=='1' && !p[1];});
     return enabled;
 }
@@ -538,7 +538,7 @@ struct SetupClock {
     }
 };
 inline bool ParallelRecordingRequested() {
-    static constinit Common::ReadOnce<bool> requested_once;
+    READ_ONCE(bool, requested_once);
     const bool requested = requested_once([] {const char* p=std::getenv("SHADGT_PARALLEL_RECORDING");return p&&p[0]=='1'&&p[1]=='\0';});return requested;
 }
 inline bool ParallelReadonlyDescriptorEnabled() {static const bool yes=[] {const char* p=std::getenv("SHADGT_PARALLEL_READONLY_DESCRIPTOR");return p && p[0]=='1' && p[1]=='\0';}();return yes;}
@@ -551,7 +551,7 @@ static const bool enabled=[] {const char* p=std::getenv("SHADGT_PARALLEL_PROOF_P
 }
 inline bool ParallelGateDiagEnabled() {
 #if !defined(NDEBUG)
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {const char* p=std::getenv("SHADGT_PARALLEL_GATE_DIAG");return p&&p[0]=='1'&&p[1]=='\0';});return enabled;
 #else
     return false;
@@ -565,7 +565,7 @@ inline thread_local ParallelEligibilityStats parallel_eligibility_stats;
 inline thread_local const NativeRenderer* parallel_eligibility_owner=nullptr;
 inline bool ParallelEligibilityEnabled() {
 #if !defined(NDEBUG)
- static constinit Common::ReadOnce<bool> enabled_once;
+ READ_ONCE(bool, enabled_once);
  const bool enabled = enabled_once([] {const char* p=std::getenv("SHADGT_PARALLEL_ELIGIBILITY_DIAG");return p&&p[0]=='1';});return enabled;
 #else
     return false;
@@ -576,7 +576,7 @@ inline thread_local u64 descriptor_bind_sets[2]{}, descriptor_bind_runs[2]{}, de
 inline thread_local const NativeRenderer* descriptor_alloc_owner = nullptr;
 inline bool DescriptorAllocDiagEnabled() {
 #if !defined(NDEBUG)
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] { const char* e=std::getenv("SHADGT_DESC_ALLOC_DIAG"); return e && e[0]=='1'; });
     return enabled;
 #else
@@ -613,7 +613,7 @@ inline namespace NativeRendererShared {
 
 inline bool A82CaptureAfterRace() {
 #if !defined(NDEBUG)
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] { const char* p=std::getenv("SHADGT_A82_CAPTURE_AFTER_RACE"); return p && p[0]=='1'; });
     if (!enabled) return true;
     static A82RaceGate gate;
@@ -977,7 +977,7 @@ inline void LogWidened(const char* where, u64 hash, u64 offset, bool rows, float
 inline bool MatchExperimentalCompositionTexture(AmdGpu::Image& sharp, const Shader::Info& stage,
                                          const Shader::ImageResource& resource,
                                          Native::ImageRegistry& registry) {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_EXPERIMENTAL_SCENE_VIEWPORT");
         return (env && std::strcmp(env, "1") == 0) || RytyWideScene(); // WIDE-001
@@ -1110,7 +1110,7 @@ inline bool CompositionReads(const Shader::Info& stage) {
         return width < 320 || width > 7680 || height < 180 || height > 2160 ||
                (width == 1920 && height == 1080);
     }();
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_EXPERIMENTAL_SCENE_VIEWPORT");
         return (env && std::strcmp(env, "1") == 0) || RytyWideScene();
@@ -1299,7 +1299,7 @@ struct NativeRenderer::SnapshotUploadMemo {
 };
 
 inline bool SkipRedundantDescriptorWork() {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* value = std::getenv("SHADGT_DESCRIPTOR_KEY_WORK"); // PERF-SGT-218
         return !(value && std::strcmp(value, "0") == 0);
@@ -1355,7 +1355,7 @@ inline std::atomic<u64> g_lds_owned_epoch{1};
 inline void NoteOwnedMapChange() { g_lds_owned_epoch.fetch_add(1, std::memory_order_acq_rel); }
 
 inline bool FaultAheadEnabled() {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_FAULT_AHEAD");
         return env && env[0] == '1';
@@ -1408,7 +1408,7 @@ inline bool Gt7TemporalActive() {
 // the middle 16:9 part of it instead, from an image of its own, so what is behind the interface
 // is what the scene has there.
 inline bool Gt7WideMenusOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         // On by itself on a 32:9 screen, the only shape it is made and tested for; 0 = off.
         const char* env = std::getenv("RYGT_GT7_WIDE_MENUS");
@@ -1470,7 +1470,7 @@ bool ListedInPlace(VAddr address, u64 size);
 // texture now goes after an idle frame, and its image and views are kept for the next
 // one of the same shape: the view handle is the same and the kept sets are found again.
 inline bool RecycleFrameTextures() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_RECYCLE_FRAME_TEXTURES");
         return !(env && env[0] == '0');
@@ -1480,7 +1480,7 @@ inline bool RecycleFrameTextures() {
 inline namespace NativeRendererShared {
 
 inline bool NextMemoEnabled() {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_NEXT");
         return env && env[0] == '1';
@@ -1520,7 +1520,7 @@ inline AmdGpu::Sampler ReadBindingSampler(const Shader::SamplerResource& resourc
 // now take the list's command stream. The pass workers' own lists stay raw; they are run in
 // order by commands the recorder puts on the ring once the workers have ended them.
 inline bool ParallelRingOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_PARALLEL_RING");
         return env && env[0] == '1' && env[1] == '\0' && ParallelRecordingRequested();
@@ -1548,7 +1548,7 @@ constexpr u64 GridTextureSize = 0xaae00;
 /// 0 off (the default: FIX-SGT-357, it hitched GT7 races on an RTX 5070 Ti, RyGT #244), 1 on with
 /// changed-word write-backs, 2 on with whole-block write-backs.
 inline int GridVramMode() {
-    static constinit Common::ReadOnce<int> mode_once;
+    READ_ONCE(int, mode_once);
     const int mode = mode_once([] {
         const char* env = std::getenv("SHADGT_GT7_GRID_VRAM");
         if (env && *env) return std::atoi(env);
@@ -1648,50 +1648,19 @@ inline std::string DiagTopSites(const std::map<DiagSite, u64>& sites, size_t cou
 VAddr InplaceFrom();
 void NoteGpuWrite(u64 frame, VAddr address, u64 size); // PERF-SGT-247
 
-// FIX-GTS-528: in a fresh GT Sport game (no save data yet), a small picture in the memory the CPU
-// reads (0xf0'0000'0000 and up, the game's own heap) goes back in this submission, before the
-// fence the CPU waits for, and not at the frame's end. On a fresh game GT Sport makes its first car
-// thumbnails after the intro: it draws a 32x32 float picture into a heap buffer, waits for the GPU,
-// reads it and frees the buffer within the frame; written back at the frame's end, the picture
-// landed in the freed block, over the heap's free-list links, and the next allocation crashed
-// (GTSport.exe+0x1c3a01d, RyGT #53 and #87; 4 of 5 fresh starts). A game with save data
-// (user\savedata\CUSA03220\_sd\sce_sdmemory\<user>\memory.dat) and GT7 keep PERF-GT7-044 as it
-// is. SHADGT_GTS_CPU_WRITEBACK_NOW=0: as before; 1: in every GT Sport session.
-inline bool GtsFreshGame() {
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    const fs::path memory = Common::FS::GetUserPath(Common::FS::PathType::UserDir) / "savedata" /
-                            std::string(Common::GtSportSerial) / "_sd" / "sce_sdmemory";
-    for (fs::directory_iterator it{memory, ec}, end; !ec && it != end; it.increment(ec)) {
-        if (fs::exists(it->path() / "memory.dat", ec)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-// FIX-GTS-529: decided when the native renderer starts, before the game runs. FIX-GTS-528 decided
-// at the first small picture, but GT Sport sets up its save memory (and so creates memory.dat) at
-// boot, before its first auto exposure picture, so a fresh game always looked like one with save
-// data and the fix never came on (2 of 4 fresh starts still crashed).
+// FIX-GTS-538: in GT Sport a small picture in the memory the CPU reads (0xf0'0000'0000 and up, the
+// game's own heap) goes back in this submission, before the fence the CPU waits for, and not at the
+// frame's end. On a fresh game GT Sport makes its first car thumbnails after the intro: it draws a
+// 32x32 float picture into a heap buffer, waits for the GPU, reads it and frees the buffer within
+// the frame; written back at the frame's end, the picture landed in the freed block, over the heap's
+// free-list links, and the next allocation crashed (GTSport.exe+0x1c3a01d, RyGT #53 and #87; 4 of 5
+// fresh starts). FIX-GTS-528 and 529 did this only with no save data yet; GT7 crashed the same way
+// with a save (FIX-GT7-372). SHADGT_GTS_CPU_WRITEBACK_NOW=0: never.
 inline std::atomic<bool> gts_cpu_writeback_now{false};
 
 inline void DecideGtsCpuWritebackNow() {
-    if (Common::IsGt7()) {
-        return;
-    }
-    bool on = false;
     const char* env = std::getenv("SHADGT_GTS_CPU_WRITEBACK_NOW");
-    if (env && (env[0] == '0' || env[0] == '1')) {
-        on = env[0] == '1';
-    } else {
-        on = GtsFreshGame();
-    }
-    gts_cpu_writeback_now.store(on, std::memory_order_relaxed);
-    if (on) {
-        LOG_INFO(Render_Vulkan, "FIX-GTS-528: no GT Sport save data yet, small pictures in "
-                                "CPU-read memory go back before the fence this session");
-    }
+    gts_cpu_writeback_now.store(!Common::IsGt7() && !(env && env[0] == '0'), std::memory_order_relaxed);
 }
 
 bool NativeRegionWritebackEnabled();
@@ -1772,7 +1741,7 @@ inline bool CullingRangeToLearn(VAddr address, u64 size) {
 }
 
 inline bool NativeInplaceWritebackEnabled() {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_INPLACE_WRITEBACK");
         return !env || env[0] != '0';
@@ -1781,7 +1750,7 @@ inline bool NativeInplaceWritebackEnabled() {
 }
 
 inline bool NativeRegionWritebackEnabled() {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_REGION_WRITEBACK");
         return !env || env[0] != '0';
@@ -1813,7 +1782,7 @@ constexpr bool CheckerboardDiagOn() {
 }
 #else
 inline bool CheckerboardDiagOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_SAMPLE_LOCS_DIAG");
         return Libraries::Kernel::sceKernelIsNeoMode() != 0 && !(env && env[0] == '0');
@@ -1832,7 +1801,7 @@ inline size_t g_inplace_listed_count = 0;
 
 /// FIX-172 (diagnosis, SHADGT_NATIVE_INPLACE_RANGES=<hex address>+<hex size>,...): written ranges
 /// meeting one of these stay in guest memory too.
-inline const std::vector<std::pair<VAddr, VAddr>>& InplaceRanges() {
+inline const std::vector<std::pair<VAddr, VAddr>>& ReadInplaceRanges() {
     static const std::vector<std::pair<VAddr, VAddr>> inplace_ranges = [] {
         std::vector<std::pair<VAddr, VAddr>> list;
         // FIX-GT7-029: GT7's per-frame memory ends at 0x208600000 or 0x208800000, past the range
@@ -1865,10 +1834,18 @@ inline const std::vector<std::pair<VAddr, VAddr>>& InplaceRanges() {
         g_inplace_listed_count = list.size();
         return list;
     }();
+    return inplace_ranges;
+}
+
+inline const std::vector<std::pair<VAddr, VAddr>>& InplaceRanges() {
+    // PERF-SGT-577: every buffer of a draw asks; the static's guard costs five reads each time.
+    static constinit std::atomic<const std::vector<std::pair<VAddr, VAddr>>*> known{};
+    const auto* listed = known.load(std::memory_order_acquire);
+    if (!listed) [[unlikely]] known.store(listed = &ReadInplaceRanges(), std::memory_order_release);
     // FIX-SGT-329: the learned ranges come after the listed and extra ones (g_inplace_extra_from
     // still points at the first extra one).
     static Common::LearnedInplaceCache learned;
-    return Common::WithLearnedInplace(inplace_ranges, learned);
+    return Common::WithLearnedInplace(*listed, learned);
 }
 
 // FIX-GT7-122: GT7's per-frame memory as listed: FIX-GT7-029's tail (the first range of
@@ -1877,7 +1854,7 @@ inline const std::vector<std::pair<VAddr, VAddr>>& InplaceRanges() {
 // FIX-GT7-029's sequence came back: a compute write past the tail made a region, the unbounded
 // reads grew it over the per-frame memory, the regions there were refreshed a hundred times more
 // (2.8-4 s of the recorder's time in 10 s) and the game ran at 25 FPS until it was closed.
-inline std::pair<VAddr, VAddr> PerFrameListed() {
+inline std::pair<VAddr, VAddr> ReadPerFrameListed() {
     static const std::pair<VAddr, VAddr> listed = [] {
         const char* env = std::getenv("SHADGT_NATIVE_PERFRAME_GUARD");
         const auto& ranges = InplaceRanges();
@@ -1896,6 +1873,19 @@ inline std::pair<VAddr, VAddr> PerFrameListed() {
         }
         return std::pair{begin, end};
     }();
+    return listed;
+}
+
+inline std::pair<VAddr, VAddr> PerFrameListed() {
+    // PERF-SGT-577: asked several times for every buffer of a draw (half a percent of a draw's time, most of it
+    // for the static's guard). The end + 1, 0: not read yet.
+    static constinit std::atomic<VAddr> known_begin{}, known_end{};
+    if (const VAddr end = known_end.load(std::memory_order_acquire); end != 0) [[likely]] {
+        return {known_begin.load(std::memory_order_relaxed), end - 1};
+    }
+    const auto listed = ReadPerFrameListed();
+    known_begin.store(listed.first, std::memory_order_relaxed);
+    known_end.store(listed.second + 1, std::memory_order_release);
     return listed;
 }
 
@@ -1934,7 +1924,7 @@ inline bool ListedInPlace(VAddr address, u64 size) {
 /// FIX-GT7-122 already refuses such a range as the per-frame memory's end; its binding now stops
 /// there too. Writes keep their size.
 inline u64 PerFrameReadCut(VAddr base, u64 size, bool written) {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_PERFRAME_READ_CUT");
         return !(env && env[0] == '0');
@@ -1967,7 +1957,7 @@ inline u64 PerFrameReadCut(VAddr base, u64 size, bool written) {
 /// reads. The shader's writes past the cut are dropped (robust buffer access), as the GPU could
 /// not write memory that isn't there.
 inline u64 PerFrameWriteCut(VAddr base, u64 size, bool written) {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_PERFRAME_WRITE_CUT");
         return !(env && env[0] == '0');
@@ -2001,7 +1991,7 @@ inline u64 PerFrameWriteCut(VAddr base, u64 size, bool written) {
 /// FIX-SGT-014's rain read (77-85 MB from 0x101d8d9490, ending about 34 MB past the block) whole.
 /// Writes keep their size.
 inline u64 ListedReadCut(VAddr base, u64 size, bool written) {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_LISTED_READ_CUT");
         return !(env && env[0] == '0');
@@ -2042,7 +2032,7 @@ enum BindKind : u8 {
 };
 inline thread_local u64 g_bind_hash = 0;
 inline bool BindSplitDiagOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_DIAG_BIND_SPLIT");
         return env && env[0] == '1';
@@ -2138,7 +2128,7 @@ inline bool MirrorOutsideCpuStacks(VAddr begin, VAddr end) {
 // what the dispatch read in place (harness verify mode). SHADGT_COMPUTE_PREFIX_SNAPSHOT=0: off;
 // 1: on in every game; unset: on in GT7.
 inline bool ComputePrefixSnapshotOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_COMPUTE_PREFIX_SNAPSHOT");
         if (env && env[0] == '0' && env[1] == ' ') return false;
@@ -2169,6 +2159,12 @@ struct GpuWriteRange {
     std::atomic<u64> stamp{0}, begin{0}, end{0};
 };
 inline std::array<GpuWriteRange, 32> gpu_write_range_slots{};
+/// PERF-GT7-918: every slot with a stamp of the last eight frames lies before this one; asked some 10,000 times a frame.
+inline std::atomic<u32> gpu_write_range_used{0};
+/// The slots worth a look.
+inline std::span<const GpuWriteRange> GpuWriteRanges() {
+    return {gpu_write_range_slots.data(), std::min<size_t>(gpu_write_range_used.load(), gpu_write_range_slots.size())};
+}
 inline size_t GpuWriteSlot(u64 page) {
     return size_t((page * 0x9E3779B97F4A7C15ull) >> 48);
 }
@@ -2272,6 +2268,9 @@ inline void NoteGpuWrite(u64 frame, VAddr address, u64 size) { // PERF-SGT-247
         }
         gpu_writes_pruned = frame;
         std::erase_if(gpu_write_ranges, [&](const auto& w) { return std::get<0>(w) + 4 < frame; });
+        u32 used = gpu_write_range_used.load(std::memory_order_relaxed); // (notes come under this lock only)
+        while (used && gpu_write_range_slots[used - 1].stamp.load(std::memory_order_relaxed) + 8 < frame + 1) --used;
+        gpu_write_range_used.store(used);
     }
     const u64 stamp = frame + 1;
     if (ranged) {
@@ -2281,6 +2280,9 @@ inline void NoteGpuWrite(u64 frame, VAddr address, u64 size) { // PERF-SGT-247
             const u64 was = slot.stamp.load(std::memory_order_relaxed);
             if (was != 0 && slot.begin.load(std::memory_order_relaxed) == address &&
                 slot.end.load(std::memory_order_relaxed) == address + size) {
+                if (const u32 upto = u32(&slot - gpu_write_range_slots.data()) + 1; gpu_write_range_used.load(std::memory_order_relaxed) < upto) {
+                    gpu_write_range_used.store(upto); // (first, as below)
+                }
                 if (was < stamp) slot.stamp.store(stamp);
                 return;
             }
@@ -2290,6 +2292,9 @@ inline void NoteGpuWrite(u64 frame, VAddr address, u64 size) { // PERF-SGT-247
             place->stamp.store(0);
             place->begin.store(address);
             place->end.store(address + size);
+            if (const u32 upto = u32(place - gpu_write_range_slots.data()) + 1; gpu_write_range_used.load(std::memory_order_relaxed) < upto) {
+                gpu_write_range_used.store(upto);
+            }
             place->stamp.store(stamp);
         } else if (gpu_write_range_stamp.load(std::memory_order_relaxed) < stamp) {
             gpu_write_range_stamp.store(stamp);
@@ -2343,7 +2348,7 @@ inline bool GpuWroteLatelyByMap(u64 frame, VAddr address, u64 size) { // PERF-SG
             }
 #endif
         }
-        for (const auto& slot : gpu_write_range_slots) {
+        for (const auto& slot : GpuWriteRanges()) {
             if (slot.stamp.load() + 4 > frame && slot.begin.load() < address + size && address < slot.end.load()) return true;
         }
         if (gpu_write_range_stamp.load() + 4 <= frame) {
@@ -2381,7 +2386,7 @@ inline bool GpuWroteLatelyByMap(u64 frame, VAddr address, u64 size) { // PERF-SG
 inline bool GpuWroteLately(u64 frame, VAddr address, u64 size) { // PERF-SGT-472
     const auto by_table = [&] {
         if (gpu_write_table.WroteLately(address, size, frame, 4)) return true;
-        for (const auto& slot : gpu_write_range_slots) { // PERF-GT7-387: a range has a slot, or raised the stamp below
+        for (const auto& slot : GpuWriteRanges()) { // PERF-GT7-387: a range has a slot, or raised the stamp below
             if (slot.stamp.load() + 4 > frame && slot.begin.load() < address + size && address < slot.end.load()) return true;
         }
         if (gpu_write_range_stamp.load() + 4 <= frame) return false; // a stamp is its frame + 1
@@ -2436,11 +2441,12 @@ struct LeanTimer {
 // cost the CPU more than they save (8 KB: 21 MB a frame, 16 KB: 69 MB). SHADGT_SMALL_BUFFER_COPY=<bytes>: the limit (0: off, at most 64 KiB);
 // unset: 4 KiB in GT7, off elsewhere. Needs PERF-SGT-247's record.
 inline u64 SmallBufferCopyBytes() {
-    static const u64 bytes = [] {
+    READ_ONCE(u32, bytes_once);
+    const u64 bytes = bytes_once([] {
         const char* env = std::getenv("SHADGT_SMALL_BUFFER_COPY");
         if (env && *env) return std::min<u64>(std::strtoull(env, nullptr, 0), 64_KB);
         return Common::IsGt7() ? u64{4_KB} : u64{0};
-    }();
+    });
     return ComputePrefixSnapshotOn() ? bytes : 0;
 }
 
@@ -2453,7 +2459,7 @@ inline VAddr NativeInplaceFrom() {
 }
 
 inline bool WriteHistoryOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([&] { return Common::DiagEnv("SHADGT_DIAG_WRITE_HISTORY") != nullptr; });
     return on;
 }
@@ -2490,7 +2496,7 @@ inline PixelTrace g_pixel_trace;
 // (OPT-010) outside races too. In the garage menu the recorder spent most of each car-body
 // draw resolving buffers and textures (~15-19 us a draw for ~1,900 draws a frame).
 inline bool PrepareOutsideRaces() {
-    static constinit Common::ReadOnce<bool> enabled_once;
+    READ_ONCE(bool, enabled_once);
     const bool enabled = enabled_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_PREPARE_MENUS");
         return env && env[0] == '1' && env[1] == '\0';

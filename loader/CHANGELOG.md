@@ -9,6 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FEAT-RT-354: optional GT7 multithreaded graphics on NVIDIA, wheel diagrams and mappings, MOZA and Fanatec feedback, backward-compatible rig import and GT7 US 1.73 language preparation.
+- FIX-SGT-604, FIX-SGT-609, FIX-SGT-585: identify shader libraries by content, retain AMD modules and bound stale pipeline work. DIAG-SGT-596/601 record memory and skipped compute work. PERF-RT-186 limits semaphore wakeups.
+
 - FIX-RT-353: check renderer support before forcing native ultrawide AA, recognize DIAG-243 device loss and accept numeric game language settings.
 - FEAT-RT-353: GT7 GPU-based profile suggestions, catalog progress bar, benchmark deltas, local failure summaries, experimental single-queue option and Chinese language availability notice.
 

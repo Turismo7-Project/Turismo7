@@ -1,6 +1,7 @@
 // REFACTOR-SGT-308: NativeRenderer's buffer and texture bindings, long-lived sets and late binding, moved from vk_rasterizer_native.cpp.
 #include <map>
 #include <chrono>
+#include "common/prefetch.h"
 #include "common/read_once.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_native_internal.h"
 #include "video_core/renderer_vulkan/cube_in_place.h"
@@ -150,7 +151,7 @@ static void NoteCheckerboardRead(VAddr address, u64 program, bool storage) {
 void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& regs, bool compute,
                                  Shader::Backend::Bindings& binding, DrawBindings& b, u32 first,
                                  u32 last) {
-    const u64 alignment = r.instance.StorageMinAlignment();
+    const u64 alignment = std::max<u64>(r.instance.StorageMinAlignment(), 16); // (16: PERF-SGT-546 reads the user data in rows of four words)
 #if !defined(NDEBUG)
     if (r.FrameDumpCollecting() && !compute &&
         regs.depth_buffer.DepthAddress() == 0x100ca70000 &&
@@ -204,25 +205,28 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
 #endif
     // AMD defaults to the validated descriptor-backed buffer path
     // rather than repeating guest page-table walks for each scalar constant load.
-    static const bool composition_descriptors = [&] {
+    READ_ONCE(bool, composition_descriptors_once);
+    const bool composition_descriptors = composition_descriptors_once([&] {
         const char* env = std::getenv("SHADGT_COMPOSITION_BUFFER_DESCRIPTORS");
         return env && *env ? env[0] == '1' : r.instance.GetVendorID() == 0x1002;
-    }();
+    });
     const bool descriptor_composition = composition_descriptors &&
         stage.sw_stage == Shader::SwStage::Fragment && IsSceneCompositionShader(stage.pgm_hash);
-    static const bool postprocess_descriptors = [&] {
+    READ_ONCE(bool, postprocess_descriptors_once);
+    const bool postprocess_descriptors = postprocess_descriptors_once([&] {
         const char* env = std::getenv("SHADGT_POSTPROCESS_BUFFER_DESCRIPTORS");
         return env && *env ? env[0] == '1' : r.instance.GetVendorID() == 0x1002;
-    }();
+    });
     const bool descriptor_postprocess = postprocess_descriptors &&
         stage.sw_stage == Shader::SwStage::Fragment &&
         (stage.pgm_hash == 0x184b619c || stage.pgm_hash == 0x7cd92fb8);
 #if !defined(NDEBUG)
     // Diagnostic A/B: retain shader compilation but use descriptor bindings.
-    static const bool descriptor_only_a82d2fe = [] {
+    READ_ONCE(bool, descriptor_only_a82d2fe_once);
+    const bool descriptor_only_a82d2fe = descriptor_only_a82d2fe_once([] {
         const char* value = std::getenv("SHADGT_A82D2FE_DESCRIPTOR_ONLY");
         return value && value[0] == '1';
-    }();
+    });
     const bool force_descriptor = descriptor_only_a82d2fe &&
         stage.sw_stage == Shader::SwStage::Compute && stage.pgm_hash == 0xa82d2fe;
     static std::atomic<bool> descriptor_diagnostic_logged{};
@@ -246,7 +250,8 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                             !BindSplitDiagOn() && !watched && !log_watched && GridVramMode() == 0 &&
                             !Common::DiagnosticsBuilt && !Native::OrderedTiming::Enabled();
     const u64 small_copy_bytes = SmallBufferCopyBytes();
-    static const bool bindless = Common::BindlessOn();
+    READ_ONCE(bool, bindless_once);
+    const bool bindless = bindless_once([&] { return Common::BindlessOn(); });
     const u32 table_set = Shader::Backend::StageSet(u32(stage.sw_stage));
     last = std::min<u32>(last, u32(stage.buffers.size()));
     for (u32 buffer_index = first; buffer_index < last; ++buffer_index) {
@@ -288,6 +293,7 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                     std::memcpy(to, stage.flattened_ud_buf.data(), std::min(size, one));
                     std::memcpy(to + one, stage.flattened_ud_buf.data(), std::min(size, one));
                     b.right_eye[u32(stage.sw_stage)] = to + one;
+                    b.right_other &= ~(1u << u32(stage.sw_stage)), b.right_shared &= ~(1u << u32(stage.sw_stage)); // PERF-GT7-1155
                     info = {buffer, offset, one * 2};
                 } else if (size != 0) {
                     const auto [buffer, offset, data] = Allocate(size, alignment);
@@ -388,7 +394,7 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
             const auto vsharp = desc.GetSharp(stage);
             const u64 base = vsharp.base_address;
             const u64 sharp_size = vsharp.GetSize();
-            if (GpuMarkers::On()) { // DIAG-SGT-474 (how it is bound is not followed here)
+            if (GpuMarkers::WorkOn()) { // DIAG-SGT-474 (how it is bound is not followed here)
                 GpuMarkers::NoteRange('b', base, sharp_size, buffer_index, u8(stage.sw_stage), 5,
                                       desc.is_written);
             }
@@ -476,7 +482,10 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                 if (auto* shadow = FrameShadow(base)) {
                     const u64 needed = shadow->Needed(base, sharp_size);
                     if (!RegionOver(base, needed)) {
-                        if (const auto found = shadow->Read(base, needed, frame)) {
+                        std::optional<std::pair<vk::Buffer, u64>> found;
+                        if (needed == sharp_size) found = OwnCopy(*shadow, base, needed); // PERF-GT7-936: only a read whose end is known
+                        if (!found) found = shadow->Read(base, needed, frame);
+                        if (found) {
                             const u64 aligned = Common::AlignDown(found->second, alignment);
                             const u64 adjust = found->second - aligned;
                             b.push.AddOffset(binding.buffer, static_cast<u32>(adjust));
@@ -603,6 +612,9 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                     b.push.AddOffset(binding.buffer, memo_found->adjust);
                     Ctx().last_bound = Bound::InPlace;
                     NoteGraphicsUse(base, size); // PERF-GT7-854
+#ifdef RYGT_REPLAY // DIAG-SGT-522: a remembered bind reads as any other
+                    ReplayNoteBound(base, size, vsharp.num_records, stage.pgm_hash, frame);
+#endif
 #ifdef RYGT_VR_DEV
                     CheckUse(base, size, stage.pgm_hash);
 #endif
@@ -650,12 +662,16 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                 !impossible && base != 0 && sharp_size != 0 && !r.IsMappedStart(base);
             const bool bindable = base != 0 && sharp_size != 0 && !impossible && !unmapped;
             u64 size = bindable ? r.memory->ClampRangeSize(base, sharp_size) : 0;
-            static const bool readable_cut = [] {
+            READ_ONCE(bool, readable_cut_once);
+            const bool readable_cut = readable_cut_once([] {
                 const char* env = std::getenv("SHADGT_NATIVE_READABLE_CUT");
                 return !(env && env[0] == '0');
-            }();
+            });
             auto* readable_direct = r.buffer_cache.GetDirectMemory();
             g_bind_hash = stage.pgm_hash; // DIAG-SGT-003
+#ifdef RYGT_REPLAY // DIAG-SGT-522: the buffer, and the pages its program's arguments were read from
+            ReplayNoteBuffer(bindable, base, size, vsharp.num_records, desc.is_written, stage, frame);
+#endif
             // FIX-SGT-329: 0xc959ee53's visibility states (GT7's CPU reads them back), right after
             // its occlusion blocks, go to guest memory wherever GT7 put them (0x10201ac700+0x27100
             // listed; in course memory after the preparation tour's scene).
@@ -673,11 +689,14 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
             // PERF-SGT-284: GT7's occlusion block from video memory.
             std::optional<std::pair<vk::Buffer, u64>> grid;
             if (bindable && size != 0) grid = GridScratch(&stage, base, size);
-            if (const auto* const counts = bindable && !grid && compute && desc.is_written && size <= 0x30 && r.liverpool->DrawCsRegs().dim_x >= LentCounters::MinGroups ? LentCounters::Find(stage.pgm_hash, size)
+            if (const auto* const counts = bindable && !grid && compute && desc.is_written && size <= 0x30 && lent_counters.may_lend ? LentCounters::Find(stage.pgm_hash, size)
                                                                                                           : nullptr) { // PERF-GT7-853
                 grid = LendCounters(base, *counts);
-                if (grid) DropGathers(base, size);
-                if (grid) NoteGpuWrite(frame, base, size);
+                if (grid) { // the counters go back to the game's memory: as with any other write of the card's there
+                    DropMirrorsCardWrites(base, size);
+                    DropGathers(base, size);
+                    NoteGpuWrite(frame, base, size);
+                }
             }
             if (grid) {
                 info = {grid->first, grid->second, size};
@@ -781,7 +800,7 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
 #if !defined(NDEBUG)
                     note_path(4); // first use: mirror made, this bind reads a direct view
 #endif
-                    std::ignore = MirrorBuffer(base, size);
+                    std::ignore = DrawMirrorBuffer(base, size); // (PERF-SGT-516)
                     memo_mirror_try = true;
                     mirror_bound = false;
                     if (direct && direct->EnsureImported(base, size)) {
@@ -966,7 +985,7 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                                     std::memcpy(at + 96, back.data(), sizeof(back));
                                 }
                                 // GFX-GT7-430: told to vr_taa.frag in constants of the game's own way.
-                                if (float share, falloff; RytyVr::TaaShare(share, falloff, true)) {
+                                if (float share, falloff; (stage.own_smoothing || !Common::BindlessOn()) && RytyVr::TaaShare(share, falloff, true)) { // FIX-GT7-998
                                     const auto set = [at](u32 index, float value) {
                                         std::memcpy(at + index * 4, &value, sizeof(value));
                                     };
@@ -1005,7 +1024,8 @@ void NativeRenderer::BindBuffers(const Shader::Info& stage, const AmdGpu::Regs& 
                     memo_adjust = static_cast<u32>(adjust);
                     info = {found->first, aligned, bound_size + adjust};
 #ifdef RYGT_VR_DEV
-                    static const bool note_views = std::getenv("RYGT_TEST_NO_VIEW_NOTES") == nullptr; // to see the check report
+                    READ_ONCE(bool, note_views_once);
+                    const bool note_views = note_views_once([&] { return std::getenv("RYGT_TEST_NO_VIEW_NOTES") == nullptr; }); // to see the check report
 #else
                     constexpr bool note_views = true;
 #endif
@@ -1168,7 +1188,7 @@ size_t NativeRenderer::TextureMemoSlot(const std::array<u64, 4>& raw_sharp, u32 
 
 /// PERF-SGT-456: see BindTextures.
 static bool QuietTextureBinds() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_QUIET_TEXTURE_BIND");
         return !(env && env[0] == '0');
@@ -1234,8 +1254,8 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
             const u32 memo_flags = TextureMemoFlags(image_desc, image_desc.NumBindings(stage));
             const char* line =
                 reinterpret_cast<const char*>(&Ctx().texture_memos[TextureMemoSlot(raw_sharp, memo_flags)]);
-            _mm_prefetch(line, _MM_HINT_T0);
-            _mm_prefetch(line + 64, _MM_HINT_T0);
+            Common::FetchRead(line);
+            Common::FetchRead(line + 64);
         }
     }
     if(SceneTrace::Id()) {
@@ -1425,12 +1445,24 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
         };
         // FEAT-SGT-087: a record hears of changes over the picture's own memory only, so what was
         // looked up for it must lie within (and the picture be indexed whole).
+        // PERF-SGT-559 (SHADGT_PICTURE_SET_EXTENDED=0: off): a T# whose lookup range extends past
+        // its picture (or exceeds MaxIndexedSize) can still be recorded in a PictureSet, marked
+        // strict_gen so any registry generation change invalidates the set immediately.
+        READ_ONCE(bool, extended_sets_once);
+        const bool extended_sets = extended_sets_once([] {
+            const char* env = std::getenv("SHADGT_PICTURE_SET_EXTENDED");
+            return !(env && env[0] == '0');
+        });
         const auto note_memo = [&](const TextureMemo& m) {
             const auto& info = m.entry->info;
             if (m.range_begin < info.guest_address ||
                 m.range_end > info.guest_address + std::max<u64>(info.guest_size, 1) ||
                 info.guest_size > Native::ImageRegistry::MaxIndexedSize) {
-                note->unfit = Native::MemoSetUnfitRange;
+                if (extended_sets) {
+                    note->strict_gen = true;
+                } else {
+                    note->unfit = Native::MemoSetUnfitRange;
+                }
             }
             if (m.entry->id.value == 0) [[unlikely]] { // PERF-GTS-535: recorded from the next bind on
                 Native::PictureIds::Give(m.entry->id.value, registry->Generation());
@@ -1535,12 +1567,12 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
                     auto& c = Ctx();
                     c.texture_order.Seen(u32(memo_slot));
                     const char* const line = reinterpret_cast<const char*>(&c.texture_memos[c.texture_order.Expected(5)]);
-                    _mm_prefetch(line, _MM_HINT_T0);
-                    _mm_prefetch(line + 64, _MM_HINT_T0);
+                    Common::FetchRead(line);
+                    Common::FetchRead(line + 64);
                     if (const auto* const due = c.texture_memos[c.texture_order.Expected(1)].entry) {
-                        _mm_prefetch(reinterpret_cast<const char*>(&due->rewrite), _MM_HINT_T0);
-                        _mm_prefetch(reinterpret_cast<const char*>(&due->sources_dirty), _MM_HINT_T0);
-                        _mm_prefetch(reinterpret_cast<const char*>(&due->from_cpu), _MM_HINT_T0);
+                        Common::FetchRead(reinterpret_cast<const char*>(&due->rewrite));
+                        Common::FetchRead(reinterpret_cast<const char*>(&due->sources_dirty));
+                        Common::FetchRead(reinterpret_cast<const char*>(&due->from_cpu));
                     }
                 }
             }
@@ -1642,6 +1674,9 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
                     b.images.push_back({VK_NULL_HANDLE, memo->views[i], vk::ImageLayout::eGeneral});
                 }
                 (storage ? b.stored : b.sampled).push_back(entry); VrTaaRead(entry, storage); // GFX-GT7-366 (test builds)
+#ifdef RYGT_REPLAY
+                ReplayNotePicture(*entry, storage, stage.pgm_hash, frame); // DIAG-SGT-522
+#endif
                 if (!storage && one_off_observer) one_off_observer->Sampled(entry->info.guest_address);
                 note_entry(entry);
                 slot_text([&] {
@@ -1794,10 +1829,11 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
         // 4 MB, as FIX-GT7-068: below, the zero-filled texture costs little and stays. The test
         // runs at each bind, so a texture whose memory is mapped later, or whose range a target
         // is drawn into later, is made then. SHADGT_NATIVE_UNREADABLE_TEXTURES=0: as before.
-        static const bool unreadable_textures = [] {
+        READ_ONCE(bool, unreadable_textures_once);
+        const bool unreadable_textures = unreadable_textures_once([] {
             const char* env = std::getenv("SHADGT_NATIVE_UNREADABLE_TEXTURES");
             return !(env && env[0] == '0');
-        }();
+        });
         Native::ImageEntry* entry = nullptr;
         if (unreadable_textures && !storage && desc.info.guest_size >= 4_MB) {
             entry = registry->Find(desc.info, false, frame, false);
@@ -1821,7 +1857,7 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
             }
         }
         if (!entry) {
-            entry = registry->Find(desc.info, storage, frame);
+            entry = registry->FindOrMake(desc.info, storage, frame);
         }
         if (!entry) {
             bind_null(6);
@@ -1848,10 +1884,11 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
         if (!cube) SyncDepthTwin(*entry); // FIX-212
         if (!storage && r.FrameDumpCollecting()) {
             // FIX-152 (diagnosis): SHADGT_FRAME_DUMP_ALL_TEXTURES=1 dumps uploaded ones too.
-            static const bool dump_all = [] {
+            READ_ONCE(bool, dump_all_once);
+            const bool dump_all = dump_all_once([] {
                 const char* env = Common::DiagEnv("SHADGT_FRAME_DUMP_ALL_TEXTURES");
                 return env && env[0] == '1';
-            }();
+            });
             if (VideoCore::FullFrameDump() || dump_all || !entry->from_cpu || SceneTrace::Id()) {
                 auto key = Rasterizer::FrameDumpTextureKey(desc.info); // NAT-123
                 if (std::ranges::find(dump_textures, key, &decltype(dump_textures)::value_type::first) ==
@@ -1939,6 +1976,9 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
         if (cube) b.images[first].imageView = cube->view; // PERF-GT7-867
         const Native::ImageEntry* const used = cube ? cube->entry : entry;
         (storage ? b.stored : b.sampled).push_back(used); VrTaaRead(used, storage); // GFX-GT7-366 (test builds)
+#ifdef RYGT_REPLAY
+        ReplayNotePicture(*used, storage, stage.pgm_hash, frame); // DIAG-SGT-522
+#endif
         if (!storage && one_off_observer) one_off_observer->Sampled(entry->info.guest_address);
         note_entry(used);
         slot_text([&] {
@@ -2005,7 +2045,7 @@ void NativeRenderer::BindTextures(const Shader::Info& stage, const AmdGpu::Regs&
 // T#s; at 0, the strip of ground the matrix puts inside [0, 1] stayed a thin dark line across the
 // road. SHADGT_NATIVE_DEPTH_STAND_IN=0: null descriptors, as before.
 bool NativeRenderer::DepthStandInOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_NATIVE_DEPTH_STAND_IN");
         return !(env && env[0] == '0');
@@ -2179,7 +2219,7 @@ bool NativeRenderer::AheadCommit(u64 position, u32 size, vk::DescriptorBufferInf
 }
 
 static bool LongLivedSetsOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_LONG_LIVED_SETS");
         // PERF-GTS-407: on unless set to something else
@@ -2195,7 +2235,7 @@ static bool LongLivedSetsOn() {
 // recorder did it for every such draw (PushBindings, 9.6% of its CPU time in a race at Tokyo
 // with 87% of the draws recorded by workers), and handed over the sets.
 static bool LateBindingsOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_PARALLEL_LATE_BINDINGS");
         return !(env && env[0] == '0') && ParallelRecordingRequested();
@@ -2206,8 +2246,9 @@ static bool LateBindingsOn() {
 // PERF-SGT-020: the recorder's last looked-up buffer sizes. Emptied when handles die: the
 // driver may give a new buffer of another size the same handle value.
 namespace {
-/// FEAT-SGT-022: bumped when handles die, so the binder thread's cache is emptied too.
-std::atomic<u64> g_buffer_size_epoch{0};
+/// FEAT-SGT-022: bumped when handles die, so the binder thread's cache is emptied too. (PERF-SGT-516: Take does it in time for
+/// all recorders; that those who took some do it again costs nothing.)
+constexpr std::atomic<u64>& g_buffer_size_epoch = Native::DeadHandles::taken;
 struct BufferSizeCache {
     std::array<std::pair<u64, u64>, 64> entries{};
     u64 epoch = 0;
@@ -2567,7 +2608,7 @@ NativeRenderer::DrawBindings& NativeRenderer::NextBindings() {
         const auto ask = [](auto& list, size_t count) {
             const char* const from_byte = reinterpret_cast<const char*>(list.data());
             const size_t bytes = std::min(list.capacity(), count) * sizeof(*list.data());
-            for (size_t at = 0; at < bytes; at += 64) _m_prefetchw(from_byte + at);
+            for (size_t at = 0; at < bytes; at += 64) Common::FetchWrite(from_byte + at);
         };
         ask(due.writes, std::min<size_t>(had.writes.size(), 24));
         ask(due.write_sets, std::min<size_t>(had.write_sets.size(), 64));
@@ -2577,12 +2618,12 @@ NativeRenderer::DrawBindings& NativeRenderer::NextBindings() {
         {
             // The heads of the lists (where their contents are) one slot earlier still.
             DrawBindings& after = c.binding_slots[(slot + 2) % RecordContext::BindingSlots];
-            _m_prefetchw(&after.writes);
-            _m_prefetchw(&after.sampled);
-            _m_prefetchw(reinterpret_cast<const char*>(after.buffers.data()) - 1);
+            Common::FetchWrite(&after.writes);
+            Common::FetchWrite(&after.sampled);
+            Common::FetchWrite(reinterpret_cast<const char*>(after.buffers.data()) - 1);
         }
-        _m_prefetchw(&due.push);
-        _m_prefetchw(reinterpret_cast<const char*>(&due.push) + 64);
+        Common::FetchWrite(&due.push);
+        Common::FetchWrite(reinterpret_cast<const char*>(&due.push) + 64);
     }
     return c.binding_slots[slot];
 }
@@ -3226,6 +3267,7 @@ u64 NativeRenderer::SamplerState() const {
 
 bool NativeRenderer::PicturesHold(PictureSet& set) {
     if (set.unmap_generation != unmap_generation.load(std::memory_order_acquire)) return false;
+    if (set.strict_gen) return registry->Generation() == set.generation; // PERF-SGT-559
     const u64 now = registry->NotedGeneration();
     if (now == set.generation) return true;
     Native::MemoCount(Native::MemoSetAsked, set.entries);
@@ -3362,12 +3404,13 @@ bool NativeRenderer::UsePictureSet(PictureSet& set, const PictureSets& sets, con
     Native::ImageEntry* const* const entries = set.Entries();
     // (Fetched ahead only: whether they are still there is asked first.)
     for (u32 i = 0; i < set.entries; ++i) {
-        _mm_prefetch(reinterpret_cast<const char*>(entries[i]), _MM_HINT_T0);
+        Common::FetchRead(reinterpret_cast<const char*>(entries[i]));
     }
     if (!PictureSetHolds(set, regs, b)) return false;
     // The pictures are marked used at the record's first use in a frame (the bind that made it, or was
     // compared with it, marked them itself).
     const bool first = set.frame != u32(frame);
+    bool all_quiet = true; // PERF-SGT-578
     const auto bring = [&](Native::ImageEntry& entry, bool mark) {
         if (mark) {
             entry.last_use.store(frame, std::memory_order_relaxed);
@@ -3376,6 +3419,7 @@ bool NativeRenderer::UsePictureSet(PictureSet& set, const PictureSets& sets, con
             }
         }
         if (QuietPicture(entry)) [[likely]] return true;
+        all_quiet = false;
         SettlePicture(entry);
         Native::MemoCount(Native::MemoSetSettled);
         // That may have made or dropped pictures: the rest of the record is asked again.
@@ -3401,10 +3445,8 @@ bool NativeRenderer::UsePictureSet(PictureSet& set, const PictureSets& sets, con
     const size_t first_word = table.size(), first_image = b.images.size(), first_place = b.image_places.size();
     const u32 place = u32(first_word) | table_set << 16;
     const u64* const handles = set.Handles();
-    b.images.resize(first_image + set.Count()); // (PERF-SGT-490: in one go, not picture by picture)
-    b.image_places.resize(first_place + set.Count(), boost::container::default_init);
-    auto* const images = b.images.data() + first_image;
-    auto* const places = b.image_places.data() + first_place;
+    auto* const images = b.images.Room(set.Count()); // (PERF-SGT-490: in one go, not picture by picture)
+    auto* const places = b.image_places.Room(set.Count());
     for (u32 i = 0; i < set.images; ++i) {
         images[i] = {VK_NULL_HANDLE, vk::ImageView{Handle<VkImageView_T>(handles[i])}, vk::ImageLayout::eGeneral};
         places[i] = {handles[i], (place + i) | u32(BindlessHeap::Sampled) << 24};
@@ -3414,6 +3456,7 @@ bool NativeRenderer::UsePictureSet(PictureSet& set, const PictureSets& sets, con
         places[i] = {handles[i], (place + i) | u32(BindlessHeap::Sampler) << 24};
     }
     table.insert(table.end(), set.Slots(), set.Slots() + set.Count());
+    const bool goes_on = all_quiet && b.quiet == b.sampled.size();
     u32 done = 0;
     for (const PictureMove& move : moves) {
         b.images[first_image + move.at].imageView = vk::ImageView{Handle<VkImageView_T>(move.view)};
@@ -3425,6 +3468,7 @@ bool NativeRenderer::UsePictureSet(PictureSet& set, const PictureSets& sets, con
         done = before;
     }
     b.sampled.insert(b.sampled.end(), entries + done, entries + set.entries);
+    if (goes_on) b.quiet = b.sampled.size();
     NotePictureSetUse(set);
     return true;
 }
@@ -3520,6 +3564,7 @@ void NativeRenderer::RecordPictureSet(PictureSets& sets, PictureSet* set, const 
     set->images = u8(images);
     set->samplers = u8(samplers);
     set->entries = u8(entries);
+    set->strict_gen = note.strict_gen;
     const bool border = std::ranges::any_of(stage.samplers, [&](const auto& sampler) {
         return ReadBindingSampler(sampler, stage, copy_literal_samplers).border_color_type.Value() ==
                AmdGpu::BorderColor::Custom;
@@ -3598,7 +3643,7 @@ void NativeRenderer::VerifyPictureSet(const PictureSet& set, const PictureSets& 
 bool NativeRenderer::BindPictureSet(const Shader::Info& stage, const AmdGpu::Regs& regs,
                                     Shader::Backend::Bindings& binding, DrawBindings& b) {
 #if defined(NDEBUG)
-    static constinit Common::ReadOnce<bool> allowed_once;
+    READ_ONCE(bool, allowed_once);
     const bool allowed = allowed_once([&] {
         return !Common::DiagnosticsBuilt && QuietTextureBinds() && ReuseOn() &&
                                 !CheckerboardDiagOn();
@@ -3632,7 +3677,7 @@ bool NativeRenderer::BindPictureSet(const Shader::Info& stage, const AmdGpu::Reg
             if (PictureSets::Word(at->key) == known->key && at->data) {
                 const char* const data = reinterpret_cast<const char*>(at->data);
                 for (size_t from = 0; from < PictureSet::Bytes(at->Count(), at->entries); from += 64) {
-                    _mm_prefetch(data + from, _MM_HINT_T0);
+                    Common::FetchRead(data + from);
                 }
                 if (KnownMoves(sets, contents, stage, b)) {
                     if (g_check_lookups && (++sets.known_turn & 255) == 0) {
@@ -3669,7 +3714,7 @@ bool NativeRenderer::BindPictureSet(const Shader::Info& stage, const AmdGpu::Reg
     } else {
         const char* const data = reinterpret_cast<const char*>(set->data);
         for (size_t at = 0; at < PictureSet::Bytes(set->Count(), set->entries); at += 64) {
-            _mm_prefetch(data + at, _MM_HINT_T0);
+            Common::FetchRead(data + at);
         }
         found = plan.moving == 0 || FindMoves(sets, plan.moving, stage, b, !verify);
         if (claimed && found && plan.moving == contents.moving) {
@@ -3889,6 +3934,37 @@ void NativeRenderer::PushBindless(const Pipeline& pipeline, vk::PipelineBindPoin
         }
         s.cmd.pushConstants(layout, stage_flags, 0u, sizeof(b.push), &b.push);
     };
+    // FIX-GT7-995: the sharp view draws some draws again with a table of its own. It is told the pixel shader's, in the order of
+    // the commands: a copy of its words, the pictures they stand for and where its first buffer lies (the pixel stage's come first).
+    const bool tells = !pipeline.IsCompute() && static_cast<const GraphicsPipeline&>(pipeline).TellsTable();
+    constexpr u32 PixelTable = Backend::StageSet(u32(Shader::SwStage::Fragment));
+    const auto tell = [&](const std::vector<u32>& table, auto&& name_pictures) {
+        auto told = std::make_shared<RytyVr::HeapTable>();
+        told->words = table;
+        name_pictures(told->pictures);
+        told->place = b.push.BindlessTable(PixelTable);
+        told->push_at = u32(offsetof(Shader::PushData, buf_offsets)) + Shader::PushData::BindlessTableByte(PixelTable);
+        told->own_smoothing = static_cast<const GraphicsPipeline&>(pipeline).OwnSmoothing();
+        const auto& stage = static_cast<const GraphicsPipeline&>(pipeline).GetStage(Shader::SwStage::Fragment);
+        if (!stage.buffers.empty() && table.size() >= 12 && table[11] == 1) {
+            // FIX-GT7-998: a guest address, read through the page table (SHADGT_FRAGMENT_IN_PLACE=0): the imported buffer that holds it.
+            // Its shader reads a device address too (BufferRead), which is what the sharp view's row gets.
+            auto* const memory = r.buffer_cache.GetDirectMemory();
+            const u64 address = u64(table[8]) | u64(table[9]) << 32, size = std::min<u64>(table[10], RytyVr::kStepBytes);
+            if (const auto view = memory && size != 0 ? memory->FindBuffer(address, size) : std::nullopt) {
+                told->buffer = view->first->Handle(), told->offset = view->second, told->size = size;
+            }
+        } else if (!stage.buffers.empty() && !b.buffers.empty() && table.size() >= 12 && b.buffers[0].buffer) {
+            const vk::Buffer first = b.buffers[0].buffer;
+            if (table[11] == 3) {
+                told->buffer = first, told->offset = table[9], told->size = table[10];
+            } else if (table[11] == 2) {
+                const u64 address = u64(table[8]) | u64(table[9]) << 32, begin = t_buffer_addresses.Get(vk_device, first);
+                if (begin != 0 && address >= begin) told->buffer = first, told->offset = address - begin, told->size = table[10];
+            }
+        }
+        s.cmd.Invoke([told = std::shared_ptr<const RytyVr::HeapTable>{std::move(told)}](vk::CommandBuffer) { RytyVr::TableNext(told); });
+    };
     // FEAT-SGT-085: the bind wrote the tables: only their first words are left (row 0, row 1).
     if (b.direct_tables) {
         const bool settled = SettleTables(b);
@@ -3899,6 +3975,9 @@ void NativeRenderer::PushBindless(const Pipeline& pipeline, vk::PipelineBindPoin
             upload &= ~1u;
             b.push.SetBindlessTable(0, pixel.table);
         }
+        // PERF-GT7-992: a table the draw before uploaded in this list, unchanged since: `push` holds its place.
+        const u32 clean = std::exchange(b.clean_sets, 0u);
+        if (!settled) upload &= ~clean;
         auto* const pages = r.buffer_cache.GetDirectMemory();
         const u64 l1_table = pages ? pages->L1Address() : 0;
         const u64 zeros = bindless_pages->GpuAddress();
@@ -3920,6 +3999,16 @@ void NativeRenderer::PushBindless(const Pipeline& pipeline, vk::PipelineBindPoin
                     pixel.table = b.push.BindlessTable(0);
                 }
                 bind_and_push();
+                if (clean != 0 && Rasterizer::ChecksTables()) CheckUploaded(b, b.table_sets, true, tells && (b.table_sets & (1u << PixelTable))); // PERF-GT7-999
+                if (tells && (b.table_sets & (1u << PixelTable))) {
+                    tell(b.tables[PixelTable], [&](auto& pictures) {
+                        for (const auto& at : b.image_places) {
+                            const u32 kind = at.place >> 24;
+                            if (((at.place >> 16) & 0xff) != PixelTable || kind > BindlessHeap::Storage) continue;
+                            pictures.push_back({at.place & 0xffff, kind, reinterpret_cast<VkImageView>(at.handle)});
+                        }
+                    });
+                }
             }
             return;
         }
@@ -3928,7 +4017,7 @@ void NativeRenderer::PushBindless(const Pipeline& pipeline, vk::PipelineBindPoin
     // built, no slot looked up, nothing uploaded. Else its flattened user data and tables are
     // built and kept anew (below).
     PreparedDraw* const kept =
-        binding_retained && &binding_retained->bindings == &b ? binding_retained : nullptr;
+        binding_retained && &binding_retained->bindings == &b && !tells ? binding_retained : nullptr;
     const u64 l1_address = r.buffer_cache.GetDirectMemory() ? r.buffer_cache.GetDirectMemory()->L1Address() : 0;
     const auto inputs_of = [&] {
         // What the tables are made of: buffers, rows, pictures and samplers.
@@ -4120,7 +4209,70 @@ void NativeRenderer::PushBindless(const Pipeline& pipeline, vk::PipelineBindPoin
         bind_and_push();
         return;
     }
-    if (UploadTables(b, tables, used)) bind_and_push();
+    if (!UploadTables(b, tables, used)) return;
+    bind_and_push();
+    if (tells && (used & (1u << PixelTable))) {
+        tell(tables[PixelTable], [&](auto& pictures) {
+            for (size_t i = 0; i < where.size(); ++i) {
+                if (where[i].first != PixelTable || kinds[i] > BindlessHeap::Storage) continue;
+                pictures.push_back({where[i].second, kinds[i], reinterpret_cast<VkImageView>(handles[i])});
+            }
+        });
+    }
+}
+
+namespace {
+/// PERF-GT7-999: where this thread put each table of the open list, by the push block's word for it.
+struct UploadedTables {
+    std::unordered_map<u64, std::pair<const u8*, size_t>> at; ///< the mapped memory itself, and the bytes
+    u64 tick = 0;
+};
+thread_local UploadedTables t_uploaded_tables;
+} // namespace
+
+void NativeRenderer::CheckUploaded(const DrawBindings& b, u32 sets, bool pushed, bool told) {
+    static u64 checked = 0, drawn = 0, sharp = 0, wrong = 0; // (the recorder's alone: only it repeats draws)
+    const auto differs = [&](const char* what, u32 set, size_t word) {
+        if (wrong++ < 40) {
+            std::fprintf(stderr, "[vr] repeat table check: %s, set %u word %zu (%s%s)\n", what, set, word, pushed ? "drawn" : "not drawn", told ? ", told to the sharp view" : "");
+        }
+    };
+    const bool same_list = t_uploaded_tables.tick == r.scheduler.CurrentTick() + 1;
+    for (u32 set = 0; set < b.tables.size(); ++set) {
+        if (!(sets & (1u << set))) continue;
+        const auto& table = b.tables[set];
+        const auto found = t_uploaded_tables.at.find(b.push.BindlessTable(set));
+        if (!same_list || found == t_uploaded_tables.at.end()) {
+            differs("no table was uploaded at its place", set, 0);
+        } else if (found->second.second != table.size() * sizeof(u32)) {
+            differs("a table of another size lies there", set, table.size());
+        } else if (std::memcmp(found->second.first, table.data(), found->second.second) != 0) {
+            size_t word = 0;
+            for (u32 there = 0; word < table.size(); ++word) {
+                std::memcpy(&there, found->second.first + word * sizeof(u32), sizeof(u32));
+                if (there != table[word]) break;
+            }
+            differs("other words lie there", set, word);
+        }
+        ++checked;
+    }
+    const auto slot_of = [&](u32 place, u64 handle) {
+        const u32 set = (place >> 16) & 0xff, word = place & 0xffff;
+        u32 slot = 0;
+        if (handle == 0 || !(sets & (1u << set)) || !b.heap->Cached(handle, place >> 24, slot)) return;
+        if (word >= b.tables[set].size() || b.tables[set][word] != slot) differs("the slot of another picture or buffer", set, word);
+    };
+    for (size_t i = 0; i < b.buffers.size() && i < b.buffer_places.size(); ++i) {
+        if (b.buffer_places[i]) slot_of(b.buffer_places[i], u64(VkBuffer(b.buffers[i].buffer)));
+    }
+    for (size_t i = 0; i < b.images.size() && i < b.image_places.size(); ++i) slot_of(b.image_places[i].place, ImageHandle(b.images[i]));
+    drawn += pushed;
+    sharp += told;
+    static u64 calls = 0;
+    if (++calls % 100000 == 0) {
+        std::fprintf(stderr, "[vr] repeat table check: %llu tables read back, %llu repeats drawn (%llu told to the sharp view), %llu faults\n",
+                     (unsigned long long)checked, (unsigned long long)drawn, (unsigned long long)sharp, (unsigned long long)wrong);
+    }
 }
 
 bool NativeRenderer::UploadTables(DrawBindings& b, std::span<const std::vector<u32>> tables, u32 used) {
@@ -4169,6 +4321,11 @@ bool NativeRenderer::UploadTables(DrawBindings& b, std::span<const std::vector<u
         const u64 in_window = window.Take(bytes);
         std::memcpy(window.data + in_window, tables[set].data(), bytes);
         b.push.SetBindlessTable(set, u64(window.slot) | (in_window << 32));
+        if (Rasterizer::ChecksTables()) { // PERF-GT7-999
+            auto& uploaded = t_uploaded_tables;
+            if (uploaded.tick != list_tick) uploaded.at.clear(), uploaded.tick = list_tick;
+            uploaded.at.insert_or_assign(b.push.BindlessTable(set), std::pair{window.data + in_window, size_t(bytes)});
+        }
     }
     return true;
 }

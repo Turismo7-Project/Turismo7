@@ -103,8 +103,21 @@ enum class PadButton : std::uint32_t {
     Circle = 0x2000,
     Cross = 0x4000,
     Square = 0x8000,
-    TouchPad = 0x100000
+    TouchPad = 0x100000,
+    // FEAT-RT-189: a Fanatec rim's second pair of paddles. No buttons of the pad: see WheelOnlyButtons.
+    L4 = 0x1000000,
+    R4 = 0x2000000
 };
+
+// Never in a pad's own buttons, where these bits mean nothing.
+inline constexpr std::uint32_t WheelOnlyButtons = static_cast<std::uint32_t>(PadButton::L4) | static_cast<std::uint32_t>(PadButton::R4);
+
+// Byte 12 of a Fanatec rim's answer to report 0x33, as GT7 1.71 and 1.73 read it: bit 4 is L4, bit 5 is R4 (0 to 3 are its toggle switches).
+constexpr std::uint8_t FanatecPaddles(std::uint32_t buttons) {
+    return static_cast<std::uint8_t>(((buttons & static_cast<std::uint32_t>(PadButton::L4)) != 0 ? 0x10 : 0) |
+                                     ((buttons & static_cast<std::uint32_t>(PadButton::R4)) != 0 ? 0x20 : 0));
+}
+static_assert(FanatecPaddles(0xffffff) == 0 && FanatecPaddles(0x1000000) == 0x10 && FanatecPaddles(0x3000000) == 0x30);
 
 inline bool IsDpad(PadButton button) {
     return button == PadButton::Up || button == PadButton::Right || button == PadButton::Down || button == PadButton::Left;

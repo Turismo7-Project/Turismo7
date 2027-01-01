@@ -83,6 +83,7 @@ extern char** environ; // FIX-SGT-255
 #include "core/debug_state.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/kernel/process.h"
+#include "core/libraries/system/systemservice.h"
 #include "core/memory.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/info.h"
@@ -98,6 +99,7 @@ extern char** environ; // FIX-SGT-255
 #include "video_core/cache_storage.h"
 #include "video_core/renderer_vulkan/build_queue.h"
 #include "common/read_capture.h"
+#include "common/vr_switch.h"
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "video_core/renderer_vulkan/compile_pack.h"
 #include "video_core/renderer_vulkan/compile_pack_pipeline.h"
@@ -695,6 +697,7 @@ private:
                 job->new_shader_work.Release(); // FIX-SGT-411
                 continue;
             }
+            Common::FollowCompileHome(Common::HybridCpu()); // PERF-GT7-1184
             const bool want_low = Common::CompileThreadsLow();
             if (want_low != low_priority) {
                 low_priority = want_low;
@@ -766,6 +769,7 @@ private:
         if (!Common::PerfFeatureEnabled(44)) {
             info->resource_usage_known = false;
         }
+        g_diag_program = job.hash; // PERF-GT7-981
         job.module = CompileSPV(job.spv, device, keep_code);
         if (TranslateJobsDiag()) { // DIAG-GT7-073 (port)
             LOG_WARNING(Render_Vulkan,
@@ -906,20 +910,21 @@ private:
 // reserve (2048 by default, 0 = no check), SHADGT_COMPILE_BUILD_MB=<n> the share (1024).
 class CompileMemoryGate {
 public:
-    void Enter() {
-        if (ReserveMb() == 0) {
+    /// `usual`: how many builds run whatever RAM is free (FIX-SGT-585).
+    void Enter(u32 usual) {
+        if (ReserveMb() == 0 && ExtraRamMb() == 0) {
             running.fetch_add(1, std::memory_order_relaxed);
             return;
         }
         std::unique_lock lk{mutex};
-        if (running.load(std::memory_order_relaxed) > 0 && !Fits()) {
+        if (running.load(std::memory_order_relaxed) > 0 && !Fits(usual)) {
             // A waiting build owns nothing yet (shared libraries are claimed while a build runs,
             // PERF-GT7-041), so running builds never wait for it. The cap is only a safety net,
             // and lets one waiter through a second, so a burst of waiters doesn't start at once.
             constexpr auto MaxWait = std::chrono::seconds{30};
             const auto start = std::chrono::steady_clock::now();
             bool fits = false;
-            while (!(fits = running.load(std::memory_order_relaxed) == 0 || Fits())) {
+            while (!(fits = running.load(std::memory_order_relaxed) == 0 || Fits(usual))) {
                 const auto now = std::chrono::steady_clock::now();
                 if (now - start >= MaxWait && now - last_forced >= std::chrono::seconds{1}) {
                     last_forced = now;
@@ -949,15 +954,16 @@ public:
 
 private:
     /// Under the mutex: room for one more build beside those running.
-    bool Fits() {
+    bool Fits(u32 usual) {
 #ifdef _WIN32
         MEMORYSTATUSEX memory{sizeof(memory)};
         if (!GlobalMemoryStatusEx(&memory)) return true;
         free_commit_mb = memory.ullAvailPageFile >> 20;
         free_phys_mb = memory.ullAvailPhys >> 20;
         const u64 running_now = running.load(std::memory_order_relaxed);
-        return free_commit_mb + PageFileGrowthMb(memory.ullTotalPhys >> 20) >=
-               ReserveMb() + (running_now + 1) * BuildMb();
+        if (!ExtraBuildFits(u32(running_now), usual, free_phys_mb, ExtraRamMb())) return false; // FIX-SGT-585
+        return ReserveMb() == 0 || free_commit_mb + PageFileGrowthMb(memory.ullTotalPhys >> 20) >=
+                                       ReserveMb() + (running_now + 1) * BuildMb();
 #else
         return true;
 #endif
@@ -1048,6 +1054,10 @@ private:
     }
     static u64 ReserveMb() {
         static const u64 mb = EnvMb("SHADGT_COMPILE_RESERVE_MB", 2048);
+        return mb;
+    }
+    static u64 ExtraRamMb() { // FIX-SGT-585
+        static const u64 mb = EnvMb("SHADGT_COMPILE_EXTRA_RAM_MB", 2048);
         return mb;
     }
     static u64 BuildMb() {
@@ -1194,6 +1204,29 @@ public:
         ApplyLimit();
         Common::SetCompileInPlay(on);
     }
+    /// FIX-GT7-1259: how many builds at once in play, for now (0: PlayWidth's own); as wide as a catch-up at the most.
+    std::string Running() { return queue.Running() + ", threads " + std::to_string(threads.size()); } // DIAG-GT7-1187
+    void SetPlayWidth(u32 width) {
+        if (width > NumWorkers() && !GrowExtraWorkers()) width = NumWorkers();
+        play_width = std::min(width, ExtraWidth());
+        ApplyLimit();
+    }
+    /// FIX-GT7-1259: four on a monitor, or the menu's number where that is less (3 with 8 threads, 1 with 4); 0 where a race has as many anyway.
+    static u32 SomeMoreInPlay() {
+        const u32 width = std::min(4u, NumWorkers());
+        return width > PlayWidth() ? width : 0;
+    }
+    /// FIX-GT7-1259: SHADGT_COMPILE_PLAY_WIDTH and SHADGT_VR_COMPILE_AHEAD=0 leave the width alone.
+    static bool PlayWidthMoves() {
+        static const bool on = [] {
+            const char* const width = std::getenv("SHADGT_COMPILE_PLAY_WIDTH");
+            const char* const ahead = std::getenv("SHADGT_VR_COMPILE_AHEAD");
+            return !(width && *width) && !(ahead && ahead[0] == '0') && NarrowInPlay();
+        }();
+        return on;
+    }
+    bool InPlay() const { return in_play; } ///< held to a race's few builds at once (catch_up_mutex)
+    static bool Narrows() { return NarrowInPlay(); }
     bool Busy() { return queue.Busy(); }
 
     size_t BackgroundQueued() {
@@ -1253,7 +1286,7 @@ private:
         return width;
     }
     void ApplyLimit() {
-        queue.SetForegroundLimit(in_play                ? PlayWidth()
+        queue.SetForegroundLimit(in_play                ? (play_width != 0 ? play_width : PlayWidth())
                                  : catch_up || backlog ? ExtraWidth()
                                                        : NumWorkers());
     }
@@ -1293,6 +1326,7 @@ private:
                 if (all_cores) Common::ReleaseCompileCores();
                 else Common::PreferCompileCores();
             }
+            if (!all_cores) Common::FollowCompileHome(true); // PERF-GT7-1184
             const bool want_low = preload || backlog || Common::CompileThreadsLow();
             if (want_low != low_priority) {
                 low_priority = want_low;
@@ -1300,7 +1334,8 @@ private:
                                                           : Common::ThreadPriority::Normal);
             }
             {
-                memory_gate.Enter(); // FIX-SGT-146
+                // FIX-SGT-146; FIX-SGT-585: the start screen has the memory to itself.
+                memory_gate.Enter(Libraries::SystemService::IsSplashVisible() ? ~0u : NumWorkers());
                 SCOPE_EXIT { memory_gate.Leave(); };
                 job();
             }
@@ -1322,6 +1357,7 @@ private:
     bool catch_up{};
     bool backlog{}; ///< FIX-GT7-106 (port)
     bool in_play{}; ///< FIX-GT7-109 (port)
+    u32 play_width{}; ///< FIX-GT7-1259; 0: PlayWidth
     bool boost_wide{}; // FEAT-GTS-470: SetBoost widened the compile cores
 };
 
@@ -1370,6 +1406,12 @@ struct PipelineCache::PipelineBuild {
     // FIX-SGT-411: a build of a draw with a shader new to this session, counted for the compile
     // notice until it is built or cancelled (not while a built one waits for its draw).
     NewShaderWork new_shader_work;
+    WaitingBuild waiting; ///< FIX-SGT-585: from when draws skip it until a worker starts it
+    void SetAsync() {
+        async = true;
+        waiting.Take();
+        if (started.load()) waiting.Release(); // a worker was first
+    }
 };
 
 using Shader::HwStage;
@@ -1395,6 +1437,7 @@ inline bool ForegroundCompileOn() {
 
 
 size_t UnoccupiedShaderSlot(u64 pgm_hash, size_t candidate); // PERF-GT7-117
+bool TranslatedEverySession(u64 pgm_hash); // FIX-SGT-572, vk_pipeline_cache_stored.cpp
 
 // FIX-SGT-097: pre-translation writes each translation itself, before recipe-perms.txt names it and
 // before the precompile stops waiting for it. Queued for the store's one writer, 26,624 of 73,754

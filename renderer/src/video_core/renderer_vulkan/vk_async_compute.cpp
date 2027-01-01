@@ -7,6 +7,8 @@
 #include <immintrin.h>
 #include <optional>
 
+#include "ryty_gpu/ryty_replay_stamps.h"
+#include "ryty_gpu/ryty_replay_record.h"
 #include "common/assert.h"
 #include "common/game_title.h"
 #include "common/logging/log.h"
@@ -20,6 +22,9 @@
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "video_core/renderer_vulkan/vk_swapchain.h"
+#ifdef RYGT_VR_DEV
+#include "video_core/renderer_vulkan/card_by_turns.h"
+#endif
 
 namespace Vulkan {
 
@@ -64,11 +69,23 @@ u64 AsyncCompute::Submit(CommandRing& ring, const vk::CommandBuffer* slot,
                          vk::Semaphore graphics_handle, u64 wait, vk::Semaphore side, u64 side_wait) {
     const u64 value = timeline.NextTick();
     RYVR_TIME('b', value);
-    if (GpuMarkers::On()) {
+#ifdef RYGT_REPLAY
+    ReplayRecord::Flight::LaneList(value, 0); // DIAG-SGT-522
+#endif
+    if (GpuMarkers::WorkOn()) {
         const u32 at = told_count.load(std::memory_order_relaxed);
         told[at % told.size()] = {value, wait, graphics.CurrentTick(), GpuMarkers::Newest(), GpuMarkers::NowMs()};
         told_count.store(at + 1, std::memory_order_release);
     }
+#ifdef RYGT_VR_DEV
+    // DIAG-GT7-990: the compute queue's lists, just ahead of the submission on the thread that makes it (not where they go to the graphics queue).
+    static thread_local RytyVr::Ab::CardMark t_card_mark;
+    static CardByTurns* const card = RytyVr::Ab::g_card && !SameQueue()
+                                         ? new CardByTurns(instance.GetDevice(), instance.GetAsyncComputeFamily(),
+                                                           double(instance.GetPhysicalDevice().getProperties().limits.timestampPeriod), true)
+                                         : nullptr;
+    if (card) ring.RecordControl([ab = RytyVr::Ab::MarkForCard()](Scheduler&) { t_card_mark = ab; });
+#endif
     ring.RecordControl([this, slot, graphics_handle, wait, side, side_wait, value](Scheduler& scheduler) {
         RYVR_TIME('y', value);
         // PERF-GT7-852 (SHADGT_VR_DROP_WAITS=0: off): work already done is not waited for. Such a list took 0.7 to 1.3 ms at rainy
@@ -83,6 +100,9 @@ u64 AsyncCompute::Submit(CommandRing& ring, const vk::CommandBuffer* slot,
                 RYVR_TIME('e', value << 1 | 1);
             }
         }
+#ifdef RYGT_REPLAY
+        ReplayRecord::Flight::LaneList(value, 1, open_wait != 0 || side_wait != 0);
+#endif
         std::array<vk::SemaphoreSubmitInfo, 2> before{};
         u32 waits = 0;
         for (const auto& [semaphore, until] : {std::pair{graphics_handle, open_wait}, std::pair{side, side_wait}}) {
@@ -100,11 +120,36 @@ u64 AsyncCompute::Submit(CommandRing& ring, const vk::CommandBuffer* slot,
                                      : vk::PipelineStageFlags2{vk::PipelineStageFlagBits2::eAllCommands},
         };
         const vk::CommandBufferSubmitInfo commands{.commandBuffer = *slot};
+#ifdef RYGT_VR_DEV
+        std::array<vk::CommandBufferSubmitInfo, 3> stamped;
+        u32 command_count = 1;
+        const vk::CommandBufferSubmitInfo* all_commands = &commands;
+        if (card) {
+            timeline.Refresh();
+            const auto [first, last] = card->Next(value, std::exchange(t_card_mark, {}), [this](u64 tick) { return timeline.IsFree(tick); });
+            if (first) {
+                stamped = {vk::CommandBufferSubmitInfo{.commandBuffer = first}, commands, vk::CommandBufferSubmitInfo{.commandBuffer = last}};
+                command_count = 3, all_commands = stamped.data();
+            }
+        }
+#else
+        u32 command_count = 1;
+        const vk::CommandBufferSubmitInfo* all_commands = &commands;
+#ifdef RYGT_REPLAY
+        std::array<vk::CommandBufferSubmitInfo, 3> between;
+        if (ReplayStamps::On() && !SameQueue() && ReplayStamps::Make(instance.GetPhysicalDevice(), instance.GetDevice(), instance.GetAsyncComputeFamily())) {
+            const auto around = ReplayStamps::Around(value); // DIAG-SGT-522
+            between = {vk::CommandBufferSubmitInfo{.commandBuffer = around[0]}, commands, vk::CommandBufferSubmitInfo{.commandBuffer = around[1]}};
+            command_count = 3, all_commands = between.data();
+            ReplayStamps::Handed(value);
+        }
+#endif
+#endif
         const vk::SubmitInfo2 submit{
             .waitSemaphoreInfoCount = waits,
             .pWaitSemaphoreInfos = before.data(),
-            .commandBufferInfoCount = 1,
-            .pCommandBufferInfos = &commands,
+            .commandBufferInfoCount = command_count,
+            .pCommandBufferInfos = all_commands,
             .signalSemaphoreInfoCount = 1,
             .pSignalSemaphoreInfos = &after,
         };
@@ -119,6 +164,9 @@ u64 AsyncCompute::Submit(CommandRing& ring, const vk::CommandBuffer* slot,
         submitted.store(value, std::memory_order_release);
         timeline.NoteSubmitted(value); // FIX-SGT-481
         RYVR_TIME('Y', value);
+#ifdef RYGT_REPLAY
+        ReplayRecord::Flight::LaneList(value, 2);
+#endif
     });
     return value;
 }
@@ -153,9 +201,11 @@ void AsyncCompute::WaitRan(u64 number) {
 }
 
 /// Both timelines, to see which one stands still and whether what is awaited was submitted at all.
-void AsyncCompute::TellStuck(const char* who, u64 value, u64 seconds) {
-    timeline.Refresh();
-    graphics.Refresh();
+void AsyncCompute::TellStuck(const char* who, u64 value, u64 seconds, bool refresh) {
+    if (refresh) {
+        timeline.Refresh();
+        graphics.Refresh();
+    }
     u64 labels;
     {
         std::scoped_lock lock{mutex};
@@ -171,7 +221,8 @@ void AsyncCompute::TellStuck(const char* who, u64 value, u64 seconds) {
 }
 
 void AsyncCompute::TellLists() {
-    TellStuck("report, last submitted list", submitted.load(), 0);
+    // PERF-SGT-516: as last seen. After a lost device Refresh would end the process in the middle of the report.
+    TellStuck("report, last submitted list", submitted.load(), 0, false);
     const u32 count = told_count.load(std::memory_order_acquire);
     for (u32 i = count > 12 ? count - 12 : 0; i < count; ++i) {
         const Told& list = told[i % told.size()];
@@ -241,8 +292,14 @@ void AsyncCompute::Run(std::stop_token stop) {
             } while (!timeline.IsFree(op.value) && !stop.stop_requested() &&
                      std::chrono::steady_clock::now() < until);
         }
+#ifdef RYGT_REPLAY
+        if (ReplayStamps::On()) ReplayStamps::Watch(op.value, [&] { return timeline.Refresh(), timeline.IsFree(op.value); });
+#endif
         WaitFor(op.value);
         RYVR_TIME('z', op.value);
+#ifdef RYGT_REPLAY
+        ReplayRecord::Flight::LaneList(op.value, 3);
+#endif
         op.fn();
         ran.fetch_add(1, std::memory_order_release);
     }

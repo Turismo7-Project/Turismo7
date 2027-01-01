@@ -86,6 +86,17 @@ target_compile_features(shadgt_picture_ids_test PRIVATE cxx_std_23)
 target_link_libraries(shadgt_picture_ids_test PRIVATE GTest::gtest_main)
 gtest_discover_tests(shadgt_picture_ids_test)
 
+add_executable(shadgt_code_pages_test test_code_pages.cpp)
+target_include_directories(shadgt_code_pages_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_code_pages_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_code_pages_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_code_pages_test)
+add_executable(shadgt_job_shaders_test test_job_shaders.cpp)
+target_include_directories(shadgt_job_shaders_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_job_shaders_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_job_shaders_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_job_shaders_test)
+
 add_executable(shadps4_packed_float_test test_packed_float.cpp)
 target_include_directories(shadps4_packed_float_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(shadps4_packed_float_test PRIVATE cxx_std_23)
@@ -393,6 +404,8 @@ if(WIN32)
         NTDDI_VERSION=0x0A000006 _WIN32_WINNT=0x0A00 WINVER=0x0A00)
     target_link_libraries(shadps4_compile_thread_policy_test PRIVATE fmt::fmt)
     add_test(NAME compile_thread_policy_existing COMMAND shadps4_compile_thread_policy_test)
+    add_test(NAME compile_thread_policy_home COMMAND ${CMAKE_COMMAND} -E env SHADGT_POLICY_TEST_HOME=1
+        $<TARGET_FILE:shadps4_compile_thread_policy_test>)
     add_test(NAME compile_thread_policy_late COMMAND ${CMAKE_COMMAND} -E env SHADGT_POLICY_TEST_LATE=1
         $<TARGET_FILE:shadps4_compile_thread_policy_test>)
 endif()
@@ -440,6 +453,39 @@ target_compile_features(shadps4_draw_pipe_test PRIVATE cxx_std_23)
 target_link_libraries(shadps4_draw_pipe_test PRIVATE GTest::gtest_main fmt::fmt Vulkan::Headers)
 gtest_discover_tests(shadps4_draw_pipe_test)
 
+# PERF-SGT-516: draws several recorders record together.
+add_executable(shadgt_draw_section_test test_draw_section.cpp)
+target_include_directories(shadgt_draw_section_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR})
+target_compile_features(shadgt_draw_section_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_draw_section_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_draw_section_test)
+
+# FIX-SGT-517: an upload that does not fit its picture.
+add_executable(shadgt_copy_regions_test test_copy_regions.cpp)
+target_include_directories(shadgt_copy_regions_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR})
+target_compile_features(shadgt_copy_regions_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_copy_regions_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_copy_regions_test)
+
+add_executable(shadgt_object_views_test test_object_views.cpp
+    ${CMAKE_SOURCE_DIR}/src/common/object_views.cpp)
+target_include_directories(shadgt_object_views_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_object_views_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_object_views_test PRIVATE GTest::gtest_main)
+if (WIN32)
+    target_link_libraries(shadgt_object_views_test PRIVATE mincore)
+endif()
+gtest_discover_tests(shadgt_object_views_test)
+
+# FIX-SGT-609: a shader module stays while a library made of it lives.
+add_executable(shadps4_held_modules_test test_held_modules.cpp)
+target_include_directories(shadps4_held_modules_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadps4_held_modules_test PRIVATE cxx_std_23)
+target_link_libraries(shadps4_held_modules_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadps4_held_modules_test)
+
+# PERF-GT7-1155: shaders that draw both eyes at once, with sets and with bindless.
+
 add_executable(shadps4_uploaded_pages_test test_uploaded_pages.cpp)
 target_include_directories(shadps4_uploaded_pages_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(shadps4_uploaded_pages_test PRIVATE cxx_std_23)
@@ -458,7 +504,7 @@ add_executable(shadps4_read_ahead_states_test test_read_ahead_states.cpp
     ${CMAKE_SOURCE_DIR}/src/video_core/amdgpu/read_ahead_states.cpp)
 target_include_directories(shadps4_read_ahead_states_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(shadps4_read_ahead_states_test PRIVATE cxx_std_23)
-target_link_libraries(shadps4_read_ahead_states_test PRIVATE GTest::gtest_main xxHash::xxhash tsl::robin_map)
+target_link_libraries(shadps4_read_ahead_states_test PRIVATE GTest::gtest_main xxHash::xxhash tsl::robin_map fmt::fmt)
 gtest_discover_tests(shadps4_read_ahead_states_test)
 
 add_executable(shadps4_build_queue_test test_build_queue.cpp)
@@ -561,6 +607,12 @@ target_compile_features(shadps4_stale_pipeline_builds_test PRIVATE cxx_std_23)
 target_link_libraries(shadps4_stale_pipeline_builds_test PRIVATE GTest::gtest_main)
 gtest_discover_tests(shadps4_stale_pipeline_builds_test)
 
+add_executable(shadgt_memory_history_test test_memory_history.cpp) # DIAG-SGT-596
+target_include_directories(shadgt_memory_history_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_memory_history_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_memory_history_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_memory_history_test)
+
 # FIX-SGT-481: when a wait for GPU work counts as lost work.
 add_executable(shadgt_present_watchdog_test test_present_watchdog.cpp)
 target_include_directories(shadgt_present_watchdog_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -645,6 +697,7 @@ target_include_directories(shadgt_gt7_race_clock_test PRIVATE ${CMAKE_SOURCE_DIR
 target_compile_features(shadgt_gt7_race_clock_test PRIVATE cxx_std_23)
 target_link_libraries(shadgt_gt7_race_clock_test PRIVATE GTest::gtest_main)
 gtest_discover_tests(shadgt_gt7_race_clock_test)
+
 # PERF-SGT-501: GT7 hears of a frame's end before the card is done with it.
 add_executable(shadgt_gt7_late_frames_test test_gt7_late_frames.cpp)
 target_include_directories(shadgt_gt7_late_frames_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/src)
@@ -726,6 +779,12 @@ target_include_directories(shadgt_unique_function_test PRIVATE ${CMAKE_SOURCE_DI
 target_compile_features(shadgt_unique_function_test PRIVATE cxx_std_23)
 target_link_libraries(shadgt_unique_function_test PRIVATE GTest::gtest_main Threads::Threads)
 gtest_discover_tests(shadgt_unique_function_test)
+
+add_executable(shadgt_plain_list_test test_plain_list.cpp)
+target_include_directories(shadgt_plain_list_test PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(shadgt_plain_list_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_plain_list_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_plain_list_test)
 
 add_executable(shadps4_recycling_pool_test test_recycling_pool.cpp)
 add_executable(shadps4_layer_hash_test test_layer_hash.cpp)
@@ -862,6 +921,7 @@ set(GCN_TEST_SOURCES
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/emit_spirv_bitwise_conversion.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/emit_spirv_composite.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/emit_spirv_context_get_set.cpp
+    ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/wide_constants.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/emit_spirv_convert.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/emit_spirv_floating_point.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/backend/spirv/emit_spirv_image.cpp
@@ -908,6 +968,7 @@ set(GCN_TEST_SOURCES
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/ir_passes.h
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/constant_propagation_pass.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/dead_code_elimination_pass.cpp
+    ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/gpu_interpolation_pass.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/shader_info_collection_pass.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/resource_discover_pass.cpp
     ${CMAKE_SOURCE_DIR}/src/shader_recompiler/ir/passes/flatten_extended_userdata_pass.cpp
@@ -963,6 +1024,11 @@ set(GCN_TEST_SOURCES
     test_tess_lds_shader.cpp
     test_bindless_reads.cpp
     test_shader_guards.cpp
+    test_wide_constants.cpp
+    test_joined_pixel_math.cpp
+    test_gpu_interpolation.cpp
+    test_older_nvidia.cpp
+    test_order_check_slots.cpp
     test_srt_walker_registry.cpp
     test_seen_plan.cpp
     test_descriptor_guards.cpp
@@ -976,6 +1042,9 @@ add_executable(shadps4_gcn_test ${GCN_TEST_SOURCES})
 add_test(NAME bindless_reads_switched COMMAND shadps4_gcn_test --gtest_filter=BindlessReads.*)
 set_tests_properties(bindless_reads_switched PROPERTIES ENVIRONMENT
     "SHADGT_BINDLESS=1;SHADGT_JOINED_MAD=1")
+add_test(NAME joined_pixel_math_switched COMMAND shadps4_gcn_test --gtest_filter=JoinedPixelMath.*)
+set_tests_properties(joined_pixel_math_switched PROPERTIES ENVIRONMENT
+    "SHADGT_RELAXED_FLOAT=0;SHADGT_JOINED_PIXEL_MATH=1") # PERF-SGT-548
 
 foreach(t ${TEST_TARGETS})
     target_include_directories(${t} PRIVATE
@@ -1263,3 +1332,9 @@ target_include_directories(shadgt_diag_switch_test PRIVATE ${CMAKE_SOURCE_DIR}/s
 target_compile_features(shadgt_diag_switch_test PRIVATE cxx_std_20)
 target_link_libraries(shadgt_diag_switch_test PRIVATE GTest::gtest_main)
 gtest_discover_tests(shadgt_diag_switch_test)
+# PERF-GT7-1160: which draws can go on in the eyes' open pass.
+add_executable(shadgt_pass_fold_test test_pass_fold.cpp)
+target_include_directories(shadgt_pass_fold_test PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_SOURCE_DIR})
+target_compile_features(shadgt_pass_fold_test PRIVATE cxx_std_23)
+target_link_libraries(shadgt_pass_fold_test PRIVATE GTest::gtest_main)
+gtest_discover_tests(shadgt_pass_fold_test)

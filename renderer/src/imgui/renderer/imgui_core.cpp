@@ -257,7 +257,7 @@ ImGuiID NewFrame(bool is_reusing_frame) {
 }
 
 void Render(const vk::CommandBuffer& cmdbuf, const vk::ImageView& image_view,
-            const vk::Extent2D& extent) {
+            const vk::Extent2D& extent, bool black) {
     ImGui::Render();
     ImDrawData* draw_data = GetDrawData();
     // Font atlas uploads are recorded ahead of the render pass that samples them.
@@ -290,7 +290,7 @@ void Render(const vk::CommandBuffer& cmdbuf, const vk::ImageView& image_view,
     render_info.colorAttachmentCount = 1;
     render_info.pColorAttachments = color_attachments;
     cmdbuf.beginRendering(render_info);
-    Vulkan::RenderDrawData(*draw_data, cmdbuf);
+    if (!black) Vulkan::RenderDrawData(*draw_data, cmdbuf); // FEAT-GT7-1191
     cmdbuf.endRendering();
     if (EmulatorSettings.IsVkHostMarkersEnabled()) {
         cmdbuf.endDebugUtilsLabelEXT();

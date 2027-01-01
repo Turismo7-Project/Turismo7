@@ -17,6 +17,13 @@ int main() {
     check(T300Protocol::Feature(0x4e, feature, 2));
     check(feature[0] == 0x4e && feature[1] == 16 && feature[2] == 0xaa);
     check(!T300Protocol::Feature(0xff, feature, 2));
+    // FEAT-RT-189: the model the game asks for; a T300RS is answered as before.
+    unsigned char model[8]{};
+    check(T300Protocol::Feature(0x4a, model, 8) && model[0] == 0x4a && model[7] == 0);
+    check(T300Protocol::Feature(0x4a, model, 8, 0xb677) && model[7] == 3);
+    check(T300Protocol::Feature(0x4a, model, 8, 0xb684) && model[7] == 5);
+    check(T300Protocol::Feature(0x4a, model, 8, 0xb6a1) && model[7] == 14);
+    check(T300Protocol::ModelOf(0xb66d) != 0 && T300Protocol::ModelOf(0xb65e) == 0);
     send({0x33, 0x30, 0, 127});
     send({0x31, 1, 1, 0, 0xff, 0xff, 0, 0, 0, 0x30, 0, 0x40, 0, 0, 0});
     check(p.Decode(100).constant == 0);

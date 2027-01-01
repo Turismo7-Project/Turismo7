@@ -9,15 +9,23 @@
 #include <cstring>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <xxhash.h>
 
+#ifdef RYGT_REPLAY
+#include "ryty_gpu/ryty_replay_boxes.h"
+#endif
 #include "common/assert.h"
 #include "common/logging/log.h"
 #include "common/ryty_config.h"
 #include "core/emulator_settings.h"
+#include "video_core/renderer_vulkan/held_modules.h"
+#include "video_core/renderer_vulkan/early_depth.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
+#include "common/bindless_switch.h"
+#include "video_core/renderer_vulkan/heap_fit.h"
 #ifdef RYTY_GPU
 #include "ryty_gpu/ryty_vr_focus.h"
 #include "ryty_gpu/ryty_vr_probe.h"
@@ -212,6 +220,28 @@ void ForgetModuleCode(vk::Device device, vk::ShaderModule module) {
         it->second.erase(static_cast<VkShaderModule>(module));
 }
 
+namespace {
+HeldModules<VkShaderModule>& Held() {
+    static auto* const held = new HeldModules<VkShaderModule>; // libraries may outlive every static
+    return *held;
+}
+} // namespace
+
+void DestroyModule(vk::Device device, vk::ShaderModule module) {
+    ForgetModuleCode(device, module);
+    if (module && Held().LetGo(static_cast<VkShaderModule>(module))) device.destroyShaderModule(module);
+}
+
+ModuleHold::ModuleHold(vk::Device device_, std::vector<vk::ShaderModule> modules_) : device{device_}, modules{std::move(modules_)} {
+    for (const auto module : modules) Held().Hold(static_cast<VkShaderModule>(module));
+}
+
+ModuleHold::~ModuleHold() {
+    for (const auto module : modules) {
+        if (Held().Release(static_cast<VkShaderModule>(module))) device.destroyShaderModule(module);
+    }
+}
+
 void ClearModuleCode(vk::Device device) {
     std::scoped_lock lock{code_mutex};
     module_code.erase(static_cast<VkDevice>(device));
@@ -308,9 +338,79 @@ bool LoopLimits(std::span<const u32> code, std::vector<u32>& out) {
     out[3] = bound;
     return true;
 }
+
+#ifdef RYGT_REPLAY
+/// DIAG-SGT-522, RYTY_REPLAY_LOOPS=<turns>: no loop of a shader goes round for ever on data a recording does not hold. Every loop's
+/// header counts, and where a loop is left or goes on by a condition, it is left once the invocation has made that many turns in all.
+/// No branch is added: what is defined where stays right.
+bool EveryLoopEnds(std::span<const u32> code, std::vector<u32>& out) {
+    static const u32 turns = [] {
+        const char* const env = std::getenv("RYTY_REPLAY_LOOPS");
+        return env ? u32(std::strtoul(env, nullptr, 10)) : 0;
+    }();
+    if (turns == 0 || code.size() < 5) return false;
+    enum : u32 { EntryPoint = 15, TypeBool = 20, TypeInt = 21, TypePointer = 32, Constant = 43, Function = 54, Variable = 59, Load = 61, Store = 62, IAdd = 128,
+                 LogicalOr = 166, LogicalAnd = 167, UGreaterThanEqual = 174, ULessThan = 176, LoopMerge = 246, Label = 248, BranchConditional = 250 };
+    constexpr u32 Private = 6;
+    u32 boolean = 0, number = 0, label = 0;
+    std::vector<u32> headers, merges;
+    size_t functions = 0;
+    for (size_t at = 5; at < code.size();) {
+        const u32 words = code[at] >> 16, op = code[at] & 0xffff;
+        if (words == 0 || at + words > code.size()) return false;
+        if (op == TypeBool) boolean = code[at + 1];
+        if (op == TypeInt && code[at + 2] == 32 && code[at + 3] == 0) number = code[at + 1];
+        if (op == Function && functions == 0) functions = at;
+        if (op == Label) label = code[at + 1];
+        if (op == LoopMerge) headers.push_back(label), merges.push_back(code[at + 1]);
+        at += words;
+    }
+    if (headers.empty() || boolean == 0 || number == 0 || functions == 0) return false;
+    const auto among = [](const std::vector<u32>& list, u32 id) { return std::ranges::find(list, id) != list.end(); };
+    u32 bound = code[3];
+    const u32 pointer = bound++, zero = bound++, one = bound++, most = bound++, counter = bound++;
+    out.assign(code.begin(), code.begin() + 5);
+    out.reserve(code.size() + 32 + headers.size() * 48);
+    for (size_t at = 5; at < code.size();) {
+        const u32 words = code[at] >> 16, op = code[at] & 0xffff;
+        if (at == functions) {
+            out.insert(out.end(), {4u << 16 | TypePointer, pointer, Private, number, 4u << 16 | Constant, number, zero, 0u, 4u << 16 | Constant, number, one, 1u,
+                                   4u << 16 | Constant, number, most, turns, 5u << 16 | Variable, pointer, counter, Private, zero});
+        }
+        if (op == LoopMerge) {
+            const u32 before = bound++, now = bound++;
+            out.insert(out.end(), {4u << 16 | Load, number, before, counter, 5u << 16 | IAdd, number, now, before, one, 3u << 16 | Store, counter, now});
+        }
+        if (op == BranchConditional) {
+            const u32 yes = code[at + 2], no = code[at + 3];
+            const bool leaves = among(merges, yes) && !among(merges, no), returns = !leaves && (among(headers, yes) || among(merges, no));
+            const bool goes_back_on_no = !leaves && !returns && among(headers, no);
+            if (leaves || returns || goes_back_on_no) {
+                const u32 count = bound++, over = bound++, condition = bound++;
+                const bool ends_on_yes = leaves || goes_back_on_no;
+                out.insert(out.end(), {4u << 16 | Load, number, count, counter, 5u << 16 | u32(ends_on_yes ? UGreaterThanEqual : ULessThan), boolean, over, count, most,
+                                       5u << 16 | u32(ends_on_yes ? LogicalOr : LogicalAnd), boolean, condition, code[at + 1], over});
+                out.insert(out.end(), code.begin() + at, code.begin() + at + words);
+                out[out.size() - words + 1] = condition;
+                at += words;
+                continue;
+            }
+        }
+        out.insert(out.end(), code.begin() + at, code.begin() + at + words);
+        if (op == EntryPoint && code[1] >= 0x10400) { // from 1.4 on every variable of the module is named there
+            out[out.size() - words] = (words + 1) << 16 | EntryPoint;
+            out.push_back(counter);
+        }
+        at += words;
+    }
+    out[3] = bound;
+    return true;
+}
+#endif
 } // namespace
 
 vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device, bool keep_code) {
+    const u64 early_program = g_diag_program; // PERF-GT7-981: the game's program, 0: a shader of ours
     // FIX-GT7-143: GT7's HDR interface shaders with the wanted white.
     std::vector<u32> patched;
     if (const u32 wanted = InterfaceWhiteWanted(); wanted != 0) {
@@ -332,11 +432,27 @@ vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device, bool k
         static std::atomic<u32> told{};
         if (const u32 n = ++told; n <= 8 || n % 500 == 0) LOG_WARNING(Render_Vulkan, "FIX-GT7-774: {} shaders with a limit for a loop", n);
     }
+#ifdef RYGT_REPLAY
+    std::vector<u32> ending;
+    if (EveryLoopEnds(code, ending)) code = ending;
+#endif
 #ifdef RYTY_GPU
+    // FIX-GT7-951: a game's shader that fits the bindless heap still has to after each of these changes; else it stays as it was.
+    const bool on_heap = Common::BindlessOn() && FitsHeap(code);
+    const auto fits = [&](std::span<const u32> changed, const char* what) {
+        if (!on_heap || FitsHeap(changed)) return true;
+        static std::atomic<u32> told{};
+        if (told.fetch_add(1, std::memory_order_relaxed) < 32) LOG_ERROR(Render_Vulkan, "FIX-GT7-951: a shader's change ({}) does not fit the bindless heap: left out", what);
+        return false;
+    };
     std::vector<u32> placed; // GFX-GT7-371
-    if (RytyVr::TaaPatch(code, placed) || RytyVr::SprayPatch(code, placed) || RytyVr::RainPatch(code, placed) || RytyVr::FocusPatch(code, placed)) code = placed;
+    bool own_taa = RytyVr::TaaPatch(code, placed);
+    if (own_taa || RytyVr::SprayPatch(code, placed) || RytyVr::RainPatch(code, placed) || RytyVr::FocusPatch(code, placed)) {
+        if (fits(placed, "places")) code = placed;
+        else own_taa = false;
+    }
     std::vector<u32> letters; // FEAT-GT7-730
-    if (RytyVr::InterfacePatch(code, letters)) {
+    if (RytyVr::InterfacePatch(code, letters) && fits(letters, "letters")) {
         code = letters;
         static std::atomic<u32> told{};
         if (told.fetch_add(1, std::memory_order_relaxed) < 8) {
@@ -344,15 +460,40 @@ vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device, bool k
         }
     }
     std::vector<u32> glass; // GFX-GT7-452
-    const u32 glass_binding = RytyVr::GlassPatch(code, glass);
+#ifdef RYGT_VR_DEV
+    const std::span<const u32> before_glass = code;
+#endif
+    u32 glass_binding = RytyVr::GlassPatch(code, glass);
+    if (glass_binding != ~0u && !fits(glass, "glass")) glass_binding = ~0u;
+#ifdef RYGT_VR_DEV
+    // DIAG-GT7-939 (SHADGT_DIAG_SPIRV=<folder>): every pixel shader as <hash>-<g: reads the picture before through GlassPatch, n: not>.spv.
+    if (static const char* const folder = std::getenv("SHADGT_DIAG_SPIRV"); folder && *folder && before_glass.size() > 5) {
+        for (size_t at = 5; at < before_glass.size() && (before_glass[at] >> 16) != 0; at += before_glass[at] >> 16) {
+            if ((before_glass[at] & 0xffff) != 15) continue; // OpEntryPoint
+            if (before_glass[at + 1] != 4) break;            // Fragment
+            const u64 hash = XXH3_64bits(before_glass.data(), before_glass.size_bytes());
+            const auto name = fmt::format("{}/{:08x}-{:016x}-{}.spv", folder, std::exchange(g_diag_program, 0), hash, glass_binding != ~0u ? 'g' : 'n');
+            if (std::FILE* const file = std::fopen(name.c_str(), "wb")) {
+                std::fwrite(before_glass.data(), 4, before_glass.size(), file);
+                std::fclose(file);
+            }
+            break;
+        }
+    }
+#endif
     if (glass_binding != ~0u) code = glass;
     std::vector<u32> eyes; // PERF-GT7-714
-    const u32 eye_words = RytyVr::EyesPatch(code, eyes);
+    u32 eye_words = RytyVr::EyesPatch(code, eyes);
+    if (eye_words != 0 && !fits(eyes, "eyes")) eye_words = 0;
     if (eye_words != 0) code = eyes;
 #ifdef RYGT_VR_DEV
     std::vector<u32> probed; // DIAG-GT7-782
-    if (RytyVr::Probe::Patch(code, probed)) code = probed;
+    if (RytyVr::Probe::Patch(code, probed) && fits(probed, "probe")) code = probed;
 #endif
+#endif
+#ifdef RYGT_REPLAY
+    std::vector<u32> positions; // DIAG-SGT-522
+    if (ReplayBoxes::Patch(code, positions)) code = positions;
 #endif
     const vk::ShaderModuleCreateInfo shader_info = {
         .codeSize = code.size() * sizeof(u32),
@@ -363,8 +504,11 @@ vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device, bool k
     ASSERT_MSG(module_result == vk::Result::eSuccess, "Failed to compile SPIR-V shader: {}",
                vk::to_string(module_result));
     RememberModuleHash(module, code); // FIX-SGT-192
+    if (early_program != 0) EarlyDepth::Note(code, ModuleHash(module), early_program); // PERF-GT7-981
+    g_diag_program = 0; // the next module may be one of ours
 #ifdef RYTY_GPU
     RytyVr::GlassNoteModule(module, glass_binding);
+    RytyVr::TaaNoteModule(module, own_taa); // FIX-GT7-998
     RytyVr::EyesNoteModule(module, eye_words);
 #endif
     if (keep_code) {

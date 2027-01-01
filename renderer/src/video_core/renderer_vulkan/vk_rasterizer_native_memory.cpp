@@ -384,6 +384,9 @@ void NativeRenderer::OnUnmap(VAddr address, u64 size) {
 u32 NativeRenderer::DropRegionsOver(VAddr address, u64 size, u32 mirror_reason) {
     // NAT-146, FIX-GT7-086: regions over the range go (the device frees their buffers once the
     // GPU is done with them), and the mirrors over it. With `mutex` held. Returns how many.
+    // PERF-GT7-833: a caller on the recorder's thread calls CloseHeldWritebacks first. OnUnmap cannot: it is on a thread of
+    // the game's, and only the recorder records. What the card wrote in a region goes with it there, also in the part of
+    // a larger one that stays mapped.
     u32 dropped = 0;
     {
         std::unique_lock map_lock{buffer_map_mutex}; // OPT-010
@@ -816,10 +819,15 @@ void NativeRenderer::OnCpuWrite(VAddr address, u64 size, u64 exact) {
             }
         }
     }
+    cpu_writes_under_way.fetch_add(1); // PERF-SGT-516: from here on other threads write to the page without a fault
+#ifdef RYGT_REPLAY
+    ReplayNoteGame(begin, end); // DIAG-SGT-522
+#endif
     {
         std::scoped_lock watch_lock{fill_watch_mutex};
         UnwatchPages(begin, end);
         Native::UploadCause::ScopedCpuFault cause{address,size,exact};
+        std::scoped_lock notes_lock{picture_notes_mutex}; // PERF-GT7-948
         registry->CpuWrite(begin, end - begin, exact != 0 ? (address - begin) + exact : 0);
     }
     NATIVE_DIAGNOSTIC(++stats.cpu_writes);
@@ -832,6 +840,7 @@ void NativeRenderer::OnCpuWrite(VAddr address, u64 size, u64 exact) {
     }
     has_pending_region_writes.store(true, std::memory_order_release);
     FaultAhead(begin, end);
+    cpu_writes_under_way.fetch_sub(1, std::memory_order_release);
 }
 
 void NativeRenderer::NoteFaultPages(VAddr begin, VAddr end) {

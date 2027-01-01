@@ -6,7 +6,7 @@ namespace Vulkan {
 
 
 bool NativeRenderer::OneOffDiagOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = Common::DiagEnv("SHADGT_DIAG_ONE_OFF_REDRAW");
         return (RyDiag::Enabled() && !(env && env[0] == '0')) || OneOffDiagAll();
@@ -25,7 +25,7 @@ bool NativeRenderer::OneOffDiagAll() {
 }
 
 bool NativeRenderer::OneOffLearnOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_ONE_OFF_LEARN");
         return !(env && env[0] == '0');
@@ -61,7 +61,7 @@ constexpr u32 OneOffPlaceSafeCount = 4;
 // least as often as harmful without their harmful count, and one safe sighting short of
 // PERF-GT7-023's exemption, so that none is skipped outright on the old rule's word.
 bool OneOffKeptRule() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         // GT7 only (FIX-GT7-149): GT Sport keeps its rule and its learned file.
         const char* env = std::getenv("SHADGT_ONE_OFF_KEPT_RULE");
@@ -303,7 +303,8 @@ void NativeRenderer::NoteSkippedReads(const DrawBindings& b, const Shader::Info*
     // FIX-SGT-048 (skipped_picture_read.h): a picture this draw or dispatch samples, whose draws
     // in this frame were all skipped for want of their pipeline, holds an older frame whole. From
     // then on a skipped draw into it moves its pipeline's build to the front of the queue (Draw).
-    if (!PipelineCache::SkippedReadFirst()) {
+    // PERF-GT7-922: in a frame without such a draw no picture can be one of these. The look at each took a cold line of its own.
+    if (last_skip_frame.load(std::memory_order_relaxed) != frame || !PipelineCache::SkippedReadFirst()) {
         return;
     }
     for (const auto* sampled : b.sampled) {
@@ -656,6 +657,7 @@ std::pair<VAddr, s32> NativeRenderer::TextureLevelOf(const VideoCore::ImageInfo&
 }
 
 bool NativeRenderer::DrawMustNotSkip(const AmdGpu::Regs& regs) {
+    if (Ctx().section) [[unlikely]] SectionHoldDraw(SectionCause::NoPipeline); // PERF-SGT-516
     // FIX-198: GPU.compile_mode 2 (keep going) skips a draw while its new pipeline builds, so
     // the game never stops for a compile: what it draws shows a frame or so later, as it's drawn
     // again every frame. A draw into a picture that isn't drawn every frame (one drawn once and
@@ -700,6 +702,11 @@ bool NativeRenderer::DrawMustNotSkip(const AmdGpu::Regs& regs) {
     one_off_never_drawn = false;   // FIX-SGT-307
     one_off_kept_shadow = false;   // FIX-GT7-153
     one_off_kept_shadow_first = false;
+    // FIX-GT7-913
+    if (PipelineCache::IsGt7ThumbnailDraw(regs)) {
+        one_off_photo_output = true;
+        return true;
+    }
     bool target_recent = false; // FIX-GT7-153: the frame window as drawn_lately read it, last call
     OneOffHit described{};
     // FIX-GT7-131: a colour target counts as drawn lately only through a picture of its own memory

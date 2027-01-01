@@ -56,6 +56,8 @@
 #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
 #include "ryty_gpu/ryty_input_bridge.h"
 #include "ryty_gpu/ryty_camera.h"
+#include "ryty_gpu/ryty_wheel_overlay.h"
+#include "video_core/renderer_vulkan/memory_log.h"
 #include "ryty_gpu/ryty_library.h"
 #include "ryty_gpu/ryty_upscaler_status.h"
 #include "ryty_gpu/ryty_vr_cards.h"
@@ -335,6 +337,7 @@ void RunWindowThread() {
     const int profile_result = __llvm_profile_write_file();
     std::fprintf(stderr, "[window] PGO profile write result: %d\n", profile_result);
 #endif
+    Vulkan::MemoryLog::ReportEnd();
     std::fprintf(stderr, "[window] closed: the game ends\n");
     std::fflush(stderr);
     TerminateProcess(GetCurrentProcess(), 0);
@@ -699,6 +702,7 @@ void DrawFpsCounter() {
     DrawWatermark();
     DrawRepositoryPanel();
     Ryty::DrawControllerOverlay();
+    Ryty::DrawWheelOverlay();
     Ryty::Camera::DrawOverlay();
     DrawPrecompileProgress(); // FIX-SGT-411: PERF-100's "Compiling new shaders..." notice is gone
     DrawPrepareProgress();    // FEAT-SGT-315

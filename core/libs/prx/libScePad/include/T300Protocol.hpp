@@ -13,7 +13,19 @@ public:
         int constant = 0, spring = 0, springCenter = 0, springLimit = 65535;
         int damper = 0, friction = 0;
     };
-    static bool Feature(int id, std::uint8_t* out, std::size_t length) {
+    static constexpr unsigned T300RS = 0xb66d;
+    // FEAT-RT-189: the model the game's Thrustmaster library reads from byte 7 of report 0x4a, by the USB product it then shows
+    // the wheel as (GT7 1.71 and 1.73; 0: not a wheel that is driven this way).
+    static constexpr std::uint8_t ModelOf(unsigned product) {
+        switch (product) {
+        case T300RS: return 2;
+        case 0xb677: return 3;  // T150
+        case 0xb684: return 5;  // T-GT
+        case 0xb6a1: return 14; // T598
+        default: return 0;
+        }
+    }
+    static bool Feature(int id, std::uint8_t* out, std::size_t length, unsigned product = T300RS) {
         if (!out || !length)
             return false;
         std::array<std::uint8_t, 64> data{};
@@ -30,6 +42,9 @@ public:
             data[2] = 2;
             break;
         case 0x4a:
+            // A T300RS keeps the 0 it has always been answered with, which the library takes for one as well.
+            data[7] = product == T300RS ? 0 : ModelOf(product);
+            break;
         case 0x4b:
         case 0x4c:
         case 0x4f:

@@ -4,6 +4,9 @@
 #include "video_core/renderer_vulkan/vk_pipeline_cache_files.h"
 #include "video_core/renderer_vulkan/compile_play_policy.h"
 #include "video_core/renderer_vulkan/shader_work.h"
+#ifdef RYTY_GPU
+#include "ryty_gpu/ryty_vr.h"
+#endif
 
 namespace Vulkan {
 
@@ -61,7 +64,7 @@ std::shared_ptr<PipelineCache::PipelineBuild> PipelineCache::MakePipelineBuild()
 // read-ahead builds only real draws ahead in the command stream, so they are kept too. Compute
 // pipelines still keep their key only when a dispatch installs them.
 static bool KeysAtBuildEnd() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_KEYS_AT_BUILD_END");
         return !(env && env[0] == '0');
@@ -69,8 +72,21 @@ static bool KeysAtBuildEnd() {
     return on;
 }
 
+bool TestBuildsAgain(const GraphicsPipelineKey& key) {
+#ifdef RYGT_VR_DEV
+    static const u32 percent = [] {
+        const char* env = std::getenv("RYGT_TEST_BUILD_AGAIN");
+        return env ? u32(std::strtoul(env, nullptr, 10)) : 0u;
+    }();
+    return percent != 0 && std::hash<GraphicsPipelineKey>{}(key) / 7 % 100 < percent;
+#else
+    return false;
+#endif
+}
+
 void PipelineCache::FinishBuild(PipelineBuild& build) {
     if (!build.started.exchange(true)) {
+      build.waiting.Release(); // FIX-SGT-585
       ShaderCapture::TourStepScope tour_step{build.tour_step}; // FEAT-SGT-324
       // FIX-SGT-411: built or failed, no longer new-shader work (a built one may wait for its draw).
       SCOPE_EXIT { build.new_shader_work.Release(); };
@@ -111,6 +127,9 @@ void PipelineCache::FinishBuild(PipelineBuild& build) {
       SCOPE_EXIT { g_pipeline_libraries_only = false; };
       try {
         const u32 dropped_before = PipelineCacheFiles::detail::DroppedHere();
+        // DIAG-GT7-1185: only where the driver keeps nothing on the disk either, or the next start would find it there.
+        PipelineCacheFiles::detail::BuildsAgainHere() = g_game_in_play.load(std::memory_order_relaxed) && instance.IsDriverCacheOff() && TestBuildsAgain(build.key);
+        SCOPE_EXIT { PipelineCacheFiles::detail::BuildsAgainHere() = false; };
         build.pipeline = std::make_unique<GraphicsPipeline>(
             instance, scheduler, desc_heap, profile, build.key, *pipeline_cache, build.infos,
             build.runtime_infos, build.fetch ? &*build.fetch : nullptr, build.modules, build.sdata,
@@ -121,8 +140,25 @@ void PipelineCache::FinishBuild(PipelineBuild& build) {
             precompiled.erase(build.stored_name);
             build.stored_name.clear();
         }
+#ifdef RYGT_VR_DEV
+        // DIAG-GT7-913 (RYGT_LOG_BUILDS=1): one line for each pipeline built in play, to see what two races build again.
+        if (static const bool log = std::getenv("RYGT_LOG_BUILDS") != nullptr; log && !build.preloading && !build.libraries_only) {
+            const auto& k = build.key;
+            const auto part = [](const auto& field) { return XXH3_64bits(&field, sizeof(field)) & 0xffffff; };
+            const auto pgm = [&](Shader::SwStage stage) { return build.infos[u32(stage)] ? build.infos[u32(stage)]->pgm_hash : 0; };
+            const u32 z = u32(k.z_format) | u32(k.stencil_format) << 2 | u32(k.depth_clamp_enable) << 3 | u32(k.alpha_to_coverage) << 4;
+            const u32 prim = u32(k.prim_type) | u32(k.polygon_mode) << 5 | u32(k.clip_space) << 7 | u32(k.provoking_vtx_last) << 8 | u32(k.depth_clip_enable) << 9;
+            std::fprintf(stderr, "[build] key %016zx vs %016llx ps %016llx stages %016zx %016zx vtx %06llx cb %06llx blend %06llx mask %06llx shmask %06llx samples %u %u mrt %x z %x prim %x pcp %u stored %d skips %u\n",
+                         std::hash<GraphicsPipelineKey>{}(k), (unsigned long long)pgm(Shader::SwStage::Vertex), (unsigned long long)pgm(Shader::SwStage::Fragment),
+                         k.stage_hashes[u32(Shader::SwStage::Vertex)], k.stage_hashes[u32(Shader::SwStage::Fragment)], (unsigned long long)part(k.vertex_buffer_formats),
+                         (unsigned long long)part(k.color_buffers), (unsigned long long)part(k.blend_controls), (unsigned long long)part(k.write_masks),
+                         (unsigned long long)part(k.cb_shader_mask), k.num_samples, k.depth_samples, k.mrt_mask, z, prim, k.patch_control_points,
+                         int(!build.stored_name.empty()), build.skips.load(std::memory_order_relaxed));
+        }
+#endif
         // The copies were only needed while building; draws use the cached infos.
         build.pipeline->SetStageInfos(build.canonical);
+    build.pipeline->NoteSectionFacts();
         build.info_copies = {};
         build.user_data = {};
         // FIX-SGT-086: stored before the build is published, while only this thread uses it
@@ -171,7 +207,7 @@ void PipelineCache::NoteAsyncSkip(const std::shared_ptr<PipelineBuild>& build, b
 
 bool PipelineCache::SkippedReadFirst() {
     // FIX-SGT-048: see skipped_picture_read.h. SHADGT_SKIPPED_READ_FIRST=0: as before.
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_SKIPPED_READ_FIRST");
         return !(env && env[0] == '0');
@@ -201,6 +237,15 @@ void PipelineCache::PromoteSkippedBuild(const std::shared_ptr<PipelineBuild>& bu
 #endif
 }
 
+bool PipelineCache::DrawsIntoDisplay() const { // FIX-SGT-585: the HUD (FIX-SGT-279)
+#ifdef RYTY_GPU
+    const auto& cb0 = Regs().color_buffers[0];
+    return cb0 && Ryty::IsDisplayAddress(cb0.Address());
+#else
+    return false;
+#endif
+}
+
 #ifdef RYTY_GPU
 void PipelineCache::PromoteHudBuild(const std::shared_ptr<PipelineBuild>& build) {
     // FIX-SGT-279: in a race a draw goes on without its new pipeline and is skipped until a worker
@@ -211,7 +256,7 @@ void PipelineCache::PromoteHudBuild(const std::shared_ptr<PipelineBuild>& build)
     // moved to the front of the queue, once. Not `urgent`: that would also compile it above normal
     // priority (FinishBuild), and in a race the compiles stay below the game's threads. The job
     // left in its old place finds it started and does nothing. SHADGT_HUD_BUILDS_FIRST=0: in order.
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_HUD_BUILDS_FIRST");
         return !(env && env[0] == '0');
@@ -219,8 +264,7 @@ void PipelineCache::PromoteHudBuild(const std::shared_ptr<PipelineBuild>& build)
     if (!on || !build_workers || build->started.load(std::memory_order_acquire)) {
         return;
     }
-    const auto& cb0 = Regs().color_buffers[0];
-    if (!cb0 || !Ryty::IsDisplayAddress(cb0.Address()) || build->promoted.exchange(true)) {
+    if (!DrawsIntoDisplay() || build->promoted.exchange(true)) {
         return;
     }
     QueueBuild(build, BuildQueue::Kind::Urgent);
@@ -388,7 +432,44 @@ void PipelineCache::UpdateCatchUp(std::chrono::steady_clock::time_point now) {
             }
         }
         NarrowBuildsInRace(race_play.has_value()); // PERF-SGT-505
+        // PERF-GT7-1188 (SHADGT_PLAY_ENDS_BOOST, on unless 0): nothing ended the splash's boost: IdlePrewarm is not called any more once the splash
+        // is gone, and its last word was "on". So every worker (32) built at once, at normal priority, in races too, and a race's limits did nothing.
+        // Off while the workers are held to a race's few (not in slow menus, not with "Pause the game"), and in the headset's race also while it is paused.
+        static const bool play_ends_boost = [] {
+            const char* const env = std::getenv("SHADGT_PLAY_ENDS_BOOST");
+            return !(env && env[0] == '0');
+        }();
+        if (splash_boost && play_ends_boost && !tour_boost) {
+            bool race = build_workers->InPlay();
+#ifdef RYTY_GPU
+            race = race || (build_workers->Narrows() && RytyVr::InStereo());
+#endif
+            build_workers->SetBoost(!race);
+        }
+#ifdef RYGT_VR_DEV
+        if (static std::chrono::steady_clock::time_point told{}; now - told >= std::chrono::seconds{2}) { // DIAG-GT7-1187
+            told = now;
+            LOG_WARNING(Render_Vulkan, "DIAG-GT7-1187: builds now: {}; in play {}, held to a race's {}", build_workers->Running(), state.in_play, state.narrow);
+        }
+#endif
     }
+#ifdef RYTY_GPU
+    // FIX-GT7-1259: opponents with a paint not seen before turned black in the headset: with two builds at once their distant models
+    // stayed without paint for 10 to 15 s after the start. The view of the car before the start is flat, slow anyway, and draws them
+    // already: as many builds as in a menu until the driver sits in the car; then two, or four while something seen is missing.
+    // On a monitor, in both games: nothing is held back before the countdown anyway (RacePlayState), and from there on
+    // two or four too, but never more than a menu's on a small processor: with four at once its submits waited for the driver (FIX-GT7-109).
+    if (state.in_play && PipelineBuildWorkers::PlayWidthMoves() && now - state.width_checked >= std::chrono::milliseconds{100}) {
+        state.width_checked = now;
+        const bool headset = RytyVr::HeadsetRuns();
+        u32 width = headset && RytyRaceRunning() && !RytyReplayPlaying() ? ~0u : 0; // (0: two)
+        if (RytyVr::InStereo() || (!headset && RytyRaceRunning())) {
+            std::scoped_lock lk2{on_screen_mutex};
+            width = on_screen.empty() ? 0 : headset ? 4 : build_workers->SomeMoreInPlay();
+        }
+        if (width != state.play_width) build_workers->SetPlayWidth(state.play_width = width);
+    }
+#endif
     ReportRaceMissing(now); // PERF-GTS-493
     // FIX-GT7-106 (port): while many draws on screen wait for their pipelines (a first GT7 race:
     // ~1,600, the road side, trees and sky missing for minutes), compiles use every core, as wide
@@ -473,8 +554,9 @@ void PipelineCache::QueueBuild(const std::shared_ptr<PipelineBuild>& build, Buil
     if (!build_workers) {
         build_workers = std::make_unique<PipelineBuildWorkers>();
     }
-    auto job = [this, build] {
-        if (!build->started.load()) {
+    // FIX-SGT-585: a dropped build's job stays queued until a worker takes it, with nothing in it: the job doesn't keep the build.
+    auto job = [this, waiting = std::weak_ptr<PipelineBuild>{build}] {
+        if (const auto build = waiting.lock(); build && !build->started.load()) {
             FinishBuild(*build);
         }
     };

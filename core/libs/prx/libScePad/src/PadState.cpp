@@ -1,4 +1,5 @@
 #include "prx/libScePad/include/PadState.hpp"
+#include "prx/libScePad/include/PadInputTypes.hpp"
 #include "prx/libScePad/include/Pad.hpp"
 #include "prx/libkernel/Time/include/Time.hpp"
 #include <algorithm>
@@ -150,7 +151,7 @@ PadData Pad::ReadState(int slot) {
         lastRead = current;
     }
     PadData data{};
-    data.buttons = current.buttons;
+    data.buttons = current.buttons & ~Pad::WheelOnlyButtons;
     data.left_stick_x = current.sticks[0];
     data.left_stick_y = current.sticks[1];
     data.right_stick_x = current.sticks[2];

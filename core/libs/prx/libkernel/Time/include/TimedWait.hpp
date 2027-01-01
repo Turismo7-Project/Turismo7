@@ -40,6 +40,11 @@ bool AcquireUntil(std::uint64_t deadlineNanos, TTryLock tryLock, TTryLockFor try
     }
 }
 
+#ifdef RYGT_RUNTIME_TURNS
+/// DIAG-SGT-531: in a test build beside a renderer with RYGT_SLOW_TURNS, whether its turn is that one (slow_turns.h).
+bool TestTurn(std::uint32_t stage);
+#endif
+
 struct Waiter;
 
 class Condition {

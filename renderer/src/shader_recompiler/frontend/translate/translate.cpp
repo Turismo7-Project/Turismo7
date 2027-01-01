@@ -1022,7 +1022,8 @@ pk_type<T> Translator::GetSrcPk(const InstOperand& operand) {
         break;
     }
     case OperandField::Inv2Pi: {
-        value = get_imm(1.0f / (2.0f * std::numbers::pi_v<float>));
+        // Packed FP16 uses the nearest binary16 constant (0x3118) before arithmetic.
+        value = get_imm(is_float ? 0x1.46p-3f : 1.0f / (2.0f * std::numbers::pi_v<float>));
         break;
     }
     case OperandField::VccLo:
@@ -1110,7 +1111,7 @@ void Translator::SetDst16(const InstOperand& operand, const IR::U32F32& value) {
 
     const auto cast = [&](auto value) -> IR::U32 {
         if (value.Type() == IR::Type::F32) {
-            return ir.UConvert(32, ir.BitCast<IR::U16>(IR::F16{ir.FPConvert(16, value)}));
+            return HalfBits(IR::F32{value});
         } else if (value.Type() == IR::Type::U32) {
             return value;
         } else {

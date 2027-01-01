@@ -1,6 +1,7 @@
 // REFACTOR-SGT-308: PipelineCache's pipeline owner release and trimming, moved from vk_pipeline_cache.cpp.
 #include "video_core/renderer_vulkan/vk_pipeline_cache_internal.h"
 #include "video_core/renderer_vulkan/stale_pipeline_builds.h" // FIX-SGT-395
+#include "video_core/renderer_vulkan/memory_log.h"
 #include "common/ryty_config.h"
 
 namespace Vulkan {
@@ -9,15 +10,20 @@ namespace {
 // FIX-SGT-404: FIX-SGT-395 and FIX-SGT-396 free memory by building or reading shaders again later,
 // which costs a PC with RAM to spare: on with the launcher's 16 GB setting (GPU.system_ram_gb 16),
 // off otherwise. SHADGT_PLAY_BUILD_MEMORY=1 or 0 decides instead.
-bool PlayBuildMemory() {
-    static const bool on = [] {
+// FIX-SGT-572: neither set: unused shader modules go while memory is short (ReleasesIdleModules).
+std::optional<bool> PlayBuildMemorySetting() {
+    static const std::optional<bool> setting = []() -> std::optional<bool> {
         if (const char* env = std::getenv("SHADGT_PLAY_BUILD_MEMORY"); env && *env) {
             return env[0] == '1';
         }
         const auto ram = Common::RytyGameConfigValue("system_ram_gb");
-        return ram && std::strtoul(ram->c_str(), nullptr, 10) == 16;
+        if (ram && std::strtoul(ram->c_str(), nullptr, 10) == 16) return true;
+        return std::nullopt;
     }();
-    return on;
+    return setting;
+}
+bool PlayBuildMemory() {
+    return PlayBuildMemorySetting().value_or(false);
 }
 } // namespace
 
@@ -85,14 +91,20 @@ void PipelineCache::TrimUnusedPipelines() {
     bool commit_pressure = false; // FIX-SGT-275
     u64 ram_available = 0;
     u64 commit_available = 0;
+    bool spares_race = true; // FIX-SGT-524
 #ifdef _WIN32
     MEMORYSTATUSEX ram{};
     ram.dwLength = sizeof(ram);
     if (GlobalMemoryStatusEx(&ram)) {
+#ifdef RYGT_REPLAY // DIAG-SGT-522: RYTY_REPLAY_COMMIT_MB=<n>: as if so much commit were left
+        static const char* const left = std::getenv("RYTY_REPLAY_COMMIT_MB");
+        if (left) ram.ullAvailPageFile = std::strtoull(left, nullptr, 10) << 20;
+#endif
         ram_available = ram.ullAvailPhys;
         commit_available = ram.ullAvailPageFile; // commit left, despite the name
         ram_pressure = SystemRamUnderPressure(ram.ullAvailPhys, ram.ullTotalPhys);
         commit_pressure = SystemCommitUnderPressure(ram.ullAvailPageFile, ram.ullTotalPageFile);
+        spares_race = !ram_pressure && !SystemCommitNearlyGone(ram.ullAvailPageFile, ram.ullTotalPageFile);
     }
 #endif
     // FIX-SGT-275: RAM or commit; both mean the game is about to page or fail an allocation.
@@ -123,6 +135,7 @@ void PipelineCache::TrimUnusedPipelines() {
         usage_bytes += budget.heapUsage[i];
         budget_bytes += std::min<u64>(budget.heapBudget[i], heap.size);
     }
+    if (reports_budget) MemoryLog::NoteVideo(usage_bytes, budget_bytes); // DIAG-SGT-596
     const bool vram_pressure =
         reports_budget && PipelineRetentionUnderPressure(usage_bytes, budget_bytes);
     const bool under_pressure = vram_pressure || system_pressure;
@@ -153,7 +166,18 @@ void PipelineCache::TrimUnusedPipelines() {
         const char* env = std::getenv("SHADGT_PIPELINE_IDLE_RAM_S");
         return seconds{env && *env ? std::max<long long>(1, std::strtoll(env, nullptr, 10)) : 10};
     }();
+    // FIX-SGT-524: not in a race, while memory is not nearly gone. With 3.7 GB of commit left GT7 lost 2,000 pipelines at once,
+    // 1,500 of them gave back 165 MB, and 646 were built again within two minutes, their draws skipped meanwhile. What the race
+    // has used stays then; under video memory pressure the 120 s hold as before, without the time the race is paused.
+    static PausedRace race; // (this function's thread only)
+    bool in_race = RytyGtsInRace();
+#ifdef RYGT_REPLAY // DIAG-SGT-522: the game's race state is not there in a replay: RYTY_REPLAY_RACE=0 or 1
+    static const char* const as_in_race = std::getenv("RYTY_REPLAY_RACE");
+    if (as_in_race) in_race = as_in_race[0] == '1';
+#endif
+    const auto in_race_cutoff = race.Cutoff(now, idle, in_race, RytyRaceRunning() || !RytyRaceStartSignal());
     auto cutoff = now - (system_pressure ? std::min(idle, idle_ram) : idle);
+    if (spares_race && in_race) cutoff = vram_pressure ? in_race_cutoff : race.SinceRace(in_race_cutoff);
     if (tour_step != 0) { // FEAT-SGT-392
         cutoff = std::max(cutoff, steady_clock::time_point{steady_clock::duration{tour_step}} - seconds{2});
     }
@@ -219,10 +243,19 @@ void PipelineCache::TrimUnusedPipelines() {
     // store-read modules and programs nothing uses any more go back to the stored state. At most
     // every 5 s, after pipelines or builds went. FEAT-SGT-392: during the preparation tour too, whatever
     // FIX-SGT-404 says: its showroom pass held 26,000 programs after 140 loads (about 12 MB a load).
+    // FIX-SGT-572: with any setting while RAM or commit runs low. The driver keeps a copy of every
+    // module's SPIR-V: 45,586 of them, 3.7 GB, after five hours of GT7 on a Radeon 610M.
     static steady_clock::time_point stored_released_at{};
-    if (stored_modules_dirty && (PlayBuildMemory() || tour_step != 0) && retired.empty() &&
+    if (stored_modules_dirty &&
+        (tour_step != 0 || ReleasesIdleModules(PlayBuildMemorySetting(), system_pressure,
+                                               spares_race && RytyGtsInRace())) &&
+        retired.empty() &&
         PipelineRetirementWorker().PendingCount() == 0 &&
-        scheduler.PendingOperationCount() == 0 && now - stored_released_at >= seconds{5}) {
+        scheduler.PendingOperationCount() == 0 && now - stored_released_at >= seconds{5} &&
+        // FIX-SGT-572: a compute pipeline a worker is building reads a module that nothing below knows of.
+        std::ranges::none_of(pending_computes, [](const auto& entry) {
+            return entry.second.done.valid() && entry.second.done.wait_for(seconds{0}) != std::future_status::ready;
+        })) {
         stored_modules_dirty = false;
         stored_released_at = now;
         ReleaseIdleStoredModules();
@@ -286,12 +319,11 @@ void PipelineCache::TrimUnusedPipelines() {
     };
     if (under_pressure || tour_step != 0) {
         trim(graphics_pipelines);
-        // FIX-GTS-521: compute pipelines stay under VRAM pressure. They are few and small, and one
-        // retired was built again while its dispatches were skipped (keep going, PERF-GTS-493):
-        // GT7's GPU culling then tested against a depth pyramid that was not built, and scenery
-        // dropped out while the pressure lasted. Under RAM (or commit, FIX-SGT-275) pressure alone
-        // they still go.
-        if (system_pressure && !vram_pressure) trim(compute_pipelines);
+        // FIX-GTS-521, FIX-SGT-524: compute pipelines stay. They are few (about 140 in a GT7 session) and small, and one retired
+        // is built again while its dispatches are skipped (keep going, PERF-GTS-493): what they write is missing, and later
+        // work goes on from it. Under VRAM pressure GT7's GPU culling tested against a depth pyramid that was not built, and
+        // scenery dropped out. Under commit pressure they still went, after 10 s unused, which a pause is enough for: one
+        // session built its 139 compute pipelines 379 times.
     }
     if (retired.empty()) return;
     if (under_pressure) stored_modules_dirty = true; // FIX-SGT-396: the trim's pipelines went
@@ -315,6 +347,9 @@ void PipelineCache::TrimUnusedPipelines() {
         }
     }
     if (!under_pressure) return; // RetireUnclaimedPrewarm logs its own progress
+#ifdef RYGT_REPLAY
+    std::fprintf(stderr, "[replay] retired %zu unused pipelines\n", count); // DIAG-SGT-522
+#endif
     // FIX-SGT-275: commit left and the destruction backlog (deferred until the GPU is done, then
     // the cleanup worker), so a run shows whether destroying keeps up with retiring.
     LOG_INFO(Render_Vulkan, "Pipeline memory pressure: {} MiB used / {} MiB budget, "
@@ -407,8 +442,7 @@ void PipelineCache::ReleasePrewarmModules(bool interim) {
     const vk::Device device = instance.GetDevice();
     auto destroy = [device, doomed = std::move(doomed)] {
         for (const auto module : doomed) {
-            ForgetModuleCode(device, module);
-            device.destroyShaderModule(module);
+            DestroyModule(device, module); // FIX-SGT-609
         }
     };
     // The GPU never uses a module; the wait only keeps it behind pipelines that wait themselves. The game
@@ -449,12 +483,31 @@ void PipelineCache::ReleaseIdleStoredModules() {
     }
     in_use.insert(seen_pins.begin(), seen_pins.end()); // FEAT-SGT-080
     std::vector<vk::ShaderModule> doomed;
+    // FIX-SGT-572: a module translated in this session goes too, once its SPIR-V and metadata are in
+    // the store (they are written on another thread). At most so many a pass: each one asks the store.
+    constexpr size_t MaxStoreChecks = 2048;
+    size_t store_checks = 0;
+    // A patched module is not what the store has, and an archive is still being written.
+    const bool keep_new = EmulatorSettings.IsPatchShaders() || EmulatorSettings.IsPipelineCacheArchived();
+    const auto in_store = [&](u64 pgm_hash, size_t perm_idx) {
+        if (keep_new || TranslatedEverySession(pgm_hash)) return false;
+        if (store_checks == MaxStoreChecks) {
+            stored_modules_dirty = true; // the rest in the next pass
+            return false;
+        }
+        ++store_checks;
+        const auto& store = Storage::DataBase::Instance();
+        return store.Exists(Storage::BlobType::ShaderBinary, fmt::format("{:#018x}_{}", pgm_hash, perm_idx)) &&
+               store.Exists(Storage::BlobType::ShaderMeta, fmt::format("{:#018x}", HashCombine(pgm_hash, perm_idx)));
+    };
     for (auto& [pgm_hash, program] : program_cache) {
         if (!program) continue;
         bool changed = false;
-        for (auto& permutation : program->modules) {
-            if (!permutation.module || !permutation.reloadable || permutation.stored || !permutation.info ||
-                in_use.contains(permutation.info.get())) {
+        for (size_t perm_idx = 0; perm_idx < program->modules.size(); ++perm_idx) {
+            auto& permutation = program->modules[perm_idx];
+            if (!permutation.module || permutation.stored || !permutation.info ||
+                in_use.contains(permutation.info.get()) ||
+                (!permutation.reloadable && !in_store(pgm_hash, perm_idx))) {
                 continue;
             }
             doomed.push_back(permutation.module);
@@ -499,8 +552,7 @@ void PipelineCache::ReleaseIdleStoredModules() {
     scheduler.DeferOperation([device, doomed = std::move(doomed)]() mutable {
         PipelineRetirementWorker().Enqueue([device, doomed = std::move(doomed)] {
             for (const auto module : doomed) {
-                ForgetModuleCode(device, module);
-                device.destroyShaderModule(module);
+                DestroyModule(device, module); // FIX-SGT-609
             }
         });
     });

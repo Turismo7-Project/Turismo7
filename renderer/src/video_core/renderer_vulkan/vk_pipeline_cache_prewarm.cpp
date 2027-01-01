@@ -1,7 +1,9 @@
 #include "ryty_gpu/turismo7_shader_progress.h"
 // REFACTOR-SGT-308: PipelineCache's precompiled pipelines, prewarm and skip reasons, moved from vk_pipeline_cache.cpp.
+#include "common/bindless_switch.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache_internal.h"
 #include "video_core/renderer_vulkan/precompile_record.h"
+#include "common/game_title.h"
 #include "ryty_gpu/ryty_vr_focus.h"
 #include "ryty_gpu/ryty_vr_probe.h"
 
@@ -132,6 +134,9 @@ static u64 SwitchesHash() {
     // wasn't needed is better than a record that skips pipelines built differently now, which
     // then stall their first draws. A new switch of that kind must be added here
     // (renderer/AGENTS.md).
+    // PERF-GT7-981: EARLY_DEPTH and EARLY_DEPTH_DISCARD are left out on purpose. They change the pixel shaders' part of many pipelines, but
+    // counted here they would send every stored pipeline (GT7: 228,000) through the splash again. The most used ones are built at each
+    // start in any case, a race's by its preload, the rest at their first draw.
     static constexpr std::string_view counted[]{
         // Translation: profile, runtime info and SPIR-V emit.
         "AMD_BARYCENTRIC_ALL", "AMD_EXPLICIT_VERTEX", "AMD_NAN_RULES",
@@ -141,7 +146,7 @@ static u64 SwitchesHash() {
         "BUFFER_JUNK_FILTER", "DEPTH_CLIP_CONTROL", "DEPTH_MIN_OFFSET", "DIRECT",
         "DIRECT_LOAD_GROUPS", "DISCARD_KILL", "FLOAT64", "FLOAT_ATOMIC_EXACT", "FMASK_KEY",
         "FP32_IMAGE_ATOMICS", "FP64_IMMEDIATES", "FRAGMENT_IN_PLACE", "GARBAGE_VSHARP_PLAIN",
-        "HDR_PAPER_WHITE_NITS", "INTERP_BY_ATTRIBUTE", "INVARIANT_POSITION", "JOINED_MAD",
+        "HDR_PAPER_WHITE_NITS", "INTERP_BY_ATTRIBUTE", "INVARIANT_POSITION", "JOINED_MAD", "JOINED_PIXEL_MATH",
         "LANE_READ_UNBRANCH",
         "LDS_BARRIERS", "LEARNED_DIRECT", "LOOP_CAP", "MANUAL_INTERP", "MANUAL_INTERP_ALL", "MED3_NAN",
         "MSAA_ARRAY_SAMPLE", "NAN_TRACE", "NATIVE", "NATIVE_CUBE", "NEO_PIXEL_RATE", "NEO_SAMPLE0",
@@ -150,7 +155,7 @@ static u64 SwitchesHash() {
         "TESS_LDS_SPREAD",
         "TESS_OPTIMIZE", // PERF-GT7-750
         "UNNORMALIZED_MIP",
-        "VERTEX_IN_PLACE", "VERTEX_ORDER",
+        "VERTEX_IN_PLACE", "VERTEX_ORDER", "WIDE_CONSTANTS", "WIDE_CONSTANTS_LEAST",
         "VR_FOCUS", "VR_PLACES", // GFX-GT7-371 patches the pixel shaders
         "VR_INTERFACE_AA", // FEAT-GT7-730
         "VR_MIRROR_AA", // GFX-GT7-799
@@ -199,7 +204,9 @@ std::string PipelineCache::PrecompiledFingerprint() {
     }
     const auto props = instance.GetPhysicalDevice().getProperties();
     // GFX-GT7-371: count this up when RytyVr::FocusPatch, GlassPatch, EyesPatch, InterfacePatch, RainPatch or TaaPatch (vr_taa.frag) changes what it writes.
-    if (RytyVr::FocusWanted()) version += "|vr-places-29";
+    if (RytyVr::FocusWanted()) version += RytyVr::HeapViews() ? "|vr-places-34" : Common::BindlessOn() ? "|vr-places-33" : "|vr-places-32"; // FIX-GT7-951
+    if (RytyVr::BindlessPairs()) version += "|pairs-1"; // PERF-GT7-1155: (count this up when EyesPatchCode changes what it writes with bindless)
+    if (Common::VrAsked() && !instance.IsShadingRateAttachmentOn()) version += "|no-rates"; // FIX-GT7-1284: until then every pipeline had the flag
 #ifdef RYGT_VR_DEV
     if (const u64 probe = RytyVr::Probe::Init(instance)) version += fmt::format("|probe2-{:x}", probe); // DIAG-GT7-782
 #endif
@@ -788,10 +795,10 @@ void PipelineCache::IdlePrewarm(bool splash) {
         }
     }
     if (build_workers) {
-        build_workers->SetBoost(splash);
+        build_workers->SetBoost(splash_boost = splash);
     } else if (splash) {
         build_workers = std::make_unique<PipelineBuildWorkers>();
-        build_workers->SetBoost(true);
+        build_workers->SetBoost(splash_boost = true);
     }
     std::scoped_lock lk{lookup_mutex};
     InstallPrewarmed(splash);
@@ -1003,7 +1010,7 @@ bool PipelineCache::InstallPrewarmRecord(PrewarmRecord& record) {
             ApplyStoredListing(StoredListing{*listing}, *it.value());
         }
     }
-    if (graphics_pipelines.contains(record.key) || pending_builds.contains(record.key)) {
+    if (graphics_pipelines.contains(record.key) || pending_builds.contains(record.key) || TestBuildsAgain(record.key)) {
         return false;
     }
     const bool tess_emulated = record.key.prim_type == AmdGpu::PrimitiveType::RectList ||
@@ -1048,6 +1055,7 @@ bool PipelineCache::InstallPrewarmRecord(PrewarmRecord& record) {
             // PERF-GT7-902: a race's are made by its readers already.
             permutation.module = record.race ? TakePrefetchedModule(record.pgm[stage], record.perm[stage]) : vk::ShaderModule{};
             if (!permutation.module) {
+                g_diag_program = record.pgm[stage];
                 permutation.module = CompileSPV(*record.spv[stage], instance.GetDevice(), instance.IsShaderObjectEnabled());
                 race_preload.modules_late += record.race;
             }
@@ -1164,6 +1172,7 @@ void PipelineCache::NoteReleased(const GraphicsPipelineKey& key) {
 }
 
 bool PipelineCache::CacheHas(const GraphicsPipelineKey& key) const {
+    if (TestBuildsAgain(key)) return false; // DIAG-GT7-1185
     return released_graphics.contains(key) ||
            (stored_known_ready.load(std::memory_order_acquire) &&
             stored_known.contains(std::hash<GraphicsPipelineKey>{}(key)));
@@ -1173,15 +1182,35 @@ bool PipelineCache::NeverSkipped(const std::array<const Shader::Info*, MaxShader
     return NeverSkippedReason(infos) != 0;
 }
 
-bool PipelineCache::OneOffBounded() {
+// FIX-GT7-913
+bool PipelineCache::IsGt7ThumbnailDraw(const AmdGpu::Regs& regs) {
+#ifdef RYTY_GPU
+    const auto& vp = regs.viewports[0];
+    const auto& depth = regs.depth_buffer;
+    if (vp.xscale != 960.f || vp.yscale != -540.f || vp.xoffset != 960.f || vp.yoffset != 540.f ||
+        !depth.DepthValid() || depth.Height() != 2176 ||
+        (depth.Pitch() != 3840 && depth.Pitch() != 3584)) {
+        return false;
+    }
+    const auto& color = regs.color_buffers[0];
+    const auto& normal = regs.color_buffers[1];
+    return regs.color_control.mode == AmdGpu::ColorControl::OperationMode::Normal &&
+           regs.color_target_mask.GetMask(0) == 0xf && regs.color_target_mask.GetMask(1) == 0xf &&
+           color && normal && color.info.format == u32(AmdGpu::DataFormat::Format10_11_11) &&
+           normal.info.format == u32(AmdGpu::DataFormat::Format16_16) && Common::IsGt7() &&
+           RytyGtsInRace() && RytyRaceStartSignal() && !RytyRaceRunning() && !RaceNeverWaits();
+#else
+    return false;
+#endif
+}
+
+bool PipelineCache::OneOffBounded() const {
     static const bool on = [] {
         const char* env = std::getenv("SHADGT_ONE_OFF_BOUNDED");
         return !(env && env[0] == '0');
     }();
-    // Out of a race session only: a race's loading and pre-race screen keep the waits they had
-    // (GT Sport's 16384x16384 circuit shadow map is drawn once there, see RaceNeverWaits).
 #ifdef RYTY_GPU
-    return on && !RytyGtsInRace();
+    return on && (!RytyGtsInRace() || IsGt7ThumbnailDraw(Regs())); // FIX-GT7-913
 #else
     return on;
 #endif

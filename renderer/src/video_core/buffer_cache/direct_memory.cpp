@@ -530,7 +530,7 @@ std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindBuffer(VAddr addr
     // time in the map walk alone), almost always for one of a few dozen views. The thread's
     // own memo of the views it found is checked before the lock: it is this thread's alone,
     // and a view only goes when imported_view_epoch moves on.
-    static constinit Common::ReadOnce<bool> recent_on_once;
+    READ_ONCE(bool, recent_on_once);
     const bool recent_on = recent_on_once([] {
         const char* env = std::getenv("SHADGT_DIRECT_FIND_RECENT");
         return !(env && env[0] == '0');
@@ -828,7 +828,7 @@ std::optional<std::pair<const Buffer*, u64>> DirectMemory::FindOrImportSpan(VAdd
                                             alias};
     u32 memory_type_index = static_cast<u32>(std::countr_zero(ptr_props.memoryTypeBits));
     const auto& mem_props = instance.GetMemoryProperties();
-    for (u32 i = 0; instance.IsIntel() && i < mem_props.memoryTypeCount; ++i) { // FIX-188
+    for (u32 i = 0; instance.Intel().cached && i < mem_props.memoryTypeCount; ++i) { // FIX-188
         if ((ptr_props.memoryTypeBits & (1u << i)) &&
             (mem_props.memoryTypes[i].propertyFlags & vk::MemoryPropertyFlagBits::eHostCached)) {
             memory_type_index = i;
@@ -1146,7 +1146,7 @@ bool DirectMemory::ImportView(VAddr address, VAddr want_end) {
                                             alias};
     memory_type_index = static_cast<u32>(std::countr_zero(ptr_props.memoryTypeBits));
     // FIX-188: Intel Arc (#65) imports into cached host memory (uncached stalls the CPU).
-    for (u32 i = 0; instance.IsIntel() && i < mem_props.memoryTypeCount; ++i) {
+    for (u32 i = 0; instance.Intel().cached && i < mem_props.memoryTypeCount; ++i) {
         if ((ptr_props.memoryTypeBits & (1u << i)) &&
             (mem_props.memoryTypes[i].propertyFlags & vk::MemoryPropertyFlagBits::eHostCached)) {
             memory_type_index = i;

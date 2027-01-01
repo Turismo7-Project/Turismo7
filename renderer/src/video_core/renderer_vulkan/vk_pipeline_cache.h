@@ -3,6 +3,8 @@
 
 #pragma once
 #include "common/read_once.h"
+#include "video_core/renderer_vulkan/code_pages.h"
+#include "video_core/renderer_vulkan/job_shaders.h"
 #include "video_core/renderer_vulkan/shader_fix_scan_cache.h"
 
 #include <atomic>
@@ -76,6 +78,9 @@ namespace Vulkan {
 /// FIX-GTS-361: counts guest unmaps (Rasterizer::UnmapMemory), so addresses checked as mapped
 /// before one are checked again.
 inline std::atomic<u64> g_guest_unmaps{0};
+/// PERF-SGT-534: those of memory with code that seen draws' records go by. SHADGT_SEEN_CODE_UNMAPS=0: all of them.
+inline std::atomic<u64> g_code_unmaps{0};
+inline CodePages g_code_pages;
 #ifndef NDEBUG
 class ReadAheadKeyTrace;
 #endif
@@ -182,7 +187,7 @@ public:
 
 private:
     static bool Spinning() {
-        static constinit Common::ReadOnce<bool> on_once;
+        READ_ONCE(bool, on_once);
         const bool on = on_once([] {
             const char* env = std::getenv("SHADGT_LOOKUP_SPIN");
             return !(env && env[0] == '0');
@@ -287,6 +292,11 @@ public:
     /// and returns without waiting for it; TakeComputeDeferred then says the recorder must look
     /// it up again at the dispatch.
     const ComputePipeline* GetComputePipeline(bool select_ahead = false);
+    /// PERF-SGT-535: GetComputePipeline(true) for the command thread: a job like the last one of its program takes what that one
+    /// found. SHADGT_JOB_SHADERS=0: each is looked up in full; 2: that too, and compared.
+    const ComputePipeline* ComputePipelineAhead();
+    /// What keeps that pipeline. (A call as KeepAlive's was, not noexcept: SelectComputePipelineAhead would lose its speed profile.)
+    std::shared_ptr<const void> TakeJobKeepAlive();
     /// PERF-SGT-507: the recorder's, with the lookup lock held. A new pipeline is waited for without the lock.
     const ComputePipeline* GetComputePipelineUnlocked();
     bool TakeComputeDeferred() {
@@ -321,6 +331,8 @@ public:
     /// `other` as well. A draw can fit several (an unbound resource is not compared, see Program::ahead_memo), and the
     /// lookup takes the one it found last. Lookup lock held, right after the lookup.
     bool AlsoFits(const GraphicsPipelineKey& found, const GraphicsPipelineKey& other);
+    /// The same for one stage: whether what the lookup just matched as `matched` fits that shader's variant `variant` too.
+    bool VariantFits(const Shader::Info* matched, u32 sw, u64 variant);
     /// FEAT-SGT-080: what GetGraphicsPipeline does at every draw besides the lookup (the catch-up,
     /// the read-ahead's queued builds, stored pipelines), for draws the command thread selected
     /// from their stored selection. Takes the lookup lock.
@@ -360,6 +372,9 @@ public:
     /// pipelines and queues their builds (all of them as fast as the workers go while the
     /// splash screen shows).
     void IdlePrewarm(bool splash);
+    /// PERF-GT7-1188: the splash's boost, which its last IdlePrewarm leaves on; off in races. Switched under catch_up_mutex once the splash is gone.
+    std::atomic<bool> splash_boost{};
+    std::atomic<bool> tour_boost{}; ///< the preparation tour asked for the boost itself: it keeps it
 
 private:
     bool RefreshGraphicsKey();
@@ -381,6 +396,10 @@ private:
     void NoteAsyncSkip(const std::shared_ptr<PipelineBuild>& build, bool again);
     void PromoteSkippedBuild(const std::shared_ptr<PipelineBuild>& build); // FIX-SGT-048
     void PromoteHudBuild(const std::shared_ptr<PipelineBuild>& build);     // FIX-SGT-279
+    bool DrawsIntoDisplay() const;
+    std::size_t DropIdleBuilds(std::chrono::steady_clock::time_point now, std::chrono::milliseconds idle); // FIX-SGT-585
+    bool BuildQueueFull();
+    std::chrono::steady_clock::time_point queue_full_dropped{}, queue_full_logged{};
     void PromoteTranslations(u64 hash, Shader::HwStage hw_stage, Shader::SwStage sw_stage,
                              const Shader::RuntimeInfo& runtime_info,
                              const Shader::Backend::Bindings& binding); // FIX-SGT-048
@@ -470,6 +489,7 @@ public:
     /// its build is done (draws that write memory, and some translations, still wait: see the .cpp).
     /// Waits come back during an offline pause, after the finish and in GT Sport's replays.
     static bool RaceNeverWaits();
+    static bool IsGt7ThumbnailDraw(const AmdGpu::Regs& regs); // FIX-GT7-913
     /// FIX-SGT-048: pipelines of skipped draws into a picture then read are built first.
     static bool SkippedReadFirst();
     /// FIX-SGT-048: while one lives on a thread, the pipeline lookups there that skip a draw move
@@ -626,6 +646,21 @@ private:
     };
     tsl::robin_map<ComputePipelineKey, PendingCompute> pending_computes;
     bool compute_deferred{}; ///< PERF-GTS-501, see GetComputePipeline
+    /// PERF-SGT-535, the command thread's (under the lookup lock). The pipeline keeps the info and the module in use.
+    struct JobShader {
+        Shader::Info* info{};
+        vk::ShaderModule module{};
+        const ComputePipeline* pipeline{};
+        std::shared_ptr<const void> keepalive;
+        ComputePipelineKey key{};
+        std::chrono::steady_clock::time_point noted{}; ///< its last use, as pipeline_last_use has it
+    };
+    JobShaders<JobShader> job_shaders;
+    std::vector<u64> job_inputs;
+    std::shared_ptr<const void> job_keepalive; ///< of the last ComputePipelineAhead
+    JobShaders<JobShader>::Key JobShaderKey(u64 program) const noexcept;
+    JobShaders<JobShader>::Entry* JobShaderAsBefore();
+    void NoteJobShader(const ComputePipeline& pipeline, const std::shared_ptr<const void>& keepalive);
     /// PERF-GTS-493: the end-of-race report's state (under the lookup lock).
     struct RaceReport {
         bool in_race = false;
@@ -788,6 +823,8 @@ private:
         std::chrono::steady_clock::time_point play_window{};
         u64 play_frames{}, play_us{}, play_draws{};
         bool in_play{};
+        u32 play_width{}; ///< FIX-GT7-1259
+        std::chrono::steady_clock::time_point width_checked{};
         bool narrow{}; ///< PERF-SGT-505: builds held to a race's few at a time
         std::chrono::steady_clock::time_point stall_since{}; ///< FIX-GTS-519
         bool backlog{}; ///< FIX-GT7-106 (port)
@@ -885,7 +922,7 @@ private:
     /// DIAG-GTS-515: why a draw waits for its pipeline instead of being skipped (MenuWaits).
     u32 WaitReason();
     /// FIX-GTS-517: a one-off draw's bounded wait hands its build back (skipped_build).
-    static bool OneOffBounded();
+    bool OneOffBounded() const; // FIX-GT7-913
     struct MenuWaitTally; ///< DIAG-GTS-515
     struct AsyncStats {
         u64 deferred{};

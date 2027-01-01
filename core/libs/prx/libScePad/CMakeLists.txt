@@ -3,6 +3,7 @@ add_library(libScePad SHARED EXCLUDE_FROM_ALL
     ${CMAKE_CURRENT_SOURCE_DIR}/src/PadState.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/WheelBridge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/WheelInput.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/MozaBridge.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/WideCamera.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/CoreBoost.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../libSceVideoOut/src/InputMapping.cpp
@@ -26,6 +27,9 @@ if(BUILD_TESTING)
     add_test_executable(t300_protocol_tests ${LIBS_INCLUDE_DIR}/tests/T300Protocol.cpp)
     target_include_directories(t300_protocol_tests PRIVATE ${LIBS_INCLUDE_DIR})
     add_test(NAME t300_protocol COMMAND t300_protocol_tests)
+    add_test_executable(fanatec_vibration_tests ${LIBS_INCLUDE_DIR}/tests/FanatecVibration.cpp)
+    target_include_directories(fanatec_vibration_tests PRIVATE ${LIBS_INCLUDE_DIR})
+    add_test(NAME fanatec_vibration COMMAND fanatec_vibration_tests)
     add_test_executable(race_view_scale_tests ${LIBS_INCLUDE_DIR}/tests/RaceViewScale.cpp)
     target_include_directories(race_view_scale_tests PRIVATE ${LIBS_INCLUDE_DIR})
     add_test(NAME race_view_scale COMMAND race_view_scale_tests)

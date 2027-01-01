@@ -133,6 +133,7 @@ private:
     static u64 HashBlock(const u32* regs, u32 counted, u32 block) {
         if (counted == 0) return 0;
         alignas(32) std::array<u32, BlockDwords> words;
+#if defined(__AVX2__)
         const __m256i bits = _mm256_setr_epi32(1, 2, 4, 8, 16, 32, 64, 128);
         for (u32 i = 0; i < BlockDwords; i += 8) {
             const __m256i chosen = _mm256_and_si256(_mm256_set1_epi32(static_cast<int>(counted >> i)), bits);
@@ -140,6 +141,17 @@ private:
             _mm256_store_si256(reinterpret_cast<__m256i*>(words.data() + i),
                                _mm256_and_si256(mask, _mm256_loadu_si256(reinterpret_cast<const __m256i*>(regs + i))));
         }
+#elif defined(__SSE2__) // FEAT-SGT-536: a build for processors without AVX2
+        const __m128i bits = _mm_setr_epi32(1, 2, 4, 8);
+        for (u32 i = 0; i < BlockDwords; i += 4) {
+            const __m128i chosen = _mm_and_si128(_mm_set1_epi32(static_cast<int>(counted >> i)), bits);
+            const __m128i mask = _mm_cmpeq_epi32(chosen, bits);
+            _mm_store_si128(reinterpret_cast<__m128i*>(words.data() + i),
+                            _mm_and_si128(mask, _mm_loadu_si128(reinterpret_cast<const __m128i*>(regs + i))));
+        }
+#else
+        for (u32 i = 0; i < BlockDwords; ++i) words[i] = (counted >> i & 1u) != 0 ? regs[i] : 0;
+#endif
         if (block == StagesBlock) {
             words[Ranges::AlphaToMask % BlockDwords] &= Ranges::AlphaToMaskCounts;
             if ((words[Ranges::StageEnable % BlockDwords] & Ranges::HullBits) == 0) {

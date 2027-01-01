@@ -17,6 +17,7 @@ namespace Vulkan {
  * @param device The vulkan device handle
  */
 vk::ShaderModule CompileSPV(std::span<const u32> code, vk::Device device, bool keep_code = false);
+inline thread_local u64 g_diag_program = 0; ///< DIAG-GT7-939: the game's program the next CompileSPV is for
 
 std::vector<u32> ModuleCode(vk::Device device, vk::ShaderModule module);
 /// shadgt7 form: looks the module up on every device (handles are unique per device).
@@ -28,5 +29,20 @@ void RememberModuleHash(vk::ShaderModule module, std::span<const u32> code);
 u64 ModuleHash(vk::ShaderModule module);
 float InterfaceWhiteNits(); // FIX-GT7-302: matches the guest interface shader patch.
 void ClearModuleCode(vk::Device device);
+
+/// FIX-SGT-609: a module nothing else needs goes, with what is kept of it here; on AMD once no library is left that was made of it.
+void DestroyModule(vk::Device device, vk::ShaderModule module);
+/// Keeps the modules a library is made of for as long as it lives.
+class ModuleHold {
+public:
+    ModuleHold(vk::Device device, std::vector<vk::ShaderModule> modules);
+    ~ModuleHold();
+    ModuleHold(const ModuleHold&) = delete;
+    ModuleHold& operator=(const ModuleHold&) = delete;
+
+private:
+    vk::Device device;
+    std::vector<vk::ShaderModule> modules;
+};
 
 } // namespace Vulkan

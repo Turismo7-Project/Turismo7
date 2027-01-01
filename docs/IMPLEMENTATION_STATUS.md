@@ -73,3 +73,7 @@ A integração local do [RyGT #229](https://github.com/RyGT-Team/RyGT/actions/ru
 Os arquivos da candidata 1.0.1 estão descritos em [Notas da versão](RELEASE-1.0.1.md). Os patches de SDL2 e VMA que acompanham essa integração estão versionados e são aplicados sobre os gitlinks fixados durante a compilação Windows.
 
 Repetir as medições na mesma pista, carro, resolução e perfil gráfico antes de comparar mudanças no renderer. A lista de validação inclui um Windows limpo, sessão online completa, uma medição pareada em ultrawide e a ampliação do teste de hardware para NVIDIA e Intel. O launcher atualiza pelo ZIP local.
+
+## FEAT-RT-354 · Prévia local sobre 3.1.2
+
+Integração seletiva do RyGT documentada em [INTEGRATION-354.md](INTEGRATION-354.md). Inclui as correções de cache e filas de shaders, gravação opcional de comandos em NVIDIA, semáforos, idiomas do GT7 americano 1.73, controles e diagnósticos locais. A constante inversa de 2π nas operações FP16 empacotadas é arredondada para 0x3118 antes da operação. Mantidos os perfis anteriores e a versão interna. A parte online ficou fora da integração.

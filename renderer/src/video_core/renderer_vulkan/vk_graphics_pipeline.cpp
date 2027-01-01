@@ -54,6 +54,7 @@
 #include "video_core/renderer_vulkan/vk_scheduler.h"
 #include "ryty_gpu/ryty_vr.h"
 #include "ryty_gpu/ryty_vr_focus.h"
+#include "video_core/renderer_vulkan/early_depth.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 
 #ifdef _WIN32
@@ -468,11 +469,13 @@ public:
     // Port of MR14 PERF-GT7-041, adapted to device-scoped owned libraries.
     // The shared creation cache also removes failed pending entries before retry.
     template<class Factory>
-    std::pair<Owner, bool> GetOrCreate(vk::Device device, u64 key, bool share, Factory&& factory) {
+    std::pair<Owner, bool> GetOrCreate(vk::Device device, u64 key, bool share, std::vector<vk::ShaderModule> modules, Factory&& factory) {
         bool created = false;
         const auto create = [&] {
             created = true;
-            return std::make_shared<vk::UniquePipeline>(factory(), device);
+            if (modules.empty()) return std::make_shared<vk::UniquePipeline>(factory(), device);
+            auto hold = std::make_shared<ModuleHold>(device, std::move(modules)); // FIX-SGT-609: goes after the library
+            return Owner{new vk::UniquePipeline(factory(), device), [hold = std::move(hold)](vk::UniquePipeline* library) { delete library; }};
         };
         if (!share) return {create(), false};
         const bool joining = libraries.Pending({device, key}).valid();
@@ -510,6 +513,24 @@ public:
 private:
     std::vector<u8> data;
 };
+
+void GraphicsPipeline::NoteSectionFacts() noexcept {
+    // PERF-SGT-516. The temporal pass, the HUD and final compositions and the wet mirror's levels are programs the
+    // renderer has rules of its own for.
+    section_facts = {.mrt_mask = key.mrt_mask, .allowed = lds_emulation == 0};
+    for (const auto* stage : GetStages()) if (stage) {
+        static constexpr std::array<u32, 7> own_rules{0xcfa125dd, 0x184b619c, 0xb33ec4df, 0xcc4e73c3,
+                                                      0xdf75f23b, 0x339649b3, 0x90885c7b};
+        section_facts.allowed &=
+            !stage->translation_failed && stage->fmasks.empty() && !stage->has_storage_images && !stage->uses_dma &&
+            !std::ranges::contains(own_rules, u32(stage->pgm_hash)) &&
+            std::ranges::none_of(stage->buffers, [](const auto& buffer) {
+                return buffer.is_written || buffer.buffer_type == Shader::BufferType::GdsBuffer ||
+                       buffer.buffer_type == Shader::BufferType::SharedMemory;
+            }) &&
+            std::ranges::none_of(stage->images, [](const auto& image) { return image.is_written || image.is_atomic; });
+    }
+}
 
 void GraphicsPipeline::SetStageInfos(std::span<const Shader::Info*, MaxShaderStages> infos) {
     for (u32 stage = 0; stage < infos.size(); ++stage) {
@@ -563,6 +584,7 @@ GraphicsPipeline::GraphicsPipeline(
 
     const vk::Device device = instance.GetDevice();
     SetStageInfos(infos);
+    NoteSectionFacts();
     // PERF-038: `preloading` builds a stored pipeline in the background. Its shader infos carry no
     // user data and there are no guest buffers to read: vertex inputs and the tessellation
     // helpers come from the stored serialization data; the runtime infos are the ones stored
@@ -585,6 +607,10 @@ GraphicsPipeline::GraphicsPipeline(
         joins_eyes = fits;
     }
     if (const auto* const fs = infos[u32(Shader::SwStage::Fragment)]) sharp_step = RytyVr::StepReads(static_cast<u32>(fs->pgm_hash));
+    if (const auto* const fs = infos[u32(Shader::SwStage::Fragment)]) sharp_table = RytyVr::HeapViews() && (glass.binding != ~0u || RytyVr::FocusPushes(fs->pgm_hash)); // FIX-GT7-995
+    if (const auto* const fs = infos[u32(Shader::SwStage::Fragment)]; fs && u32(fs->pgm_hash) == 0xcfa125dd && RytyVr::HeapViews()) {
+        smoothing = RytyVr::TaaIsOurs(modules[u32(Shader::SwStage::Fragment)]) ? 2 : 1; // FIX-GT7-998
+    }
     BuildDescSetLayout(preloading);
     const auto debug_str = GetDebugString();
     const bool window_places = std::ranges::any_of(runtime_infos, [](const auto& one) { // GFX-GT7-371
@@ -753,11 +779,18 @@ GraphicsPipeline::GraphicsPipeline(
     // takes the game's positions (every 2-sample shader is translated so where the GPU takes
     // them: vk_pipeline_cache.cpp). The dynamic state list and the fragment library key follow.
     const u32 raster_samples = static_cast<u32>(sdata.multisampling.rasterizationSamples);
+    // PERF-SGT-547: a Sample input is one too: its pipeline is as with InterpolateAtSample.
+    const bool sample_inputs =
+        fragment_stage &&
+        std::ranges::any_of(fragment_stage->fs_interpolation, [](const auto& input) {
+            return input.auxiliary == Shader::Qualifier::Sample;
+        });
     const bool interpolates_at_sample =
         fragment_stage && !fs_info.single_sample_barycentric && !fs_info.PixelRate() &&
         !fs_info.SampleTable() && !profile.supports_amd_shader_explicit_vertex_parameter &&
         (fragment_stage->attribute_flags_known
-             ? fragment_stage->loads.GetAny(Shader::IR::Attribute::BaryCoordSmoothSample)
+             ? sample_inputs ||
+                   fragment_stage->loads.GetAny(Shader::IR::Attribute::BaryCoordSmoothSample)
              : fs_info.addr_flags.persp_sample_ena != 0);
     const bool sample_locations =
         instance.TakesSampleLocations(raster_samples) && !interpolates_at_sample;
@@ -776,7 +809,7 @@ GraphicsPipeline::GraphicsPipeline(
     per_pixel_fallback = fragment_stage && fs_info.PerPixelFallback();
     const bool reads_sample =
         fragment_stage && (fragment_stage->attribute_flags_known
-                               ? fragment_stage->loads.GetAny(
+                               ? sample_inputs || fragment_stage->loads.GetAny(
                                      Shader::IR::Attribute::BaryCoordSmoothSample)
                                : fs_info.addr_flags.persp_sample_ena != 0);
     pixel_rate_shading = !fragment_stage || !fs_info.PixelRate() || per_pixel_fallback ? 0
@@ -912,6 +945,20 @@ GraphicsPipeline::GraphicsPipeline(
             .module = CompileSPV(sdata.fragment, instance.GetDevice()),
             .pName = "main",
         });
+    }
+
+    // PERF-GT7-981 (SHADGT_EARLY_DEPTH): the depth test before the pixel shader, where that changes nothing in the picture. Alpha to
+    // coverage takes samples away after the shader, so such a pipeline keeps the plain module; so does one without depth or colours.
+    bool early_depth = false;
+    if (const auto* const early_fs = infos[u32(Shader::SwStage::Fragment)]; early_fs && EarlyDepth::Want().on) {
+        const bool fits = (key.z_format != AmdGpu::DepthBuffer::ZFormat::Invalid || key.stencil_format != AmdGpu::DepthBuffer::StencilFormat::Invalid) &&
+                          key.num_color_attachments != 0 && !key.alpha_to_coverage;
+        for (auto& one : shader_stages) {
+            if (one.stage != vk::ShaderStageFlagBits::eFragment) continue;
+            const vk::ShaderModule plain = one.module;
+            one.module = EarlyDepth::Choose(instance.GetDevice(), plain, early_fs->pgm_hash, fits);
+            early_depth = one.module != plain;
+        }
     }
 
     const vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo subgroup_size_ci = {
@@ -1330,7 +1377,13 @@ GraphicsPipeline::GraphicsPipeline(
         .coverageReductionMode = vk::CoverageReductionModeNV::eTruncate,
     };
     vk::PipelineMultisampleStateCreateInfo output_multisampling = sdata.multisampling;
-    if (instance.IsCoverageTruncateOn() && !sdata.multisampling.sampleShadingEnable) {
+#ifdef RYGT_VR_DEV
+    static const bool no_truncate = std::getenv("RYGT_TEST_NO_TRUNCATE") != nullptr; // the full screen pass of the garage, ps df9189f9
+    const bool truncates = !(no_truncate && infos[u32(Shader::SwStage::Fragment)] && static_cast<u32>(infos[u32(Shader::SwStage::Fragment)]->pgm_hash) == 0xdf9189f9u);
+#else
+    constexpr bool truncates = true;
+#endif
+    if (truncates && instance.IsCoverageTruncateOn() && !sdata.multisampling.sampleShadingEnable) {
         std::array<u32, AmdGpu::NUM_COLOR_BUFFERS> colors{};
         for (u32 i = 0; i < key.num_color_attachments; ++i) {
             colors[i] = color_formats[i] != vk::Format::eUndefined ? static_cast<u32>(color_samples[i])
@@ -1381,6 +1434,20 @@ GraphicsPipeline::GraphicsPipeline(
         fragment_multisampling.pNext = &fragment_sample_locations;
     }
 
+    static_cast<void>(early_depth); // read by test builds only
+#if defined(RYGT_VR_DEV) && defined(RYGT_OPENXR)
+    if (const auto* const look_fs = infos[u32(Shader::SwStage::Fragment)]) { // DIAG-GT7-980
+        const auto written = [](const auto& resource) { return bool(resource.is_written); };
+        const u32 look_bits = (look_fs->has_discard || EarlyDepth::Discards(modules[u32(Shader::SwStage::Fragment)]) ? 1u : 0u) | (look_fs->stores.GetAny(Shader::IR::Attribute::Depth) ? 2u : 0u) |
+                              (std::ranges::any_of(look_fs->buffers, written) || std::ranges::any_of(look_fs->images, written) ? 4u : 0u) |
+                              (key.alpha_to_coverage ? 8u : 0u) | (look_fs->attribute_flags_known ? 0u : 16u) | (early_depth ? 32u : 0u);
+        // DIAG-GT7-982, above the low byte: raster, first colour and depth samples, sample shading, tessellation, fewer colour samples cut by TRUNCATE, colours
+        const u32 more = u32(sdata.multisampling.rasterizationSamples) | (key.num_color_attachments ? u32(color_samples[0]) << 4 : 0u) | u32(key.depth_samples) << 8 |
+                         (sdata.multisampling.sampleShadingEnable ? 1u << 12 : 0u) | (tessellated ? 1u << 13 : 0u) | (output_multisampling.pNext ? 1u << 14 : 0u) |
+                         u32(key.num_color_attachments) << 16;
+        RytyVr::LookShader(look_bits | more << 8, key.stage_hashes[u32(Shader::SwStage::Fragment)]);
+    }
+#endif
     const vk::GraphicsPipelineCreateInfo pipeline_info = {
         .pNext = &pipeline_rendering_ci,
         .flags = rate_flags | (tessellated && plain_tessellated
@@ -1644,6 +1711,15 @@ GraphicsPipeline::GraphicsPipeline(
 
         // PERF-018: the shader libraries are keyed by everything their create info reads: the
         // layout's bindings, the stage modules, and the state of their pipeline subset.
+        // FIX-SGT-604: a module by its words, not by its handle. The driver gives a destroyed
+        // module's handle to another shader, whose pipelines then drew with the first one's library
+        // while a pipeline still held it: the GPU read addresses from the wrong words of its
+        // bindless table (one layout for all shaders, so nothing else in the key differed) and the
+        // device was lost (RTX 4070, 14 such pipelines in half a minute; RyGT #289, #514).
+        const auto add_module = [](LibraryKey& library_key, vk::ShaderModule module) {
+            const u64 words = ModuleHash(module);
+            library_key.Add(words != 0 ? words : u64(static_cast<VkShaderModule>(module)));
+        };
         LibraryKey pre_raster_key{1};
         pre_raster_key.Add(part_infos[1].flags);
         pre_raster_key.Add(pipeline_rendering_ci.viewMask);
@@ -1655,7 +1731,7 @@ GraphicsPipeline::GraphicsPipeline(
         }
         for (const auto& stage_info : pre_raster_stages) {
             pre_raster_key.Add(stage_info.stage);
-            pre_raster_key.Add(static_cast<VkShaderModule>(stage_info.module));
+            add_module(pre_raster_key, stage_info.module);
         }
         pre_raster_key.Add(tessellation_state.patchControlPoints);
         pre_raster_key.Add(
@@ -1675,7 +1751,7 @@ GraphicsPipeline::GraphicsPipeline(
         // SHD-002: the fragment stage's set only.
         fragment_key.Add(set_layout_hashes[Shader::Backend::StageSet(u32(Shader::SwStage::Fragment))]);
         for (const auto& stage_info : fragment_stages) {
-            fragment_key.Add(static_cast<VkShaderModule>(stage_info.module));
+            add_module(fragment_key, stage_info.module);
         }
         // Keep FS/fragment-output multisampling identical even without sample
         // shading. The old key could link a cached 1x FS library to 4x output.
@@ -1713,6 +1789,14 @@ GraphicsPipeline::GraphicsPipeline(
         library_handles[3] = create_library(3);
         // FIX-419-GTS (follows FIX-GT7-030's may_wait): a build a draw waits for
         // (g_pipeline_build_urgent) makes its own copy of a library another build is making.
+        // FIX-SGT-609: AMD's driver reads a library's module again when a link compiles it anew.
+        const auto modules_of = [&](const auto& stages) {
+            std::vector<vk::ShaderModule> list;
+            if (instance.GetDriverID() == vk::DriverId::eAmdProprietary || instance.GetDriverID() == vk::DriverId::eAmdOpenSource) {
+                for (const auto& stage : stages) if (stage.module) list.push_back(stage.module);
+            }
+            return list;
+        };
         const auto may_share = [&](u64 hash) {
             return share_libraries &&
                    !(g_pipeline_build_urgent && library_cache.Pending(device, hash).valid());
@@ -1720,14 +1804,14 @@ GraphicsPipeline::GraphicsPipeline(
         // Fill independent fragments on the existing worker pool before waiting for
         // the single tessellation compiler. No nested threads, no extra heavy jobs.
         if (!fragment_library) {
-            auto [owner, reused] = library_cache.GetOrCreate(device, fragment_hash, may_share(fragment_hash),
+            auto [owner, reused] = library_cache.GetOrCreate(device, fragment_hash, may_share(fragment_hash), modules_of(fragment_stages),
                 [&] { return create_library(2); });
             fragment_owner = std::move(owner);
             fragment_reused = reused;
             fragment_library = **fragment_owner;
         }
         if (!pre_raster_library) {
-            auto [owner, reused] = library_cache.GetOrCreate(device, pre_raster_hash, may_share(pre_raster_hash),
+            auto [owner, reused] = library_cache.GetOrCreate(device, pre_raster_hash, may_share(pre_raster_hash), modules_of(pre_raster_stages),
                 [&] { return create_library(1); });
             pre_raster_owner = std::move(owner);
             pre_raster_reused = reused;
@@ -2505,11 +2589,16 @@ void GraphicsPipeline::GetVertexInputs(
 
 int GraphicsPipeline::ReadRawVertexSharps(
     std::array<AmdGpu::Buffer, MaxVertexBufferCount>& raw) const {
+    return ReadRawVertexSharps(raw, GetStage(Shader::SwStage::Vertex));
+}
+
+int GraphicsPipeline::ReadRawVertexSharps(std::array<AmdGpu::Buffer, MaxVertexBufferCount>& raw,
+                                          const Shader::Info& vertex) const {
     if (fetch_shader.Empty() || fetch_shader.attributes.empty()) {
         return 0;
     }
     if (!(group_vertex_sharps || single_vertex_sharp) ||
-        !ReadVertexSharpTable(fetch_shader, GetStage(Shader::SwStage::Vertex), raw)) {
+        !ReadVertexSharpTable(fetch_shader, vertex, raw)) {
         return -1;
     }
     return static_cast<int>(fetch_shader.attributes.size());
@@ -2540,6 +2629,10 @@ void GraphicsPipeline::BuildDescSetLayout(bool preloading) {
         set_layouts = {};
         set_layouts[0] = heap->Layout();
         num_sets = 1;
+        if (glass.binding != ~0u) { // FIX-GT7-995: a word of the pixel shader's table
+            glass.set = Shader::Backend::StageSet(u32(Shader::SwStage::Fragment));
+            glass.layout = heap->Layout();
+        }
         return;
     }    // SHD-002: one set per stage, its bindings numbered from 0.
     std::array<boost::container::small_vector<vk::DescriptorSetLayoutBinding, 32>,

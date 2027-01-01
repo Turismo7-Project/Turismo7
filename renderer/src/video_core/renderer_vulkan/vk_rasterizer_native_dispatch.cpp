@@ -1,4 +1,5 @@
 // REFACTOR-SGT-308: NativeRenderer's GPU fills, rewrites and dispatches, moved from vk_rasterizer_native.cpp.
+#include "ryty_gpu/ryty_replay_record.h"
 #include "ryty_gpu/native/cascade_side.h"
 #include "ryty_gpu/ryty_vr.h"
 #include "ryty_gpu/ryty_vr_ab.h"
@@ -7,11 +8,18 @@
 #include "ryty_gpu/ryty_vr_programs.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_native_internal.h"
 #include "video_core/renderer_vulkan/cull_watch.h"
+#include "video_core/renderer_vulkan/memory_log.h"
 #include "video_core/renderer_vulkan/cube_in_place.h"
 
 namespace Vulkan {
 
 namespace {
+
+/// DIAG-SGT-601: a job without a pipeline (in a race, while a worker builds it: PERF-GTS-493) is left out, and what it
+/// would have written is missing for the work after it. Counted for the report of a crash.
+void NoteLeftOut(const AmdGpu::ComputeProgram& program) {
+    MemoryLog::NoteSkippedJob(program.Address<u32*>() ? AmdGpu::GetParams(program).hash : 0);
+}
 
 /// PERF-GT7-734 (SHADGT_VR_SKY_HALF): GT7's program a39432c1 makes the sky as a cube of 64 texels (8x8x6 groups, one
 /// dispatch) and then as one of 512 (64x64x1 groups, face by face); two sets take turns. The small cube is always made.
@@ -175,6 +183,9 @@ static std::optional<u64> SameTexelKey(const Shader::Info& cs,
 void NativeRenderer::GpuWrote(VAddr address, u64 size, const std::array<u32, 2>* pattern,
                               bool exact) {
     const u64 clock = ++write_clock; // NAT-148: when the memory was rewritten
+#ifdef RYGT_REPLAY
+    ReplayNoteCard(address, size, exact); // DIAG-SGT-522
+#endif
     // PERF-GT7-909: a job beside the drawing doesn't end its pass, nor does a fill or copy the processor makes. If it writes where a target of
     // that pass lies, the next draw notes its writes anew. (While a lane is recorded the graphics list is the other stream.)
     if (auto& kept = in_async ? Ctx().async_stream.kept_pass : Ctx().stream.kept_pass; kept.registers != 0) {
@@ -185,6 +196,18 @@ void NativeRenderer::GpuWrote(VAddr address, u64 size, const std::array<u32, 2>*
             std::ranges::any_of(kept.colors, meets)) {
             kept.registers = 0;
         }
+    }
+    // PERF-GT7-919 (SHADGT_GPU_WROTE_LOCK=1: as before): the lock below is held by the game's threads while their write faults change a
+    // page's protection. The culling's jobs, which write tables and no pictures, waited for it: 3.3 % of the recorder's time at Daytona.
+    if (!pattern) {
+        static const bool always = [] { const char* const env = std::getenv("SHADGT_GPU_WROTE_LOCK"); return env && env[0] == '1'; }();
+        const bool free = !always && registry->GpuWroteNoPicture(address, size);
+#ifdef RYGT_VR_DEV
+        static u64 without = 0, with = 0;
+        ++(free ? without : with);
+        if ((without + with) % 1000000 == 0) std::fprintf(stderr, "[wrote] %llu without the lock, %llu with it\n", (unsigned long long)without, (unsigned long long)with);
+#endif
+        if (free) return;
     }
     // A private region can contain GPU-only bytes that a CPU partial write must merge.
     // Remember only a complete directly imported range with no overlapping region.
@@ -199,8 +222,32 @@ void NativeRenderer::GpuWrote(VAddr address, u64 size, const std::array<u32, 2>*
         std::shared_lock lock{buffer_map_mutex};
         guest_authoritative = !RegionOver(address, size) && direct->EnsureImported(address, size);
     }
+    // PERF-GT7-948 (SHADGT_GPU_WROTE_NOTES=0: off): a write that is no fill sets no watch, it only notes something at the pictures there. It
+    // waited for write faults of the game's threads, which hold the watches' lock while a page's protection changes (some 2 us): 1.3 to
+    // 1.9 % of the recorder's time in rain at SUGO. The notes have a lock of their own now.
+    static const bool notes_alone = [] {
+        const char* const env = std::getenv("SHADGT_GPU_WROTE_NOTES");
+        return !(env && env[0] == '0');
+    }();
     {
-        std::scoped_lock watch_lock{fill_watch_mutex};
+        std::unique_lock watch_lock{fill_watch_mutex, std::defer_lock};
+        // PERF-GT7-1244 (SHADGT_FILL_LOCK_SPIN_US, 50; 0: off): a game thread holds it for some microseconds. Asleep in it the
+        // recorder came back much later than that: 0.8 to 1.5 % of its time in rain at Suzuka.
+        static const s64 spin_ns = [] {
+            const char* const env = std::getenv("SHADGT_FILL_LOCK_SPIN_US");
+            return (env && *env ? s64(std::min(std::strtoul(env, nullptr, 10), 500ul)) : s64{50}) * 1000;
+        }();
+        if (pattern || !notes_alone || !RytyVr::Ab::Side('K')) {
+            bool taken = watch_lock.try_lock();
+            if (!taken && spin_ns != 0 && RytyVr::Ab::Side(',')) {
+                const auto until = std::chrono::steady_clock::now() + std::chrono::nanoseconds{spin_ns};
+                do {
+                    for (u32 i = 0; i < 16; ++i) _mm_pause();
+                    taken = watch_lock.try_lock();
+                } while (!taken && std::chrono::steady_clock::now() < until);
+            }
+            if (!taken) watch_lock.lock();
+        }
         if (guest_authoritative) {
             // Retire any watches displaced by this bounded journal on the next cleanup.
             const auto old_ranges = registry->RecentFillRanges();
@@ -212,6 +259,7 @@ void NativeRenderer::GpuWrote(VAddr address, u64 size, const std::array<u32, 2>*
             fill_watched_ranges.emplace_back(VideoCore::PageManager::GetPageAddr(address),
                 VideoCore::PageManager::GetNextPageAddr(address + size - 1));
         }
+        std::scoped_lock notes_lock{picture_notes_mutex};
         registry->GpuWrote(address, size, pattern, exact, clock, frame, guest_authoritative);
     }
     // A fill of a stencil plane: depth images whose stencil is there clear it at next use.
@@ -513,6 +561,8 @@ void NativeRenderer::RefreshCleared(Native::ImageEntry& entry, bool skipped) {
 
 bool NativeRenderer::ApplyRewrite(Native::ImageEntry& entry, bool copied_next) {
     Native::OrderedTiming::Scope ordered_timing{Native::OrderedTiming::ApplyRewrite}; // DIAG-SGT-023
+    // PERF-SGT-516: before its upload is queued: another recorder might upload it, and the clear would come after that.
+    RewriteInSection(entry);
     registry->QueueUploadForUse(entry);
     using Rewrite = Native::ImageEntry::Rewrite;
     if (entry.rewrite == Rewrite::None && !entry.stencil_clear_pending) {
@@ -578,6 +628,11 @@ bool NativeRenderer::ApplyRewrite(Native::ImageEntry& entry, bool copied_next) {
             const bool d16 = format == vk::Format::eD16Unorm || format == vk::Format::eD16UnormS8Uint;
             if (!d16 && lo == hi) {
                 depth_value = std::bit_cast<float>(lo);
+                // FIX-SGT-567: memory the game now uses for something else is no depth: any number.
+                // A device without VK_EXT_depth_range_unrestricted (Arc A series) takes 0 to 1 only.
+                if (!r.instance.IsDepthRangeUnrestrictedSupported()) {
+                    depth_value = *depth_value > 0.0f ? std::min(*depth_value, 1.0f) : 0.0f;
+                }
             } else if (d16 && lo == hi && (lo >> 16) == (lo & 0xffffu)) {
                 depth_value = float(lo & 0xffffu) / 65535.0f;
             }
@@ -837,7 +892,8 @@ void NativeRenderer::ClearCullCounters(const Shader::Info& stage, u64 program, S
     const Region* const region = RegionOver(base, size);
     const bool inside = region && base >= region->begin && base + size <= region->end && (base & 3) == 0 && (size & 3) == 0;
 #ifdef RYGT_VR_DEV
-    { // DIAG-GT7-785: is it the CPU that clears them?
+    static const bool look = std::getenv("RYGT_LOG_COUNTERS") != nullptr; // PERF-GT7-916: it copies up to 1 MB a round: not in a speed test
+    if (look) { // DIAG-GT7-785: is it the CPU that clears them?
         static u64 rounds = 0, outside = 0, not_zero = 0, large = 0, next = 0;
         static std::vector<u32> words;
         words.resize(std::min<u64>(size, 1_MB) / 4);
@@ -963,7 +1019,7 @@ void NativeRenderer::CheckCubeJob(const ComputePipeline& pipeline, const AmdGpu:
         waiting.push_back(std::move(check));
         return;
     }
-    PrepareImages();
+    DrawPrepareImages();
     GlobalBarrier();
     for (const auto* small : b.stored) {
         s.cmd.clearColorImage(vk::Image{Handle<VkImage_T>(small->image->NativeHandle())}, vk::ImageLayout::eGeneral, vk::ClearColorValue{},
@@ -971,7 +1027,7 @@ void NativeRenderer::CheckCubeJob(const ComputePipeline& pipeline, const AmdGpu:
     }
     GlobalBarrier();
     const CmdBuf cmdbuf{s.cmd};
-    s.pipelines.Compute(pipeline.Handle(), r.instance.IsIntel(), [&] {
+    s.pipelines.Compute(pipeline.Handle(), r.instance.Intel().rebind, [&] {
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.Handle());
     });
     PushBindings(pipeline, vk::PipelineBindPoint::eCompute, b);
@@ -999,6 +1055,9 @@ void NativeRenderer::DispatchDirect() {
     LeanTimer lean_timer{&Native::DrawTicks::dispatches, Native::MemoLeanDispatchTicks}; // PERF-SGT-472
     Native::MemoCount(Native::MemoLeanDispatches);
     AmdGpu::RecorderParts::Scope recorder_part{AmdGpu::RecorderParts::Part::Dispatches};
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+    ReplayRecord::Flight::JobTime job_time; // DIAG-SGT-522
+#endif
 #if !defined(NDEBUG)
     const auto start = std::chrono::steady_clock::now();
     struct Timed {
@@ -1024,6 +1083,7 @@ void NativeRenderer::DispatchDirect() {
     const ComputePipeline* pipeline = r.AcquireComputePipeline();
     if (!pipeline) {
         NATIVE_DIAGNOSTIC(++stats.no_pipeline);
+        NoteLeftOut(r.liverpool->DrawCsRegs()); // DIAG-SGT-601
         RytyVr::Events::Note("dispatch left out", g_bind_hash); // DIAG-GT7-777
 #if !defined(NDEBUG) || defined(SHADGT_DIAGNOSTICS)
         if (r.FrameDumpActive() && r.FrameDumpCollecting()) { // DIAG-SGT-313
@@ -1041,6 +1101,10 @@ void NativeRenderer::DispatchDirect() {
             pipeline->GetStage(Shader::SwStage::Compute).pgm_hash,
             reinterpret_cast<std::uintptr_t>(pipeline), 0);
 #endif
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+    if (ReplayLeavesOut(pipeline->GetStage(Shader::SwStage::Compute).pgm_hash)) return; // DIAG-SGT-522
+    if (ReplayListsUses()) ReplayNoteUse(frame, 'c', pipeline->KeyHash(), pipeline->GetStage(Shader::SwStage::Compute).pgm_hash, nullptr);
+#endif
     const auto& regs = r.liverpool->DrawRegs();
 #ifdef RYGT_VR_DEV
     if (RytyVr::Ab::QueueHidden(AmdGpu::t_guest_queue)) return; // DIAG-GT7-847
@@ -1057,7 +1121,16 @@ void NativeRenderer::DispatchDirect() {
     }
 #endif
     const bool may_repeat = RepeatedJobs() != 0 && RytyVr::Ab::Side('j') && RepeatsJobs(pipeline->GetStage(Shader::SwStage::Compute).pgm_hash);
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+    {
+        const auto& cs = pipeline->GetStage(Shader::SwStage::Compute);
+        job_time.program = cs.pgm_hash, job_time.parts = u32(cs.buffers.size()) | u32(cs.images.size()) << 8;
+    }
+#endif
     if (may_repeat && RepeatJob(*pipeline, cs_program.dim_x, cs_program.dim_y, cs_program.dim_z)) { // PERF-GT7-835
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+        job_time.repeated = true;
+#endif
         Report();
         return;
     }
@@ -1100,6 +1173,8 @@ void NativeRenderer::DispatchDirect() {
         return !(env && env[0] == '0');
     }();
     TileScope round_scope{hold_round}; // off again at the end
+    TileScope lend_scope{lent_counters.may_lend};
+    lent_counters.may_lend = cs_program.dim_x >= LentCounters::MinGroups;
     // PERF-GT7-861: 0x7dd8d7b6, which makes the lists, too. In some sessions (one start of a hundred at SUGO) its table shares pages
     // with what the CPU writes: 8,000 jobs a second had a plan of 150 parts each, none could be repeated, half the pictures.
     static const bool lists_too = [] {
@@ -1118,9 +1193,19 @@ void NativeRenderer::DispatchDirect() {
         }
     } recent_scope{all_pages_recent};
 #endif
-    BindStagesStable(pipeline->GetStages(), regs, true, b);
+    {
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+        const ReplayRecord::Flight::JobPart job_part{5}; // DIAG-SGT-522
+#endif
+        BindStagesStable(pipeline->GetStages(), regs, true, b);
+    }
     u64 bound_regions = regions_taken_in; // PERF-GT7-833: a job without a plan of its own is bound anew when they change after this
-    WritebacksAfterSide(b);
+    {
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+        const ReplayRecord::Flight::JobPart job_part{3}; // DIAG-SGT-522
+#endif
+        WritebacksAfterSide(b);
+    }
     if (in_async && std::ranges::any_of(b.sampled, [](const Native::ImageEntry* e) {
             const bool four_maps = e && ::Native::IsSunMapSide(e->info.size.width) && e->info.size.height == e->info.size.width &&
                                    e->info.resources.layers == 4 && e->info.resources.levels == 1; // PERF-GT7-399, PERF-SGT-499
@@ -1139,9 +1224,18 @@ void NativeRenderer::DispatchDirect() {
             const char* env = std::getenv("SHADGT_VR_SKY_HALF");
             return env && env[0] == '1';
         }();
+#ifdef RYGT_VR_DEV
+        // DIAG-GT7-990: by turns with letter Y, on the old side every round is made. The side is taken up where a round begins (its small
+        // cube), so no big cube gets faces of two rounds. The rounds are counted on both sides.
+        static bool half_now = true;
+        if (cs_program.dim_z == 6) half_now = RytyVr::Ab::Side('Y');
+#else
+        constexpr bool half_now = true;
+#endif
         if (sky_half && RytyVr::SceneRuns() && !b.stored.empty() && b.stored[0] &&
             SkyRoundRests(cs_program.dim_x, cs_program.dim_y, cs_program.dim_z, b.stored[0]->info.guest_address,
-                          b.stored[0]->write_version.load(std::memory_order_relaxed) == 0, frame)) {
+                          b.stored[0]->write_version.load(std::memory_order_relaxed) == 0, frame) &&
+            half_now) {
             NATIVE_DIAGNOSTIC(++stats.skipped);
             return;
         }
@@ -1192,7 +1286,7 @@ void NativeRenderer::DispatchDirect() {
         ++g_dispatch_work[3];
     }
 #endif
-    if (!side.taken) PrepareImages(); // (PERF-SGT-496: no pictures in a job of the second queue)
+    if (!side.taken) DrawPrepareImages(); // (PERF-SGT-496: no pictures in a job of the second queue)
     for (unsigned attempt = 0; attempt < 4 && ((b.region_writeback && !RegionPlanValid(*b.region_writeback)) ||
                                                (b.joins_writeback && bound_regions != regions_taken_in)); ++attempt) {
         b.Clear();
@@ -1203,10 +1297,13 @@ void NativeRenderer::DispatchDirect() {
         WritebacksAfterSide(b);
         if (b.failed) return;
         ReadFillShader(pipeline->GetStage(Shader::SwStage::Compute), b);
-        if (!side.taken) PrepareImages();
+        if (!side.taken) DrawPrepareImages();
     }
     if (b.region_writeback) ValidateRegionPlan(*b.region_writeback);
     const u64 program = pipeline->GetStage(Shader::SwStage::Compute).pgm_hash;
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+    job_time.Bound();
+#endif
     // PERF-SGT-496: on the second queue what was recorded for this job ran before the whole list.
     const bool recorded = !side.taken && (image_work || s.resource_recording_serial != work_before);
     side.Enter();
@@ -1448,7 +1545,7 @@ void NativeRenderer::DispatchDirect() {
             if (b.failed) { NATIVE_DIAGNOSTIC(++stats.skipped); return; }
             WritebacksAfterSide(b);
             if (b.failed) { NATIVE_DIAGNOSTIC(++stats.skipped); return; }
-            PrepareImages();
+            DrawPrepareImages();
             GlobalBarrier();
             const auto rebound=b.buffers.empty()?vk::DescriptorBufferInfo{}:b.buffers[0];
             // Only replace when the entire original logical descriptor was copied.
@@ -1558,7 +1655,7 @@ void NativeRenderer::DispatchDirect() {
 #ifdef SHADGT_DIAGNOSTICS // PERF-SGT-356: diagnostics builds only
         Shader::LastComputeBindProgram().store(cs.pgm_hash, std::memory_order_relaxed);
 #endif
-        if (r.instance.IsIntel() || !r.GetPipelineCache().GetProfile().support_float64) {
+        if (r.instance.Intel().float64 || !r.GetPipelineCache().GetProfile().support_float64) {
             static std::mutex seen_mutex;
             static std::unordered_set<u64> seen;
             std::scoped_lock seen_lock{seen_mutex};
@@ -1584,7 +1681,7 @@ void NativeRenderer::DispatchDirect() {
             RingHold& operator=(const RingHold&) = delete;
         } ring_hold{in_async && !PerFrameShadow::lane ? r.scheduler.CommandThreadRing() : nullptr};
         // FIX-188: Intel Arc (#65) binds the pipeline every time (tile work runs between).
-        s.pipelines.Compute(pipeline->Handle(), r.instance.IsIntel(), [&] {
+        s.pipelines.Compute(pipeline->Handle(), r.instance.Intel().rebind, [&] {
             cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline->Handle());
         });
         // CPU guest bytes may differ from the GPU descriptor; label accordingly.
@@ -1695,7 +1792,7 @@ void NativeRenderer::DispatchDirect() {
         ProbeDispatch(pipeline->GetStage(Shader::SwStage::Compute), b, false); // DIAG-175
         // DIAG-SGT-473: the GPU's own record of starting and finishing this dispatch.
         const u32 gpu_marker =
-            GpuMarkers::On()
+            GpuMarkers::WorkOn()
                 ? GpuMarkers::Begin(s.cmd, GpuMarkers::Kind::Dispatch, frame, 0,
                                     pipeline->GetStages(),
                                     u64(cs_program.dim_x & 0x1fffff) |
@@ -1726,7 +1823,7 @@ void NativeRenderer::DispatchDirect() {
                 seg->max_groups_cs = pipeline->GetStage(Shader::SwStage::Compute).pgm_hash;
             }
         }
-#ifdef RYGT_VR_DEV
+#if defined(RYGT_VR_DEV) || (defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN))
         if (in_async && s.gpu_timing) GpuTimeMark(s, __LINE__); // DIAG-GT7-819: when each job is done
 #endif
         ProbeDispatch(pipeline->GetStage(Shader::SwStage::Compute), b, true); // DIAG-175
@@ -1806,6 +1903,7 @@ void NativeRenderer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
     const ComputePipeline* pipeline = r.AcquireComputePipeline();
     if (!pipeline) {
         NATIVE_DIAGNOSTIC(++stats.no_pipeline);
+        NoteLeftOut(r.liverpool->DrawCsRegs()); // DIAG-SGT-601
         RytyVr::Events::Note("dispatch left out", g_bind_hash); // DIAG-GT7-777
 #if !defined(NDEBUG) || defined(SHADGT_DIAGNOSTICS)
         if (r.FrameDumpActive() && r.FrameDumpCollecting()) { // DIAG-SGT-313
@@ -1854,7 +1952,7 @@ void NativeRenderer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
     }
     WritebacksAfterSide(b);
     if (b.failed) return;
-    if (!side.taken) PrepareImages();
+    if (!side.taken) DrawPrepareImages();
     for (unsigned attempt = 0; b.region_writeback && !RegionPlanValid(*b.region_writeback) && attempt < 4; ++attempt) {
         b.Clear();
         b.push = UserData(regs);
@@ -1862,7 +1960,7 @@ void NativeRenderer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
         if (b.failed) return;
         WritebacksAfterSide(b);
         if (b.failed) return;
-        if (!side.taken) PrepareImages();
+        if (!side.taken) DrawPrepareImages();
     }
     if (b.region_writeback) ValidateRegionPlan(*b.region_writeback);
     side.Enter();
@@ -1873,7 +1971,7 @@ void NativeRenderer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
     }
     const CmdBuf cmdbuf{s.cmd};
     // FIX-188: Intel Arc (#65) binds the pipeline every time (tile work runs between).
-    s.pipelines.Compute(pipeline->Handle(), r.instance.IsIntel(), [&] {
+    s.pipelines.Compute(pipeline->Handle(), r.instance.Intel().rebind, [&] {
         cmdbuf.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline->Handle());
     });
     PushBindings(*pipeline, vk::PipelineBindPoint::eCompute, b);
@@ -1899,7 +1997,7 @@ void NativeRenderer::DispatchIndirect(VAddr address, u32 offset, u32 size) {
     SceneTrace::GpuBegin(s.cmd);
     // DIAG-SGT-473: the GPU's own record of starting and finishing this dispatch.
     const u32 gpu_marker =
-        GpuMarkers::On() ? GpuMarkers::Begin(s.cmd, GpuMarkers::Kind::DispatchIndirect, frame, 0,
+        GpuMarkers::WorkOn() ? GpuMarkers::Begin(s.cmd, GpuMarkers::Kind::DispatchIndirect, frame, 0,
                                              pipeline->GetStages(), 0)
                          : 0;
     if (!b.failed) cmdbuf.dispatchIndirect(args->first, args->second); // PERF-SGT-478
@@ -2009,7 +2107,7 @@ void NativeRenderer::ResolveDraw(const AmdGpu::Regs& regs) {
             dump_entries.push_back(dst);
         }
     }
-    PrepareImages();
+    DrawPrepareImages();
     GlobalBarrier();
     const auto layers = std::min(src_desc.view_info.range.extent.layers,
                                  dst_desc.view_info.range.extent.layers);

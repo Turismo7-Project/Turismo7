@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <string>
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -63,6 +64,30 @@ public:
                 std::memory_order_relaxed);
             g_new_shader_work.fetch_sub(1, std::memory_order_relaxed);
         }
+    }
+
+private:
+    std::atomic<bool> held{};
+};
+
+/// FIX-SGT-585: builds of skipped draws that no worker has started yet, all together.
+inline std::atomic<u32> g_waiting_builds{0};
+
+/// One of them. Take and Release may come from different threads, in any order of calls; both are idempotent.
+class WaitingBuild {
+public:
+    WaitingBuild() = default;
+    ~WaitingBuild() {
+        Release();
+    }
+    WaitingBuild(const WaitingBuild&) = delete;
+    WaitingBuild& operator=(const WaitingBuild&) = delete;
+
+    void Take() {
+        if (!held.exchange(true)) g_waiting_builds.fetch_add(1, std::memory_order_relaxed);
+    }
+    void Release() {
+        if (held.exchange(false)) g_waiting_builds.fetch_sub(1, std::memory_order_relaxed);
     }
 
 private:
@@ -331,6 +356,13 @@ public:
                !soon.empty() || !tessellated.empty() || !normal.empty() || !background.empty();
     }
 
+    /// DIAG-GT7-1187: what runs now, of which kind, and the limits.
+    std::string Running() {
+        std::scoped_lock lk{mutex};
+        return "asked for " + std::to_string(running_foreground) + " (limit " + std::to_string(ForegroundLimit()) + "), read ahead " +
+               std::to_string(running_background) + ", stored " + std::to_string(running_stored) + ", a race's stored " + std::to_string(running_preload) +
+               " (limit " + std::to_string(preload_limit) + "), extra " + std::to_string(extra_running) + (boost.load(std::memory_order_relaxed) ? ", BOOST" : "");
+    }
     void SetForegroundLimit(u32 limit) {
         { std::scoped_lock lk{mutex}; max_foreground = std::max(1u, limit); }
         cv.notify_all();

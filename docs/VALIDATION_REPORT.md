@@ -58,3 +58,12 @@ O código principal e os avisos de autoria são distribuídos sob os termos orig
 O `shadnet.exe` (SHA-256 `c20cf00f966f6dc42e1e025f448ffd480e66dfc09cbba37ae0ac9712e238bdd4`) e as 15 DLLs coincidem integralmente com o artefato Windows 12176963519 da execução 39233706675, no commit `6b12966c79102f7b3f749bce229e070f34e68ccd`. O componente shadNet tem termos GPL-2.0-or-later no upstream e utiliza o módulo Qt HTTP Server oferecido nos termos GPLv3. [Artefato shadNet](https://github.com/shadps4-emu/shadNet/actions/runs/39233706675/artifacts/12176963519) · [Licença do shadNet](https://github.com/shadps4-emu/shadNet/blob/6b12966c79102f7b3f749bce229e070f34e68ccd/LICENSES/GPL-2.0-or-later.txt) · [Licença do Qt HTTP Server](https://doc.qt.io/qt-6/qthttpserver-index.html#licenses-and-attributions)
 
 Os checksums publicados identificam os ZIPs Windows e de código-fonte. O arquivo `Turismo7-BuildManifest.json` descreve as revisões, os componentes e as ferramentas da compilação.
+
+## FEAT-RT-354 · Validação da prévia Windows x64 sobre 3.1.2
+
+- Launcher aprovado em 1.002 verificações, quatro de perfis e 501 de preparação do GT7. Passaram também os testes de saves vinculados, migração, restauração, registros e escala de renderização.
+- Renderizador aprovado em 136 testes de 17 executáveis e em dois testes adicionais de concorrência (async_mirror_pool e pending_labels).
+- Shaders em Vulkan na Radeon RX 5500 XT. Na primeira execução, pk_add_f16_2 e pk_add_f16_5 receberam 0x3117 em vez de 0x3118. Após corrigir a representação de 1/(2π) em FP16, 181 dos 182 casos passaram na configuração padrão. O caso condicional HullsReadByAddressAlone passou com SHADGT_BINDLESS e SHADGT_JOINED_MAD ativos (6/6). JoinedPixelMath passou com SHADGT_RELAXED_FLOAT=0 e SHADGT_JOINED_PIXEL_MATH=1 (1/1).
+- Semáforos aprovados em concorrência com 300 mil sinais, tempos limite e cancelamento. Vibração Fanatec e protocolo T300 aprovados em software.
+- Compilação local com clang-cl 23.1.7 para o renderizador (CI 23.1.3). Testes nativos do runtime compilados separadamente porque faltam HostThreadLocalLibrary.cpp e GuestModuleFixture.cpp na árvore para a suíte completa.
+- Sem execução de corrida completa, confirmação visual dos idiomas no jogo, medição de FPS, headset, RX 9070 XT, NVIDIA ou volantes físicos. Parte online fora do escopo.

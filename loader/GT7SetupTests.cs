@@ -80,6 +80,63 @@ namespace Turismo7
             Check(!OfflinePatch.Current171(Gt7Update173.Stamp, path), "A 1.73 stamp matched 1.71");
         }
 
+        // FEAT-GT7-917, FEAT-GT7-1312: synthetic locale fields at arbitrary alignment, without game files.
+        static void ThaiChecks()
+        {
+            Check(Gt7Languages.Hint("10").Contains("Chinese"), "Traditional Chinese shows the Set up hint");
+            Check(Gt7Languages.Hint("11").Contains("Chinese"), "Simplified Chinese shows the Set up hint");
+            Check(Gt7Languages.Hint("27").Contains("Thai"), "Thai shows the Set up hint");
+            Check(Gt7Languages.Hint("1") == null, "English shows no hint");
+            byte[] table = new byte[547];
+            Encoding.ASCII.GetBytes("GB,FR,DE,IT,ES,PT,NL,RU,PL,TR,EL,CZ,AR,JP").CopyTo(table, 17);
+            Encoding.ASCII.GetBytes("US,FR,JP,BP,MS").CopyTo(table, 209);
+            Encoding.ASCII.GetBytes("US,TW,KR,TH,CN").CopyTo(table, 401);
+            const string extended = "US,FR,JP,BP,MS,TW,CN";
+            var expected = (byte[])table.Clone();
+            Encoding.ASCII.GetBytes(extended).CopyTo(expected, 209);
+            var expectedThai = (byte[])table.Clone();
+            Encoding.ASCII.GetBytes(extended + ",TH").CopyTo(expectedThai, 209);
+            var duplicate = table.Concat(table).ToArray();
+            Reject(() => Gt7Languages.IncludeLanguages(duplicate, false), "Ambiguous list accepted");
+            Check(duplicate.SequenceEqual(table.Concat(table)), "Partial edit on failure");
+            var dirty = (byte[])table.Clone();
+            dirty[300] = 1;
+            Reject(() => Gt7Languages.IncludeLanguages(dirty, false), "Nonzero padding accepted");
+            Reject(() => Gt7Languages.IncludeLanguages(table.Take(510).ToArray(), false), "Truncated field accepted");
+            Reject(() => Gt7Languages.IncludeLanguages(new byte[0], false), "Empty data accepted");
+            var other = (byte[])table.Clone();
+            other[401] = 0;
+            Reject(() => Gt7Languages.IncludeLanguages(other, false), "Missing Asian field accepted");
+            var invalid = (byte[])table.Clone();
+            Encoding.ASCII.GetBytes("US,FR,JP,TW,MS").CopyTo(invalid, 209);
+            var invalidOriginal = (byte[])invalid.Clone();
+            Reject(() => Gt7Languages.IncludeLanguages(invalid, false), "Unknown language list accepted");
+            Check(invalid.SequenceEqual(invalidOriginal), "Unknown language list edited");
+            Check(Gt7Languages.IncludeLanguages(table, false) && table.SequenceEqual(expected),
+                  "TW and CN should be appended when Thai is not selected");
+            Check(!Gt7Languages.IncludeLanguages(table, false) && table.SequenceEqual(expected), "Chinese list repeated");
+            Check(Gt7Languages.IncludeLanguages(table, true) && table.SequenceEqual(expectedThai),
+                  "TH should be appended to TW and CN when Thai is selected");
+            Check(!Gt7Languages.IncludeLanguages(table, true) && table.SequenceEqual(expectedThai), "Thai list repeated");
+            Check(Gt7Languages.IncludeLanguages(table, false) && table.SequenceEqual(expected),
+                  "The Chinese-only list replaces the Thai list when Thai is not selected");
+            var oldThai = (byte[])expected.Clone();
+            Array.Clear(oldThai, 209, 128);
+            Encoding.ASCII.GetBytes("US,FR,JP,BP,MS,TH").CopyTo(oldThai, 209);
+            Check(Gt7Languages.IncludeLanguages(oldThai, true) && oldThai.SequenceEqual(expectedThai),
+                  "An older Thai list gains TW and CN");
+            string staged = Path.Combine(Path.GetTempPath(), "rygt-languages-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                File.WriteAllBytes(staged, invalid);
+                string logged = null;
+                Gt7Languages.Prepare(staged, "1", line => logged = line);
+                Check(File.ReadAllBytes(staged).SequenceEqual(invalidOriginal) && logged != null && logged.Contains("unchanged"),
+                      "An unexpected list is left alone and logged");
+            }
+            finally { File.Delete(staged); }
+        }
+
         static void Update173Checks(string root)
         {
             // FEAT-GT7-313: a modified input requires a validated local reference.
@@ -820,6 +877,7 @@ namespace Turismo7
                     Console.WriteLine("PASS: " + checks + " bundled GT7 profile checks");
                     return 0;
                 }
+                ThaiChecks();
                 Update173Checks(root);
                 Nightly173Checks(root);
                 SaveGuard171Checks(root);

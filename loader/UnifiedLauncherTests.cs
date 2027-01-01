@@ -1541,8 +1541,32 @@ namespace Turismo7
             Check(gt7.Present == 1, "A Logitech is a G29 to the game");
             gt7.Choose("044f:b66e");
             Check(gt7.Present == 2, "A T300RS is one to the game");
+            // FEAT-RT-190: GT7's own button pages
+            var jobs = new Gt7Buttons(folder);
+            Check(jobs.JobOf(Wheel.PresentG29, "Triangle") == "Reverse" && jobs.JobOf(Wheel.PresentG29, "L1") == "Gear Down" && jobs.JobOf(Wheel.PresentG29, "Options") == "Pause Menu" &&
+                  jobs.JobOf(Wheel.PresentT300, "Up") == "MFD Adjustment Up" && jobs.JobOf(Wheel.PresentGtDdPro, "L4") == "Left Indicator", "Without a save: GT7's defaults");
+            Check(jobs.JobOf(Wheel.PresentG29, "L4") == null && jobs.JobOf(Wheel.PresentG29, "Steering") == null, "No job for what is not on the page");
+            Func<Dictionary<int, byte[]>, byte[]> options = pages =>
+            {
+                var bytes = new List<byte>(new byte[0x98]);
+                Action<byte[]> list = pairs => { bytes.Add((byte)(pairs.Length / 2)); bytes.AddRange(pairs); bytes.AddRange(new byte[7]); };
+                for (int place = 0; place < 6 + 7 * 14; ++place)
+                {
+                    byte[] own;
+                    if (place == 1) list(new byte[] { 0x09, 0x06, 0x63, 0x2b });
+                    else if (place == 6) bytes.AddRange(new byte[] { 2, 0, 0, 0, 0, 0, 0, 0 }); // a number, no list
+                    else list(pages.TryGetValue(place, out own) ? own : new byte[0]);
+                }
+                return bytes.ToArray();
+            };
+            var parsed = Gt7Buttons.Parse(options(new Dictionary<int, byte[]> { { 6 + 7 * 2, new byte[] { 0x16, 0x01 } }, { 6 + 7 * 2 + 1, new byte[] { 0x0b, 0x17, 0x63, 0x2b } },
+                                                                               { 6 + 7 * 9 + 2, new byte[] { 0x1e, 0x11, 0x63, 0x2b } } }));
+            Check(parsed.Count == 2 && parsed[2][0x0b] == 0x17 && parsed[9][0x1e] == 0x11, "The changed pages are found by their place");
+            Check(Gt7Buttons.Parse(new byte[1728]).Count == 0 && Gt7Buttons.Parse(null).Count == 0 &&
+                  Gt7Buttons.Parse(options(new Dictionary<int, byte[]> { { 21, new byte[] { 0x63, 0x2b, 0x0b, 0x17 } } })).Count == 0 &&
+                  Gt7Buttons.Parse(options(new Dictionary<int, byte[]>()).Take(500).ToArray()).Count == 0, "Options that look different give nothing");
             gt7.Choose("044f:b696");
-            Check(gt7.Present == 0, "Another Thrustmaster is not");
+            Check(gt7.Present == Wheel.PresentT300, "GT7 uses the closest Thrustmaster profile");
             gt7.Choose("046d:c24f");
             gt7.Present = 0;
             gt7.Save();
@@ -2636,8 +2660,11 @@ namespace Turismo7
                     audited.Contains("P95 50.00 ms") && audited.Contains("121 MiB"),"invalid memory row breaks continuity");
                 w310.Choose(Wheel.Role.Pedals,"046d:c294");
                 w310.Rows[0].Source="JOYAXIS:3";w310.Rows[0].Invert=true;
+                w310.Feel=35;w310.Vibration=92;w310.MenuSpring=true;
                 var rigText=w310.ExportRig();
                 var imported=Wheel.ParseRig(rigText,lab310,GameInfo.GT7);
+                Check(imported.Feel==35 && imported.Vibration==92 && imported.MenuSpring,"T7 vibration roundtrip");
+                Check(Wheel.PresentFor("346e:0005",true,true)==Wheel.PresentMoza && Wheel.PresentFor("346e:0005",true,false)==0,"MOZA model selection");
                 Check(imported.Rotation==1080 && imported.Gain==77 && imported.ChoiceOf(Wheel.Role.Pedals)=="046d:c294" && imported.Rows[0].Invert && imported.Rows[0].Source=="JOYAXIS:3","JSON wheel roundtrip");
                 bool reject=false;
                 try{Wheel.ParseRig(rigText.Replace("JOYAXIS:3","JOYAXIS:3\\nkey=bad"),lab310,GameInfo.GT7);}catch(InvalidDataException){reject=true;}

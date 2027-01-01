@@ -49,24 +49,71 @@ namespace Turismo7
 
         // FEAT-RT-031: the models the game can be told it has (wheel settings "Present"); the game
         // uses that model's own force feedback driver and button layout.
-        public static readonly string[] PresentNames = { "Fanatec direct drive", "Logitech G29", "Thrustmaster T300RS (experimental)" };
-        internal static readonly string[] PresentIds = { "0eb7:0e05", "046d:c24f", "044f:b66d" };
-        internal const string T300ModeHint = "For the T300RS profile, keep the physical wheel in PS3/PC mode.";
+        // FEAT-RT-189: every base GT7 knows and RyGT can speak to. The first three are GT Sport's, too.
+        public static readonly string[] PresentNames = { "Fanatec Podium", "Logitech G29 / G923", "Thrustmaster T300RS",
+                                                         "Fanatec GT DD Pro", "Fanatec GT DD Extreme", "Fanatec CSL Elite",
+                                                         "Logitech G PRO", "Logitech RS50",
+                                                         "Thrustmaster T-GT", "Thrustmaster T598", "Thrustmaster T150", "MOZA R5 / R16" };
+        internal static readonly string[] PresentIds = { "0eb7:0e05", "046d:c24f", "044f:b66d",
+                                                         "0eb7:0e07", "0eb7:0e07:0c", "0eb7:0e04", // 0c: the base model behind the same USB ID
+                                                         "046d:c269", "046d:c274",
+                                                         "044f:b684", "044f:b6a1", "044f:b677", "346e:0004" };
+        internal const int PresentPodium = 0, PresentG29 = 1, PresentT300 = 2, PresentGtDdPro = 3, PresentGtDdExtreme = 4, PresentCslElite = 5,
+                           PresentGPro = 6, PresentRs50 = 7, PresentTGt = 8, PresentT598 = 9, PresentT150 = 10, PresentMoza = 11;
+        /// GT Sport is offered the first three, GT7 all it has a name and a button page for; only GT7 1.73 has a MOZA (FEAT-RT-177).
+        internal static string[] PresentNamesFor(bool gt7, bool moza) { return PresentNames.Take(moza ? PresentNames.Length : gt7 ? PresentMoza : PresentGtDdPro).ToArray(); }
+        /// The strength of the game's vibration that suits a model: the game sends it to a MOZA and a GT DD Pro only. A GT DD Pro gets it
+        /// about ten times as strong from the game (measured: up to full force).
+        internal static int VibrationForModel(int present) { return present == PresentMoza ? 200 : present == PresentGtDdPro || present == PresentGtDdExtreme ? 20 : 0; }
+        /// Above 100% a GT DD Pro's vibration is far too much; a MOZA's begins much weaker.
+        internal static int VibrationMaximum(int present) { return present == PresentMoza ? 400 : 100; }
+        internal const string T300ModeHint = "Keep a Thrustmaster wheel itself in PS3/PC mode.";
 
-        // FEAT-RT-176: the model that suits the picked wheel. A Logitech and a T300RS are what they are, so the game's buttons
-        // are theirs (RyGT #424). Every other wheel is a Fanatec direct drive base, which gets the game's finest force
-        // (16 bits; 8 for the G29). libScePad's and SDL's lists of these wheels.
+        // FEAT-RT-176, FEAT-RT-189: the base the game is told, by the real wheel's USB ID on a PC: itself where the game knows it, else
+        // the nearest of its make (PresentFor), and a Fanatec Podium for every make the game does not know. A CSL DD, a GT DD Pro and a ClubSport DD have one ID; a T-GT II has a T300RS's.
+        // A T150, a T-GT and a T598 begin as a T300RS and an RS50 as a G29; their own names can be picked by hand.
+        static readonly Dictionary<string, int> Bases = new Dictionary<string, int>
+        {
+            { "0eb7:0005", PresentCslElite }, { "0eb7:0e03", PresentCslElite }, { "0eb7:0020", PresentGtDdPro },
+            { "0eb7:0001", PresentCslElite }, { "0eb7:0004", PresentCslElite }, { "0eb7:0011", PresentCslElite }, // ClubSport V2 and V2.5, CSR Elite: belts, too
+            { "046d:c268", PresentGPro }, { "046d:c269", PresentGPro }, { "046d:c272", PresentGPro },
+            { "044f:b66d", PresentT300 }, { "044f:b66e", PresentT300 }, { "044f:b66f", PresentT300 },
+            { "044f:b677", PresentT300 }, { "044f:b681", PresentT300 }, { "044f:b684", PresentT300 }, { "044f:b6a1", PresentT300 }
+        };
+        // libScePad's and SDL's lists of the wheels that are a G29 to the game.
         static readonly int[] LogitechWheels =
         {
-            0xc24f, 0xc260, 0xc261, 0xc262, 0xc266, 0xc267, 0xc268, 0xc269, 0xc26d, 0xc26e, 0xc272, 0xc294, 0xc298, 0xc299, 0xc29a, 0xc29b
+            0xc24f, 0xc260, 0xc261, 0xc262, 0xc266, 0xc267, 0xc26d, 0xc26e, 0xc294, 0xc298, 0xc299, 0xc29a, 0xc29b
         };
-        static readonly int[] T300Wheels = { 0xb66d, 0xb66e, 0xb66f };
+        static readonly int[] LogitechDirectDrive = { 0xc268, 0xc269, 0xc272, 0xc274, 0xc275, 0xc276 };
 
-        internal static int PresentFor(string id)
+        /// Its pedals read the middle until one is touched (FIX-RT-178).
+        static bool IsLogitech(string id)
         {
-            if (string.IsNullOrEmpty(id)) return 0;
-            int product = int.Parse(id.Substring(5), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
-            return id.StartsWith("046d:") && LogitechWheels.Contains(product) ? 1 : id.StartsWith("044f:") && T300Wheels.Contains(product) ? 2 : 0;
+            int product;
+            return id.StartsWith("046d:") && int.TryParse(id.Substring(5), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out product) &&
+                (LogitechWheels.Contains(product) || LogitechDirectDrive.Contains(product));
+        }
+
+        /// FEAT-GT7-1102: with a Fanatec or a MOZA the renderer plays GT7's force and follows the force sliders and switches while you drive
+        /// (Reread in ryty_wheel.cpp), all but "Fix a force that drops out". With another make, libScePad plays it and reads them once,
+        /// at the start. GT Sport: not tried, so it says to restart.
+        internal static bool ForceFollows(int present, bool gt7)
+        {
+            return gt7 && present >= 0 && present < PresentIds.Length && (PresentIds[present].StartsWith("0eb7:") || IsMoza(PresentIds[present]));
+        }
+
+        internal static bool IsMoza(string id) { return (id ?? "").StartsWith("346e:"); }
+
+        /// A MOZA is one to the game where the game knows them (`moza`: GT7 1.73), a Podium elsewhere. GT Sport gets the make's own of its three.
+        internal static int PresentFor(string id, bool gt7, bool moza)
+        {
+            if (string.IsNullOrEmpty(id)) return PresentPodium;
+            if (IsMoza(id)) return moza ? PresentMoza : PresentPodium;
+            int present;
+            if (gt7) return Bases.TryGetValue(id, out present) ? present : id.StartsWith("046d:") ? PresentG29 : id.StartsWith("044f:") ? PresentT300 : PresentPodium;
+            if (id == "044f:b66d" || id == "044f:b66e" || id == "044f:b66f") return PresentT300;
+            return IsLogitech(id) ? PresentG29 : PresentPodium;
         }
 
         // FEAT-RT-056: an H-shifter is a set of discrete joystick inputs, not pad buttons. The
@@ -103,6 +150,8 @@ namespace Turismo7
                 new Row { Action = "R2", Label = "R2" },
                 new Row { Action = "L3", Label = "L3" },
                 new Row { Action = "R3", Label = "R3" },
+                new Row { Action = "L4", Label = "L4 (upper paddle)" },
+                new Row { Action = "R4", Label = "R4 (upper paddle)" },
                 new Row { Action = "RightStickUp", Label = "Right stick up" },
                 new Row { Action = "RightStickRight", Label = "Right stick right" },
                 new Row { Action = "RightStickDown", Label = "Right stick down" },
@@ -140,13 +189,19 @@ namespace Turismo7
         }
 
         // ryty-wheel.ini's settings.
-        public int Rotation = 900, Gain = 100, Damping = 10, Detail = 0, Smoothing = 50, PedalDeadzone = 2, Present;
-        public bool InvertForces, PadIsWheel, RestartForce;
+        public int Rotation = 900, Gain = 100, Damping = 10, Detail = 0, Smoothing = 50, Vibration, Feel = 0, PedalDeadzone = 2, Present;
+        public bool InvertForces, PadIsWheel, RestartForce, MenuSpring;
 
         /// FEAT-RT-176: what a device can be picked as; also the settings' names in ryty-wheel.ini.
         public enum Role { Device, Pedals, Shifter }
         readonly string[] choices = { "", "", "" };
-        bool loading; // the file's own "Present" counts
+        bool loading; // the file's own "Present" and vibration count
+
+        /// FEAT-RT-177: this game has its own MOZA support (GT7 1.73).
+        internal bool MozaOffered;
+        readonly bool Gt7;
+        /// The strength of the game's vibration stream that suits a wheel: only a MOZA is made for it.
+        internal static int VibrationFor(string id) { return IsMoza(id) ? 200 : 0; }
 
         /// The device the player picked, as its USB vendor:product; "" is automatic. Any wheel with force feedback in
         /// Windows works this way, without its name in RyGT's list.
@@ -192,7 +247,8 @@ namespace Turismo7
                 if (role == Role.Device && !loading)
                 {
                     var now = Primary();
-                    if (Choice.Length > 0 || now != null) Present = PresentFor(Choice.Length > 0 ? Choice : now.Id);
+                    if (Choice.Length > 0 || now != null) Present = PresentFor(Choice.Length > 0 ? Choice : now.Id, Gt7, MozaOffered);
+                    if (Choice.Length > 0) Vibration = Math.Max(VibrationForModel(Present), VibrationFor(Choice));
                 }
                 var picked = role == Role.Device ? null : Picked(role);
                 if (picked == null) return;
@@ -286,6 +342,8 @@ namespace Turismo7
         {
             inputPath = Path.Combine(root, "ryty-input.ini");
             wheelPath = SettingsPath(root, game);
+            Gt7 = game.TitleId == GameInfo.GT7.TitleId;
+            MozaOffered = Gt7 && Gt7Update173.Installed(root);
             probePath = DistributionTools.WheelProbe(root);
             Load();
         }
@@ -637,7 +695,7 @@ namespace Turismo7
                         var row = detecting;
                         bool pedal = IsPedal(row.Action);
                         // FIX-RT-178: a Logitech's pedals read the middle until one is touched, then all jump up to where they rest.
-                        if (pedal && moved > 0 && Math.Abs(start[axis]) <= CentredRest && PresentFor(device.Id) == 1) continue;
+                        if (pedal && moved > 0 && Math.Abs(start[axis]) <= CentredRest && IsLogitech(device.Id)) continue;
                         int rest = axis < device.Rest.Length ? device.Rest[axis] : start[axis];
                         Assign(device, "JOYAXIS:" + axis);
                         // The game reads a pedal that rests in the middle upwards, unless it is reversed.
@@ -809,6 +867,9 @@ namespace Turismo7
             if (settings.TryGetValue("ffbinvert", out text)) InvertForces = text == "1";
             if (settings.TryGetValue("ffbdamping", out text) && int.TryParse(text, out value)) Damping = Math.Max(0, Math.Min(100, value));
             if (settings.TryGetValue("ffbdetail", out text) && int.TryParse(text, out value)) Detail = Math.Max(0, Math.Min(200, value));
+            if (settings.TryGetValue("ffbvibration", out text) && int.TryParse(text, out value)) Vibration = Math.Max(0, Math.Min(400, value));
+            if (settings.TryGetValue("ffbfeel", out text) && int.TryParse(text, out value)) Feel = Math.Max(0, Math.Min(100, value));
+            if (settings.TryGetValue("ffbmenuspring", out text)) MenuSpring = text == "1";
             if (settings.TryGetValue("ffbsmoothing", out text) && int.TryParse(text, out value)) Smoothing = Math.Max(0, Math.Min(100, value));
             if (settings.TryGetValue("padiswheel", out text)) PadIsWheel = text == "1";
             if (settings.TryGetValue("ffbrestart", out text)) RestartForce = text == "1";
@@ -823,6 +884,8 @@ namespace Turismo7
                 if (index < 0 && text.Trim().StartsWith("0eb7", StringComparison.OrdinalIgnoreCase)) index = 0;
                 if (index >= 0) Present = index;
             }
+            // A file from before this setting.
+            if (!settings.ContainsKey("ffbvibration")) Vibration = Math.Max(VibrationForModel(Present), VibrationFor(Choice));
         }
 
         Dictionary<string, string> ReadWheelSettings()
@@ -865,7 +928,7 @@ namespace Turismo7
         {
             return PortableProfile.Json(new {
                 format="Turismo7.Wheel.1", Rotation, Gain, Damping, Detail, Smoothing,
-                PedalDeadzone, Present, InvertForces, PadIsWheel, RestartForce,
+                PedalDeadzone, Present, InvertForces, PadIsWheel, RestartForce, Vibration, Feel, MenuSpring,
                 Device=Choice, Pedals=ChoiceOf(Role.Pedals), Shifter=ChoiceOf(Role.Shifter),
                 bindings=Rows.ToDictionary(r=>r.Action,r=>new object[]{r.Source,r.Invert,r.DeviceName})
             });
@@ -875,7 +938,7 @@ namespace Turismo7
         {
             var doc=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=65536,RecursionLimit=6}
                 .DeserializeObject(text) as Dictionary<string,object>;
-            if(doc==null || doc.Count!=15 || !doc.ContainsKey("format") || !Equals(doc["format"],"Turismo7.Wheel.1"))
+            if(doc==null || (doc.Count!=15 && doc.Count!=18) || !doc.ContainsKey("format") || !Equals(doc["format"],"Turismo7.Wheel.1"))
                 throw new InvalidDataException("Turismo7.Wheel.1");
             Func<string,int,int,int> number=(key,min,max)=>{
                 if(!(doc[key] is int) || (int)doc[key]<min || (int)doc[key]>max)throw new InvalidDataException(key);
@@ -891,6 +954,11 @@ namespace Turismo7
             w.Damping=number("Damping",0,100); w.Detail=number("Detail",0,200);
             w.Smoothing=number("Smoothing",0,100); w.PedalDeadzone=number("PedalDeadzone",0,20);
             w.Present=number("Present",0,PresentIds.Length-1);
+            if(doc.Count==18){
+                w.Vibration=number("Vibration",0,400);
+                w.Feel=number("Feel",0,100);
+                w.MenuSpring=(bool)doc["MenuSpring"];
+            }
             w.InvertForces=(bool)doc["InvertForces"]; w.PadIsWheel=(bool)doc["PadIsWheel"]; w.RestartForce=(bool)doc["RestartForce"];
             var map=doc["bindings"] as Dictionary<string,object>;
             if(map==null || map.Count!=w.Rows.Length)throw new InvalidDataException("bindings");
@@ -911,6 +979,7 @@ namespace Turismo7
         {
             foreach(Role role in Enum.GetValues(typeof(Role))) Choose(role,from.ChoiceOf(role));
             Rotation=from.Rotation; Gain=from.Gain; Damping=from.Damping; Detail=from.Detail;
+            Vibration=from.Vibration; Feel=from.Feel; MenuSpring=from.MenuSpring;
             Smoothing=from.Smoothing; PedalDeadzone=from.PedalDeadzone; Present=from.Present;
             InvertForces=from.InvertForces; PadIsWheel=from.PadIsWheel; RestartForce=from.RestartForce;
             foreach(var r in Rows){
@@ -1089,7 +1158,10 @@ namespace Turismo7
                 { "FfbInvert", InvertForces ? "1" : "0" },
                 { "FfbDamping", Damping.ToString(CultureInfo.InvariantCulture) },
                 { "FfbDetail", Detail.ToString(CultureInfo.InvariantCulture) },
+                { "FfbVibration", Vibration.ToString(CultureInfo.InvariantCulture) },
                 { "FfbSmoothing", Smoothing.ToString(CultureInfo.InvariantCulture) },
+                { "FfbFeel", Feel.ToString(CultureInfo.InvariantCulture) },
+                { "FfbMenuSpring", MenuSpring ? "1" : "0" },
                 { "PadIsWheel", PadIsWheel ? "1" : "0" },
                 { "FfbRestart", RestartForce ? "1" : "0" },
                 { "PedalDeadzone", PedalDeadzone.ToString(CultureInfo.InvariantCulture) },
@@ -1113,6 +1185,139 @@ namespace Turismo7
             }
             foreach (var pair in values) if (!written.Contains(pair.Key)) lines.Add(pair.Key + " = " + pair.Value);
             SaveLines(wheelPath, lines);
+        }
+    }
+
+    /// FEAT-RT-190: what each button does in GT7. The game keeps one button page for each kind of wheel in the record OPTION of
+    /// its save, but only once something on that page was changed; until then it uses its defaults. The save is only read.
+    class Gt7Buttons
+    {
+        // GT7's own numbers of the button pages (KEYASSIGN_DEVICE_*), in the order of Wheel.PresentNames. The GT DD Pro and the
+        // GT DD Extreme share a page. -1: not known (an RS50).
+        static readonly int[] Pages = { 10, 2, 5, 9, 9, 7, 11, -1, 8, 12, 4, 13 };
+
+        // GT7's numbers of the buttons. The paddles of a Thrustmaster have their own.
+        static readonly string[] Actions = { "Up", "Down", "Left", "Right", "Circle", "Cross", "Triangle", "Square", "L1", "R1", "L2", "R2", "L3", "R3", "L4", "R4", "Options",
+                                             "RightStickUp", "RightStickDown", "RightStickLeft", "RightStickRight" };
+        static readonly byte[] Buttons = { 1, 2, 3, 4, 9, 10, 11, 12, 0x18, 0x19, 0x1a, 0x1b, 0x1c, 0x1d, 0x1e, 0x1f, 0x63, 0x43, 0x44, 0x45, 0x46 };
+
+        static readonly Dictionary<int, string> Jobs = new Dictionary<int, string>
+        {
+            { 0, "Nothing" }, { 0x06, "Handbrake" }, { 0x07, "Reverse" }, { 0x08, "Nitrous/Overtake" }, { 0x09, "Gear Up" }, { 0x0a, "Gear Down" },
+            { 0x0f, "Look Back" }, { 0x10, "Horn" }, { 0x11, "Left Indicator" }, { 0x12, "Right Indicator" }, { 0x13, "Hazard Lights" },
+            { 0x14, "Flash High Beams" }, { 0x17, "Windscreen Wipers" }, { 0x19, "MFD Selection Left" }, { 0x1b, "MFD Selection Right" },
+            { 0x1c, "MFD Adjustment Up" }, { 0x1d, "MFD Adjustment Down" }, { 0x23, "Change View" }, { 0x26, "Look Left" }, { 0x27, "Look Right" },
+            { 0x28, "Show/Hide Ghost" }, { 0x2b, "Pause Menu" }
+        };
+
+        // The defaults as the pages show them: the job of each of Actions, from Up to Options. GT7 1.71 and 1.73 have the same ones.
+        // What is alike on all: circle handbrake, cross high beams, triangle reverse, square view, L1 and R1 the gears.
+        const string Alike = " 06 14 07 23 0a 09 ";
+        const string Look = "28 0f 26 27", Mfd = "1c 1d 19 1b";
+        static readonly Dictionary<int, string> Defaults = new Dictionary<int, string>
+        {
+            { 2, Look + Alike + "11 12 13 08 -- -- 2b" },   // G29, G923
+            { 11, Look + Alike + "11 12 13 08 -- -- 2b" },  // G PRO
+            { 4, Mfd + Alike + "0f 08 28 13 -- -- 2b" },    // T150
+            { 5, Mfd + Alike + "0f 08 28 13 -- -- 2b" },    // T300RS
+            { 7, Mfd + Alike + "11 12 0f 08 -- -- 2b" },    // CSL Elite
+            { 8, Look + Alike + "11 12 08 13 -- -- 2b" },   // T-GT
+            { 9, Look + Alike + "11 12 08 13 11 12 2b" },   // GT DD Pro, GT DD Extreme
+            { 13, Look + Alike + "11 12 08 13 -- -- 2b" }   // MOZA
+        };
+
+        const byte Pause = 0x2b, OptionsButton = 0x63;
+        const int First = 0x98, Empty = 8, Lists = 7, Controller = 6; // where the lists begin; places for a wheel and for the controllers before them
+
+        readonly string path;
+        DateTime stamp, looked;
+        Dictionary<int, Dictionary<byte, byte>> saved = new Dictionary<int, Dictionary<byte, byte>>();
+
+        public Gt7Buttons(string root) { path = Path.Combine(root, "user", "savedata", GameInfo.GT7.TitleId, "_sd", "gt7offline", "gt7save.bin"); }
+
+        /// The job of a button of ours with this wheel in "Game sees", as GT7 calls it; null: it is not on that wheel's page.
+        public string JobOf(int present, string action)
+        {
+            int page = present >= 0 && present < Pages.Length ? Pages[present] : -1, at = Array.IndexOf(Actions, action), job = -1;
+            if (at < 0) return null;
+            if (!Knows(present)) return "See its page in GT7";
+            Dictionary<byte, byte> own;
+            byte found;
+            string defaults;
+            if (saved.TryGetValue(page, out own))
+            {
+                if (own.TryGetValue(Buttons[at], out found)) job = found;
+                else if (action == "L1" && own.TryGetValue(0x4c, out found)) job = found;
+                else if (action == "R1" && own.TryGetValue(0x4d, out found)) job = found;
+            }
+            else if (Defaults.TryGetValue(page, out defaults))
+            {
+                var jobs = defaults.Split(' ');
+                if (at < jobs.Length && jobs[at] != "--") job = int.Parse(jobs[at], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+            }
+            if (job < 0) return null;
+            string name;
+            return Jobs.TryGetValue(job, out name) ? name : "See its page in GT7";
+        }
+
+        /// Whether the page's jobs are known: from the save, or its defaults.
+        public bool Knows(int present)
+        {
+            int page = present >= 0 && present < Pages.Length ? Pages[present] : -1;
+            LookAgain();
+            return page >= 0 && (saved.ContainsKey(page) || Defaults.ContainsKey(page));
+        }
+
+        // Reads the save again when the game has written it; looks at most once in two seconds.
+        void LookAgain()
+        {
+            var now = DateTime.UtcNow;
+            if (now >= looked && now - looked < TimeSpan.FromSeconds(2)) return;
+            looked = now;
+            try
+            {
+                var written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+                if (written == stamp) return;
+                saved = written == DateTime.MinValue ? new Dictionary<int, Dictionary<byte, byte>>() : Parse(Gt7SaveLayout.Options(path));
+                stamp = written;
+            }
+            catch (Exception e)
+            {
+                // Being written, or a save this launcher does not know: the defaults, and another look later.
+                if (!(e is IOException || e is InvalidDataException || e is UnauthorizedAccessException || e is System.Security.SecurityException)) throw;
+            }
+        }
+
+        /// The changed pages in the options: by page, each button's job. A list is its length, that many pairs (button, job) and
+        /// seven zeros; an empty one is eight zeros. The controllers have the first places, then every page has seven. The first of a
+        /// page's lists that has the Options button on "pause" is the one for races. Anything unexpected: nothing.
+        internal static Dictionary<int, Dictionary<byte, byte>> Parse(byte[] options)
+        {
+            var pages = new Dictionary<int, Dictionary<byte, byte>>();
+            if (options == null) return pages;
+            int at = First;
+            for (int place = 0; place < Controller + Lists * 14; ++place)
+            {
+                if (at + Empty > options.Length) return new Dictionary<int, Dictionary<byte, byte>>();
+                int pairs = options[at];
+                // A number on its own, no list: some places have one.
+                if (pairs != 0 && options.Skip(at + 1).Take(Empty - 1).All(b => b == 0)) pairs = 0;
+                int end = at + 1 + 2 * pairs;
+                if (end + Empty - 1 > options.Length || options.Skip(end).Take(Empty - 1).Any(b => b != 0)) return new Dictionary<int, Dictionary<byte, byte>>();
+                var list = new Dictionary<byte, byte>();
+                for (int i = 0; i < pairs; ++i)
+                {
+                    if (i > 0 && options[at + 1 + 2 * i] <= options[at - 1 + 2 * i]) return new Dictionary<int, Dictionary<byte, byte>>();
+                    list[options[at + 1 + 2 * i]] = options[at + 2 + 2 * i];
+                }
+                byte job;
+                bool race = list.TryGetValue(OptionsButton, out job) && job == Pause;
+                if (place == 1 && !race) return pages; // the controller's own list is always there: else this is another layout
+                int page = place < Controller ? -1 : (place - Controller) / Lists;
+                if (race && page > 0 && !pages.ContainsKey(page)) pages[page] = list;
+                at = end + Empty - 1;
+            }
+            return pages;
         }
     }
 }

@@ -707,10 +707,13 @@ namespace Turismo7
             row.Controls.Add(label);
             row.Controls.Add(language);
             panel.Controls.Add(row);
-            var note=Hint(state.Language=="pt-BR"?"O chinês requer uma edição do jogo com os textos nesse idioma.":
-                state.Language=="es-ES"?"El chino requiere una edición del juego con textos en ese idioma.":
-                "Chinese requires a game edition that includes Chinese text.");
-            Action showNote=delegate { note.Visible=language.SelectedIndex==10 || language.SelectedIndex==11; };
+            var note=Hint("");
+            Action showNote=delegate {
+                var hint=Gt7Languages.Hint(language.SelectedIndex.ToString());
+                note.Visible=hint!=null;
+                note.Text=hint==null?"":state.Language=="pt-BR"?"GT7 EUA 1.73 · Selecione o idioma e refaça a configuração do jogo. Os textos precisam estar nos dados instalados.":
+                    state.Language=="es-ES"?"GT7 EE. UU. 1.73 · Selecciona el idioma y vuelve a preparar el juego. Requiere los textos instalados.":hint;
+            };
             language.SelectedIndexChanged+=delegate { showNote(); };
             panel.Controls.Add(note);
             showNote();
@@ -1334,6 +1337,13 @@ namespace Turismo7
                 Checked=ReadIntSetting("GPU","t7_single_queue",0)==1};
             safe.CheckedChanged+=delegate { WriteSetting("GPU","t7_single_queue",safe.Checked?1:0); };
             extras.Controls.Add(safe);
+            // FEAT-RT-354: use the existing graphics page. Keep single recording as the default.
+            var threads=new CheckBox{Name="T7Recorders",AutoSize=true,ForeColor=Color.White,
+                Text=txt("Multithreaded rendering","Renderização multithread","Renderizado multihilo")+" · NVIDIA (experimental)",
+                Checked=ReadIntSetting("GPU","t7_recorders",1)==3};
+            threads.CheckedChanged+=delegate {WriteSetting("GPU","t7_recorders",threads.Checked?3:1);};
+            extras.Controls.Add(threads);
+            extras.Controls.Add(Hint(txt("Monitor only. More than 6 CPU cores recommended.","Somente monitor. Recomendado para CPUs com mais de 6 núcleos.","Solo monitor. Se recomiendan más de 6 núcleos.")));
             box.Controls.Add(ProfileButton(3,Translate));
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
             var importImage=new Button{Text=LocalText("Import","Importar"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
@@ -2021,6 +2031,7 @@ namespace Turismo7
                 Gt7Update173.VerifyOutput(File.ReadAllBytes(convertedExe), File.ReadAllBytes(Path.Combine(work, "eboot.elf")), profile173, conversionHash);
                 Directory.CreateDirectory(Path.Combine(info.OwnFolder(root, "data"), "gt7offline"));
                 Log("Verified the GT7 1.73 Offline mode patch on the converted executable.");
+                Gt7Languages.Prepare(convertedExe,Convert.ToString(GameSetting(root,"General","system_language")),line=>Log(line));
             }
             GameExe.PrepareGt7(convertedExe, layout.Get("sce_sys\\icon0.png"));
             Log("Prepared " + info.ExeName + " with the game's icon.");
@@ -2078,12 +2089,7 @@ namespace Turismo7
         }
 
 
-        bool Installed173()
-        {
-            if (!File.Exists(OfflineStampPath)) return false;
-            string stamp = File.ReadAllText(OfflineStampPath).Trim();
-            return stamp == Gt7Update173.Stamp || stamp.StartsWith(Gt7Update173.Stamp + "-names171", StringComparison.Ordinal);
-        }
+        bool Installed173() { return Gt7Update173.Installed(root); }
 
         string OfflinePatchPath { get { return Path.Combine(root, "patches", GameLayout.TitleId + ".xml"); } }
 
@@ -2548,6 +2554,10 @@ namespace Turismo7
                     // chosen: nothing is set, so an RTY_SYSTEM_LANGUAGE set by hand still applies.
                     GameLocale(start,GameSetting(root,"General","system_language"));
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"GT7 system_language="+start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]);
+                    if(ReadIntSetting("GPU","t7_recorders",1)==3 && !start.EnvironmentVariables.ContainsKey("SHADGT_RECORDERS")) {
+                        var gpu354=PreviewAdapter(root);
+                        if(gpu354!=null && gpu354.VendorId==0x10de) start.EnvironmentVariables["SHADGT_RECORDERS"]="3";
+                    }
                     if(ReadIntSetting("GPU","t7_single_queue",0)==1) {
                         start.EnvironmentVariables["SHADGT_ASYNC_COMPUTE"]="0";
                         start.EnvironmentVariables["SHADGT_VR_PARTICLE_QUEUE"]="0";
@@ -2584,7 +2594,7 @@ namespace Turismo7
                         Directory.CreateDirectory(folder);
                         session=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".csv");
                         sessionOptions="Turismo7 "+LauncherVersion.Semantic+"  /  "+"Graphics+ "+PlusName(ReadIntSetting("GPU","t7plus_profile",0))+"  /  "+ReadStringSetting("GPU","native_resolution","auto")+Environment.NewLine+string.Join(Environment.NewLine,start.EnvironmentVariables.Keys.Cast<string>()
-                            .Where(k=>new[]{"SHADGT_ASYNC_COMPUTE","SHADGT_VR_PARTICLE_QUEUE","TURISMO7_AA_MODE","TURISMO7_FILTER","SHADGT_TEXTURE_LOD_BIAS","TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_SHADOW_RANGE","SHADGT_GT7_NO_SPECTATORS","SHADGT_GT7_WET_MIRROR_SMOOTH","SHADGT_GT7_WET_MIRROR_STEPS","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
+                            .Where(k=>new[]{"SHADGT_RECORDERS","SHADGT_ASYNC_COMPUTE","SHADGT_VR_PARTICLE_QUEUE","TURISMO7_AA_MODE","TURISMO7_FILTER","SHADGT_TEXTURE_LOD_BIAS","TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_SHADOW_RANGE","SHADGT_GT7_NO_SPECTATORS","SHADGT_GT7_WET_MIRROR_SMOOTH","SHADGT_GT7_WET_MIRROR_STEPS","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
                             .OrderBy(k=>k).Select(k=>k+" = "+start.EnvironmentVariables[k]));
                         start.EnvironmentVariables["TURISMO7_FRAME_REPORT"]=session;
                     } catch(Exception ex) { session=null; audit.Record("benchmark="+ex.Message); }

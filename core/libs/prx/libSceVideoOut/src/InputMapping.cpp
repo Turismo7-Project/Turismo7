@@ -43,6 +43,8 @@ constexpr auto actions = std::array{
     InputAction{"R2", Pad::InputControl::Button, Pad::PadButton::R2},
     InputAction{"L3", Pad::InputControl::Button, Pad::PadButton::L3},
     InputAction{"R3", Pad::InputControl::Button, Pad::PadButton::R3},
+    InputAction{"L4", Pad::InputControl::Button, Pad::PadButton::L4},
+    InputAction{"R4", Pad::InputControl::Button, Pad::PadButton::R4},
     InputAction{"Options", Pad::InputControl::Button, Pad::PadButton::Options},
     InputAction{"Up", Pad::InputControl::Button, Pad::PadButton::Up},
     InputAction{"Right", Pad::InputControl::Button, Pad::PadButton::Right},

@@ -2,6 +2,9 @@
 
 #include <cstdlib>
 #include <limits>
+#ifdef RYGT_RUNTIME_TURNS
+#include <atomic>
+#endif
 
 #ifdef _WIN32
 #include <windows.h>
@@ -240,6 +243,22 @@ std::uint64_t RemainingMicros(std::uint64_t deadlineNanos) {
     const std::uint64_t now = NowNanos();
     return deadlineNanos > now ? (deadlineNanos - now) / 1000ULL : 0;
 }
+
+#ifdef RYGT_RUNTIME_TURNS
+bool TestTurn(std::uint32_t stage) {
+    static std::atomic<const std::atomic<std::uint32_t>*> found{nullptr};
+    static std::atomic<std::uint32_t> looks{0};
+    const auto* now = found.load(std::memory_order_acquire);
+    if (now == nullptr) {
+        if ((looks.fetch_add(1, std::memory_order_relaxed) & 1023) != 0) return false;
+        const HMODULE renderer = GetModuleHandleA("libSceVideoOut.prx");
+        const auto ask = renderer ? reinterpret_cast<const std::atomic<std::uint32_t>* (*)()>(reinterpret_cast<void*>(GetProcAddress(renderer, "RytySlowStage"))) : nullptr;
+        if (ask == nullptr) return false;
+        found.store(now = ask(), std::memory_order_release);
+    }
+    return now->load(std::memory_order_relaxed) == stage;
+}
+#endif
 
 void SleepUntil(std::uint64_t deadlineNanos) {
 #ifdef _WIN32

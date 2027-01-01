@@ -1,10 +1,23 @@
 // REFACTOR-SGT-308: NativeRenderer's command lists, rendering passes, barriers and GPU timing, moved from vk_rasterizer_native.cpp.
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cstring>
+#include <mutex>
+#include <source_location>
+#include <string>
 #include <unordered_map>
 #include <atomic>
+#include <fmt/format.h>
 
 #include "ryty_gpu/ryty_vr.h"
 #include "ryty_gpu/ryty_vr_ab.h"
 #include "common/read_once.h"
+#ifdef RYGT_REPLAY
+#include "ryty_gpu/ryty_replay_record.h"
+#endif
+#include "video_core/renderer_vulkan/pass_ends.h"
+#include "video_core/renderer_vulkan/pass_fold.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_native_internal.h"
 
 namespace Vulkan {
@@ -119,11 +132,12 @@ void NativeRenderer::AcquireList(Stream& s) {
 }
 
 void NativeRenderer::BeginAhead() {
-    static const bool reuse = [] {
+    READ_ONCE(bool, reuse_once);
+    const bool reuse = reuse_once([] {
         const char* value = std::getenv("SHADGT_NATIVE_REUSE");
         return !(value && value[0] == '0');
-    }();
-    const bool intel = r.instance.IsIntel(), parallel = ParallelRecordingRequested();
+    });
+    const bool intel = r.instance.Intel().list, parallel = ParallelRecordingRequested();
     const bool worker = Scheduler::ThreadRing() != nullptr;
     if (!reuse || intel || parallel || worker) return;
     std::scoped_lock lock{mutex};
@@ -143,8 +157,8 @@ CmdBuf NativeRenderer::CmdOf(Native::Rhi::CommandList& list) const {
 
 NativeRenderer::Stream& NativeRenderer::Begin() {
     Native::OrderedTiming::Scope ordered_timing{Native::OrderedTiming::Begin}; // DIAG-SGT-023
-    if (in_async) {
-        return BeginAsync(); // FEAT-GT7-300
+    if (in_async | (Ctx().section != nullptr)) {
+        return BeginAside(); // FEAT-GT7-300, PERF-SGT-516
     }
     // DLSS-GT7-001: work other than a HUD draw of the open batch runs after the batch.
     if (temporal.hud_batch_open && !temporal.display_draw_now) {
@@ -158,7 +172,7 @@ NativeRenderer::Stream& NativeRenderer::Begin() {
     s.upload_incarnation=s.upload_incarnation && s.upload_incarnation!=UINT64_MAX ? s.upload_incarnation+1 : 0;
     UploadMemoFor(this).Clear(); // new list: old upload-buffer bindings cannot be reused
     if (Ctx().snapshot_upload_memo) Ctx().snapshot_upload_memo->Clear();
-    if (r.instance.IsIntel()) {
+    if (r.instance.Intel().list) {
         // FIX-188: Intel Arc (#65) records into the scheduler's own command buffer.
         r.scheduler.EndRendering();
         const vk::CommandBuffer direct = r.scheduler.DirectCommandBuffer();
@@ -188,6 +202,19 @@ NativeRenderer::Stream& NativeRenderer::Begin() {
     s.run_queue = ~0u; // PERF-SGT-245
     s.run_texels.Clear(); // PERF-GT7-057
     GpuTimeBegin(s); // DIAG-GT7-001: the first segment is the wait for earlier GPU work
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN) // DIAG-SGT-522: more for the card
+    if (static const u64 more = u64(ReplayTest::SlowBy(ReplayTest::Stage::Card) * 1024) * 1024; more != 0) {
+        static const auto scratch = device->CreateBuffer({.size = more, .usage = Native::Rhi::BufferUsageTransferDst, .memory = Native::Rhi::MemoryKind::DeviceLocal, .name = "replay slow"});
+        if (scratch) {
+            s.cmd.fillBuffer(vk::Buffer{Handle<VkBuffer_T>(scratch->NativeHandle())}, 0, more, 0);
+            const vk::MemoryBarrier2 done{.srcStageMask = vk::PipelineStageFlagBits2::eAllTransfer,
+                                          .srcAccessMask = vk::AccessFlagBits2::eTransferWrite,
+                                          .dstStageMask = vk::PipelineStageFlagBits2::eAllCommands,
+                                          .dstAccessMask = vk::AccessFlagBits2::eMemoryRead | vk::AccessFlagBits2::eMemoryWrite};
+            s.cmd.pipelineBarrier2(vk::DependencyInfo{.memoryBarrierCount = 1, .pMemoryBarriers = &done});
+        }
+    }
+#endif
     ++s.serial;        // OPT-015
     ForgetBindings(s); // OPT-014
     s.full_barrier_mark = ~u64{0}; // PERF-SGT-447: a list's first full barrier is always recorded
@@ -207,6 +234,7 @@ bool NativeRenderer::LearnInplaceRange(VAddr address, u64 size, const char* what
     // With `mutex` held (the recorder: GridScratch, BindBuffers).
     if (!CullingRangeToLearn(address, size)) return false;
     if (!Common::LearnInplace(address, address + size)) return false;
+    CloseHeldWritebacks(); // PERF-GT7-833: a held one goes back out of its region before that is gone
     const u32 dropped = DropRegionsOver(address, size);
     ++buffer_generation;      // OPT-003: memos bound through a dropped region look again
     ++buffer_hard_generation; // PERF-GT7-047
@@ -407,10 +435,10 @@ std::optional<std::pair<vk::Buffer, u64>> NativeRenderer::GridScratch(const Shad
 }
 
 bool NativeRenderer::GpuTimeOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
-#ifdef RYGT_VR_DEV
-        const char* env = std::getenv("SHADGT_DIAG_GPU_TIME"); // the VR test build too
+#if defined(RYGT_VR_DEV) || defined(RYGT_REPLAY)
+        const char* env = std::getenv("SHADGT_DIAG_GPU_TIME"); // the VR test build too, and the replay
 #else
         const char* env = Common::DiagEnv("SHADGT_DIAG_GPU_TIME");
 #endif
@@ -512,9 +540,23 @@ void NativeRenderer::GpuTimeCollect() {
         if (result == vk::Result::eNotReady) {
             break; // the GPU has not run it yet (later lists come after it)
         }
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN) // DIAG-SGT-522: how long the card has worked
+        if (result == vk::Result::eSuccess && t.used >= 2) {
+            auto& its = ReplayRecord::g_card_time[t.compute ? 1 : 0];
+            const u64 from = stamps[0], to = stamps[t.used - 1];
+            std::scoped_lock lock{ReplayRecord::g_card_time_mutex};
+            if (its.first == 0) its.first = from, its.last = from;
+            if (from > its.last) its.gaps.push_back(float(double(from - its.last) * period_ms));
+            its.busy_ms += double(to - std::max(from, std::min(its.last, to))) * period_ms;
+            its.last = std::max(its.last, to), its.window_ms = double(its.last - its.first) * period_ms, ++its.lists;
+        }
+#endif
         if (result == vk::Result::eSuccess && t.compute) { // DIAG-GT7-819
             static u64 from = 0;
             if (t.frame >= from + 600) from = t.frame;
+#ifdef RYGT_REPLAY
+            if (ReplayQuiet()) from = t.frame; // DIAG-SGT-522: the pictures of a flight
+#endif
             for (u32 i = 0; t.frame >= 100 && t.frame < from + 3 && i + 1 < t.used && i < t.segments.size(); ++i) {
                 const GpuSegment& g = t.segments[i];
                 std::fprintf(stderr, "[ga] f%llu %.4f %.4f | %u>%u | %u cs %llx x%llu |%s\n", (unsigned long long)t.frame,
@@ -547,7 +589,11 @@ void NativeRenderer::GpuTimeCollect() {
                             t.frame, double(stamps[0]) * period_ms, double(stamps[t.used - 1]) * period_ms,
                             t.cpu_s * 1000.0, t.cpu_end_s * 1000.0, gap_ms, cpu_gap_ms, draws, dispatches, width);
             }
-            if (t.frame >= gpu_time_first_frame + 3 && t.frame < gpu_time_first_frame + 5) { // DIAG-GT7-749
+            bool list_it = t.frame >= gpu_time_first_frame + 3 && t.frame < gpu_time_first_frame + 5;
+#ifdef RYGT_REPLAY
+            list_it = ReplayQuiet(); // DIAG-SGT-522: the pictures of a flight
+#endif
+            if (list_it) { // DIAG-GT7-749
                 static const bool on = std::getenv("SHADGT_DIAG_GPU_FRAME") != nullptr;
                 for (u32 i = 0; on && i + 1 < t.used && i < t.segments.size(); ++i) {
                     const GpuSegment& g = t.segments[i];
@@ -664,7 +710,7 @@ void NativeRenderer::GpuTimeCollect() {
 }
 
 bool NativeRenderer::LdsBatchOn() {
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] { const char* p = std::getenv("SHADGT_NATIVE_LDS_BATCH");
                                 return !(p && p[0] == '0'); });
     return on;
@@ -949,8 +995,14 @@ void NativeRenderer::EndRendering(u32 reason, [[maybe_unused]] std::source_locat
         return;
     }
     if (Ctx().stream.rendering) {
+#ifdef RYGT_VR_DEV
+        PassEnds::Ended(Ctx().stream.render, Ctx().stream.hud, where);
+#endif
         Ctx().stream.cmd.endRendering();
         Ctx().stream.rendering = false;
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+        ReplayPassEnded(); // DIAG-SGT-522
+#endif
     }
     HoldOpenFeedback(Ctx().stream); // PERF-GT7-426
     // FIX-GT7-447: not into the compute queue's list (PERF-GT7-318): the graphics list, which counted, would never copy
@@ -960,10 +1012,200 @@ void NativeRenderer::EndRendering(u32 reason, [[maybe_unused]] std::source_locat
     }
 }
 
+bool NativeRenderer::EyesPassOpen() const noexcept {
+    const Stream& s = Ctx().stream;
+    return s.rendering && !s.hud && PassFold::OfEyes(s.render);
+}
+
 #ifdef RYGT_VR_DEV
 namespace RytyVr {
 bool DevWord(const char* word);
 }
+
+namespace PassEnds {
+namespace {
+struct Cause {
+    const char* file = nullptr;
+    u32 line = 0;
+    const char* why = nullptr;
+    bool operator==(const Cause& other) const noexcept {
+        return line == other.line && why == other.why && (file == other.file || (file && other.file && std::strcmp(file, other.file) == 0));
+    }
+};
+struct Row {
+    Cause cause;
+    u64 count = 0;
+};
+/// How often each cause was there; the few that find no place are counted together.
+struct Table {
+    std::array<Row, 40> rows{};
+    u32 used = 0;
+    u64 all = 0, others = 0;
+    void Add(const Cause& cause) noexcept {
+        ++all;
+        for (u32 i = 0; i < used; ++i) {
+            if (rows[i].cause == cause) {
+                ++rows[i].count;
+                return;
+            }
+        }
+        if (used < rows.size()) rows[used++] = {cause, 1};
+        else ++others;
+    }
+    std::string Text(double pictures) const {
+        auto sorted = rows;
+        std::sort(sorted.begin(), sorted.begin() + used, [](const Row& a, const Row& b) { return a.count > b.count; });
+        std::string text;
+        u64 rest = others;
+        for (u32 i = 0; i < used; ++i) {
+            const Row& row = sorted[i];
+            if (i >= 14 || double(row.count) / pictures < 0.05) {
+                rest += row.count;
+                continue;
+            }
+            std::string_view file = row.cause.file ? row.cause.file : "?";
+            if (const auto slash = file.find_last_of("/\\"); slash != file.npos) file.remove_prefix(slash + 1);
+            if (file.starts_with("vk_rasterizer_")) file.remove_prefix(14);
+            if (file.ends_with(".cpp")) file.remove_suffix(4);
+            text += fmt::format("{} {}:{} {:.1f}", row.cause.why ? fmt::format(" {},", row.cause.why) : "", file, row.cause.line, double(row.count) / pictures);
+            text += ';';
+        }
+        return text + fmt::format(" other {:.1f}", double(rest) / pictures);
+    }
+};
+struct Side {
+    u64 pictures = 0, begun = 0, idle = 0, idle_cuts = 0, waits = 0, came = 0;
+    Table cuts, lists;
+    std::array<u64, 6> gaps{}; ///< from the idle hook that cut the eyes' pass to the next job, by Limits
+};
+constexpr std::array<u32, 5> Limits{10, 20, 50, 100, 250}; // us
+
+thread_local const char* t_because = nullptr;
+thread_local Cause t_sending{};
+thread_local bool t_sends = false;
+
+// (The recorder, and the decoder while it has the recorder's caches: never at once, but nothing here proves it.)
+std::mutex g_mutex;
+std::array<Side, 2> g_sides{};
+RenderState g_ended{};
+Cause g_cause{};
+bool g_pending = false;       ///< the eyes' pass ended, and no other pass has begun since
+bool g_idle_cut = false;      ///< the idle hook ended it
+u64 g_frame = ~u64{0};
+std::chrono::steady_clock::time_point g_idle_at{};
+std::chrono::steady_clock::time_point g_told = std::chrono::steady_clock::now();
+
+/// By turns with whatever letter RYGT_VR_AB has just now.
+Side& Now() noexcept {
+    return g_sides[RytyVr::Ab::Side(RytyVr::Ab::g_what.load(std::memory_order_relaxed))];
+}
+
+/// Whether draws of `b` go into the pictures of `a`, or of a part of them, or the other way round.
+bool SamePictures(const RenderState& a, const RenderState& b) noexcept {
+    const auto &da = a.depth_stencil_attachment, &db = b.depth_stencil_attachment;
+    if (a.width != b.width || a.height != b.height || a.num_layers != b.num_layers || da.has_depth != db.has_depth ||
+        (da.has_depth && da.image_view != db.image_view)) {
+        return false;
+    }
+    for (u32 i = 0; i < std::min(a.num_color_attachments, b.num_color_attachments); ++i) {
+        const auto one = a.color_attachments[i].image_view, two = b.color_attachments[i].image_view;
+        if (one && two && one != two) return false;
+    }
+    return true;
+}
+
+void Tell() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - g_told < std::chrono::seconds{10}) return;
+    g_told = now;
+    for (const u32 which : {1u, 0u}) {
+        const Side& s = g_sides[which];
+        if (s.pictures == 0) continue;
+        const double n = double(s.pictures);
+        const std::string text = fmt::format(
+            "[ends] DIAG-GT7-1176, {} side, {} pictures: eye passes begun a picture {:.1f}, of them again into the same pictures {:.1f}, the one before ended by:{}. "
+            "Lists sent a picture {:.1f}, by:{}. Queue empty a picture {:.1f}, the eyes' pass cut for it {:.1f}; the next job came within 10 us {:.1f}, 20 {:.1f}, 50 {:.1f}, 100 {:.1f}, 250 {:.1f}, later {:.1f}. "
+            "Waited before that {:.1f}, a job came in time {:.1f}\n",
+            which ? "new" : "old", s.pictures, double(s.begun) / n, double(s.cuts.all) / n, s.cuts.Text(n), double(s.lists.all) / n, s.lists.Text(n),
+            double(s.idle) / n, double(s.idle_cuts) / n, double(s.gaps[0]) / n, double(s.gaps[1]) / n, double(s.gaps[2]) / n, double(s.gaps[3]) / n, double(s.gaps[4]) / n,
+            double(s.gaps[5]) / n, double(s.waits) / n, double(s.came) / n);
+        std::fputs(text.c_str(), stderr);
+    }
+    g_sides = {};
+}
+} // namespace
+
+void Because(const char* why) noexcept {
+    t_because = why;
+}
+
+void BecauseOfSignal(bool readbacks, bool address_pending, bool held, bool spun, bool not_held, bool end_of_pipe) noexcept {
+    t_because = readbacks         ? "signal with readbacks"
+                : held            ? "signal, slow pictures"
+                : not_held        ? "signal not held"
+                : address_pending ? "signal, its label is pending"
+                : spun            ? "signal the game spins on"
+                : end_of_pipe     ? "end of pipe"
+                                  : "signal";
+}
+
+void Sending(const std::source_location& where) noexcept {
+    t_sending = {where.file_name(), where.line(), std::exchange(t_because, nullptr)};
+    t_sends = true;
+    std::scoped_lock lock{g_mutex};
+    Now().lists.Add(t_sending);
+}
+
+void Sent() noexcept {
+    t_sends = false;
+}
+
+void Ended(const RenderState& state, bool hud, const std::source_location& where) noexcept {
+    if (hud || !PassFold::OfEyes(state) || Scheduler::ThreadRing()) return;
+    std::scoped_lock lock{g_mutex};
+    g_ended = state;
+    g_cause = t_sends ? t_sending : Cause{where.file_name(), where.line(), nullptr};
+    g_pending = true;
+    if (t_sends && t_sending.why && std::string_view{t_sending.why}.starts_with(QueueEmpty)) /* another file's words: another address */ g_idle_cut = true;
+}
+
+void Began(const RenderState& state, bool hud, u64 frame) noexcept {
+    if (hud || Scheduler::ThreadRing()) return;
+    std::scoped_lock lock{g_mutex};
+    const bool pending = std::exchange(g_pending, false);
+    if (!PassFold::OfEyes(state)) return;
+    if (frame != g_frame) {
+        Tell();
+        g_frame = frame;
+        ++Now().pictures;
+    }
+    Side& s = Now();
+    ++s.begun;
+    if (pending && SamePictures(g_ended, state)) s.cuts.Add(g_cause);
+}
+
+void Idle() noexcept {
+    const auto now = std::chrono::steady_clock::now();
+    std::scoped_lock lock{g_mutex};
+    ++Now().idle;
+    if (!g_idle_cut) g_idle_at = now; // (a cut not answered yet keeps its time)
+}
+
+void Work() noexcept {
+    std::scoped_lock lock{g_mutex};
+    if (!std::exchange(g_idle_cut, false)) return;
+    const auto us = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - g_idle_at).count();
+    Side& s = Now();
+    ++s.idle_cuts;
+    ++s.gaps[std::ranges::find_if(Limits, [us](u32 limit) { return us < s64{limit}; }) - Limits.begin()];
+}
+
+void Waited(bool came) noexcept {
+    std::scoped_lock lock{g_mutex};
+    ++Now().waits;
+    Now().came += came;
+}
+} // namespace PassEnds
 #endif
 
 namespace {
@@ -979,7 +1221,7 @@ bool NativeRenderer::OcclusionPredicationOn() {
     // FIX-SGT-314: SHADGT_OCCLUSION_PREDICATION=0 draws every predicated draw, as before.
     // FIX-SGT-357: off by default on AMD GPUs, where it lost the GPU in GT7 races (RyGT #273,
     // RX 9060 XT); =1 turns it on there.
-    static constinit Common::ReadOnce<bool> on_once;
+    READ_ONCE(bool, on_once);
     const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_OCCLUSION_PREDICATION");
         if (env && *env) {
@@ -1196,6 +1438,9 @@ void NativeRenderer::BeginRendering(const RenderState& state) {
         return;
     }
     EndRendering();
+#ifdef RYGT_VR_DEV
+    PassEnds::Began(state, s.hud, frame);
+#endif
     // As Scheduler::BeginRendering.
     std::array<vk::RenderingAttachmentInfo, 8> colors;
     for (u32 i = 0; i < state.num_color_attachments; ++i) {
@@ -1228,6 +1473,9 @@ void NativeRenderer::BeginRendering(const RenderState& state) {
                                          vk::ClearDepthStencilValue{.stencil = db.clear_value[1]}},
     };
     AttachSmoothMirror(state, colors[0], depth, stencil); // FEAT-SGT-511
+#ifdef RYGT_REPLAY
+    ReplayRecord::Flight::CountPass(state.width, state.height); // DIAG-SGT-522
+#endif
     const auto rates = RytyVr::PassRates(state.width, state.height, state.num_layers, db.has_depth && !state.full_detail, state.full_detail == 2); // FEAT-GT7-300
     s.cmd.beginRendering(vk::RenderingInfo{
         .pNext = rates ? &*rates : nullptr,
@@ -1289,6 +1537,9 @@ void NativeRenderer::HoldOpenFeedback(Stream& s) {
 void NativeRenderer::ReleaseFeedbackHold(Stream& s) {
     if (s.fb_open) {
         if (s.rendering) {
+#ifdef RYGT_VR_DEV
+            PassEnds::Ended(s.render, s.hud, std::source_location::current());
+#endif
             s.cmd.endRendering();
             s.rendering = false;
         }
@@ -1409,10 +1660,11 @@ void NativeRenderer::GlobalBarrierWith(std::span<const vk::ImageMemoryBarrier2> 
 // recorded since the last full one: compute and copies wait for compute and copies. What was noted as written
 // stays noted, so the next draw asks for a full barrier, whose first scope takes in all of them.
 bool NativeRenderer::ComputeBarrier(Stream& s, bool recorded) {
-    static const bool on = [] {
+    READ_ONCE(bool, on_once);
+    const bool on = on_once([] {
         const char* env = std::getenv("SHADGT_COMPUTE_BARRIERS");
         return env && env[0] == '1';
-    }();
+    });
     if (!on || recorded || s.commands == 0 || s.run_commands != s.commands ||
         s.run_serial != s.resource_recording_serial || s.rendering || s.fb_held || !writebacks.empty() ||
         !s.attach_dirty.entries.empty()) {

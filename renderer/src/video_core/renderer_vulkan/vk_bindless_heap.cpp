@@ -149,16 +149,20 @@ BindlessHeap::BindlessHeap(vk::Device device_) : device{device_} {
 }
 
 BindlessHeap* BindlessHeap::Get(vk::Device device) {
+    static constinit std::atomic<BindlessHeap*> made{}; // lives as long as the device (the process)
+    if (BindlessHeap* const heap = made.load(std::memory_order_acquire)) [[likely]] {
+        return heap; // PERF-SGT-577: several times a draw; call_once asked the system each time
+    }
     if (!Common::BindlessOn()) {
         return nullptr;
     }
     static std::once_flag once;
-    static BindlessHeap* heap = nullptr; // lives as long as the device (the process)
     std::call_once(once, [&] {
-        heap = new BindlessHeap(device);
+        auto* const heap = new BindlessHeap(device);
         Native::DeadHandles::enabled.store(true, std::memory_order_release);
+        made.store(heap, std::memory_order_release);
     });
-    return heap;
+    return made.load(std::memory_order_acquire);
 }
 
 vk::PipelineLayout BindlessHeap::GraphicsLayout(const vk::PipelineLayoutCreateInfo& info) {
@@ -447,6 +451,36 @@ bool BindlessHeap::KeptWindows(vk::Buffer buffer, u64 bytes, std::span<u32> slot
         offset += WindowStride;
     }
     return true;
+}
+
+u32 BindlessHeap::OwnSlot(Kind kind, u64 handle) {
+    if (handle == 0 || (kind != Sampled && kind != Storage && kind != Buffer)) return 0;
+    std::scoped_lock lock{mutex};
+    // As KeptWindow: no retiring slot is looked at, for only the recorder knows the ticks. Its owner stays 0 (Drop, FreeOwn).
+    const u32 slot = Allocate(kind, 0, [](u64) { return false; });
+    if (slot == 0) {
+        ++stats.full;
+        return 0;
+    }
+    const vk::DescriptorImageInfo image{.imageView = vk::ImageView{reinterpret_cast<VkImageView>(handle)},
+                                        .imageLayout = vk::ImageLayout::eGeneral};
+    const vk::DescriptorBufferInfo buffer{vk::Buffer{reinterpret_cast<VkBuffer>(handle)}, 0, VK_WHOLE_SIZE};
+    vk::WriteDescriptorSet write{.dstSet = set,
+                                 .dstBinding = u32(kind),
+                                 .dstArrayElement = slot,
+                                 .descriptorCount = 1,
+                                 .descriptorType = Types[kind]};
+    if (kind == Buffer) write.pBufferInfo = &buffer;
+    else write.pImageInfo = &image;
+    device.updateDescriptorSets(1u, &write, 0, nullptr);
+    ++stats.written;
+    return slot;
+}
+
+void BindlessHeap::FreeOwn(Kind kind, u32 slot) {
+    if (slot == 0) return;
+    std::scoped_lock lock{mutex};
+    free[kind].push_back(slot);
 }
 
 BindlessHeap::Stats BindlessHeap::TakeStats() {

@@ -2,6 +2,7 @@
 #include "common/bindless_switch.h"
 #include "video_core/shader_store_prune.h"
 #include "video_core/renderer_vulkan/vk_pipeline_cache_internal.h"
+#include "video_core/renderer_vulkan/memory_log.h"
 
 namespace Vulkan {
 
@@ -253,9 +254,10 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         liverpool->on_command_buffer_start = [this] { ReadAheadAtBufferStart(); };
     }
     PipelineUses::Preload(); // FIX-SGT-192: the use counts are read here, not by a draw
+    MemoryLog::Start(); // DIAG-SGT-596
     // FIX-SGT-289 (RyGT #220): no relaxed float by default on NVIDIA drivers 600+ (black GT7 tyres).
     Shader::relaxed_float_default.store(
-        !(instance.GetVendorID() == 0x10DE && ((instance.GetDriverVersion() >> 22) & 0x3ff) >= 600),
+        !(instance.IsNvidiaDriver() && ((instance.GetDriverVersion() >> 22) & 0x3ff) >= 600),
         std::memory_order_relaxed);
     LOG_INFO(Render_Vulkan, "FIX-SGT-289: relaxed float {}", Shader::RelaxedFloat() ? "on" : "off");
     Shader::joined_mad_default.store(VideoCore::CurrentTitleDefaults().joined_mad &&
@@ -263,6 +265,10 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
                                      std::memory_order_relaxed);
     LOG_INFO(Render_Vulkan, "PERF-GT7-318: bindless {}, joined multiply-adds {}", Common::BindlessOn() ? "on" : "off",
              Shader::JoinedMad() ? "on" : "off");
+    Shader::joined_pixel_math_default.store(VideoCore::CurrentTitleDefaults().joined_pixel_math &&
+                                                instance.GetVendorID() == 0x10DE,
+                                            std::memory_order_relaxed);
+    LOG_INFO(Render_Vulkan, "PERF-SGT-548: joined pixel shader maths {}", Shader::JoinedPixelMath() ? "on" : "off");
     const auto& vk12_props = instance.GetVk12Properties();
     profile = Shader::Profile{
         .max_viewport_width = instance.GetMaxViewportWidth(),
@@ -356,6 +362,9 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
                         !Common::DiagEnv("SHADGT_DIAG_NO_MANUAL_INTERP")) ||
                        (instance.IsAmdShaderExplicitVertexParameterSupported() &&
                         instance.IsAmdLegacyShaderCompiler()) ||
+                       // FIX-SGT-564: Intel Arc: without it a Tokyo road at night was speckled
+                       // with its own shadow (seen on an RTX 4070 taken for an Arc B580).
+                       (instance.IsFragmentShaderBarycentricSupported() && instance.IsIntel()) ||
                        AmdManualInterpByDefault(); // FIX-SGT-145
             }(),
         // PERF-SGT-151: only on AMD's older compiler (AMD-315's cause, V_INTERP_MOV making its
@@ -364,25 +373,29 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
             [&] {
                 const char* env = std::getenv("SHADGT_MANUAL_INTERP_ALL");
                 return !(env && env[0] == '1') &&
-                       ((instance.IsAmdShaderExplicitVertexParameterSupported() &&
-                         instance.IsAmdLegacyShaderCompiler()) ||
-                        Shader::InterpByAttribute()); // PERF-SGT-264
+                       instance.IsAmdShaderExplicitVertexParameterSupported() &&
+                       instance.IsAmdLegacyShaderCompiler();
             }(),
+        // PERF-SGT-547: NVIDIA only: not tried on AMD's KHR path, where FIX-SGT-145's cause
+        // is not known.
+        .gpu_interpolation = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary &&
+                             Shader::InterpByAttribute(),
+        .snap_whole_inputs = NoVertexInputReads(), // FIX-SGT-552
         // FIX-SGT-139: GCN code leaves out the shared memory barriers of a 64-thread workgroup,
         // one wave there. RX 7000/9000 on AMD's driver (LLPC) need them too, though their compute
         // runs 64 wide (RyGT #92: GT7 sky flicker on an RX 9050, gone with them); so do they on
         // RADV (FIX-SGT-410). FEAT-SGT-541: on for every GPU, as in driveclub-recomp: a compiler may
-        // reorder the accesses on any of them. (Intel gets memory barriers only: EmitBarrier.)
+        // reorder the accesses on any of them.
         // SHADGT_LDS_BARRIERS=0: off; part of the store key.
         .needs_lds_barriers =
             [] {
                 const char* env = std::getenv("SHADGT_LDS_BARRIERS");
                 return !(env && *env) || env[0] == '1';
             }(),
-        .intel_arc_workarounds = instance.IsIntel(),
+        .intel_arc_workarounds = instance.Intel().shaders,
         .needs_buffer_offsets = instance.StorageMinAlignment() > 4,
         .needs_unorm_fixup = instance.GetDriverID() == vk::DriverId::eMesaKosmickrisp,
-        .needs_clip_distance_emulation = instance.GetDriverID() == vk::DriverId::eNvidiaProprietary,
+        .needs_clip_distance_emulation = instance.NeedsClipDistanceEmulation(),
         .supports_shader_stencil_export = instance_.IsShaderStencilExportSupported(),
     };
     if (SingleSampleBarycentricRequested() && instance.GetVendorID() == 0x1002) { // FIX-GT7-061
@@ -519,8 +532,11 @@ PipelineCache::PipelineCache(const Instance& instance_, Scheduler& scheduler_,
         // startup worker, SetCompileCoresWide) while it runs. Its builds are made after the
         // splash, so the workers are there. FEAT-SGT-401: its translations too.
         ShaderCapture::SetTourBoost([this](bool on) {
-            if (build_workers) {
-                build_workers->SetBoost(on);
+            {
+                std::scoped_lock lk{catch_up_mutex}; // PERF-GT7-1188: UpdateCatchUp switches the boost too, on other threads
+                tour_boost = on;
+                if (!on) splash_boost = false; // as before: after a part of the tour the usual cores
+                if (build_workers) build_workers->SetBoost(on);
             }
             if (translate_workers) {
                 translate_workers->SetWide(on);
@@ -734,8 +750,7 @@ PipelineCache::~PipelineCache() {
         // PERF-GT7-118: the modules the readers made that no draw took.
         std::scoped_lock lk{prefetched_mutex};
         for (const auto& [key, module] : prefetched_modules) {
-            ForgetModuleCode(instance.GetDevice(), module);
-            instance.GetDevice().destroyShaderModule(module);
+            DestroyModule(instance.GetDevice(), module); // FIX-SGT-609
         }
         prefetched_modules.clear();
         prefetched_order.clear();

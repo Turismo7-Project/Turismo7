@@ -8,6 +8,7 @@
 #include <boost/container/static_vector.hpp>
 #include <xxhash.h>
 
+#include "common/prefetch.h"
 #include "shader_recompiler/frontend/fetch_shader.h"
 #include "ryty_gpu/ryty_vr_focus.h"
 #include "video_core/amdgpu/regs_color.h"
@@ -90,6 +91,15 @@ public:
 
     const ParallelStageSummary& GetParallelStageSummary() const noexcept {
         return parallel_stage_summary;
+    }
+
+    /// PERF-SGT-516: what the command thread asks before it puts a draw into a section.
+    struct SectionFacts {
+        u32 mrt_mask{};
+        bool allowed{}; ///< writes nothing but its targets, and the renderer has no rules of its own for it
+    };
+    const SectionFacts& GetSectionFacts() const noexcept {
+        return section_facts;
     }
 
     struct SerializationSupport {
@@ -220,6 +230,8 @@ public:
     /// FEAT-SGT-090: the V#s of the vertex attributes as they are in the game's memory, and how
     /// many; -1 where they do not lie there in one piece or must not be read here.
     int ReadRawVertexSharps(std::array<AmdGpu::Buffer, MaxVertexBufferCount>& raw) const;
+    /// PERF-GT7-1243: for the command thread, with its own info of the vertex stage.
+    int ReadRawVertexSharps(std::array<AmdGpu::Buffer, MaxVertexBufferCount>& raw, const Shader::Info& vertex) const;
     /// FEAT-SGT-090: a number no other pipeline has or had.
     u32 Serial() const noexcept {
         return serial;
@@ -243,6 +255,7 @@ public:
     /// PERF-019: a pipeline built on a worker from copies of the shader infos points at the
     /// cached infos once it is used.
     void SetStageInfos(std::span<const Shader::Info*, MaxShaderStages> infos);
+    void NoteSectionFacts() noexcept; ///< PERF-SGT-516: after it
 
 private:
     /// PERF-017: stage libraries of a runtime pipeline and the optimized link built from them.
@@ -256,9 +269,12 @@ private:
     /// shared between pipelines whose sets for its stages are identically defined.
     std::array<u64, Shader::Backend::MaxDescriptorSets> set_layout_hashes{};
     mutable RytyVr::GlassSet glass; ///< GFX-GT7-452
+    mutable std::atomic<u8> ordinary_draws{};
     bool joins_eyes = false; ///< PERF-GT7-714
     bool sharp_step = false; ///< PERF-GT7-871
+    bool sharp_table = false; ///< FIX-GT7-995
     std::array<u16, MaxShaderStages> eye_words{};
+    u8 smoothing = 0; ///< FIX-GT7-998 (bindless): 1: draws the game's temporal anti-aliasing, 2: with vr_taa.frag in its place
     const RytyVr::GlassSet* NotedGlass() const {
         glass.pipeline_layout = static_cast<VkPipelineLayout>(*pipeline_layout);
         return glass.layout ? &glass : nullptr;
@@ -276,6 +292,14 @@ public:
     bool IsSharpStep() const {
         return sharp_step;
     }
+    /// FIX-GT7-995 (bindless): the sharp view wants to know its pixel shader's table.
+    bool TellsTable() const {
+        return sharp_table;
+    }
+    /// FIX-GT7-998 (bindless): vr_taa.frag runs, not the game's shader, which has its own use for the constants told to ours.
+    bool OwnSmoothing() const {
+        return smoothing == 2;
+    }
     bool HasEyeWords() const {
         return std::ranges::any_of(eye_words, [](u16 words) { return words != 0; });
     }
@@ -284,6 +308,42 @@ public:
         const auto stages = GetStages();
         for (u32 i = 0; i < eye_words.size() && i < stages.size(); ++i) {
             if (stages[i] && stages[i]->eye_words != eye_words[i]) const_cast<Shader::Info*>(stages[i])->eye_words = eye_words[i];
+        }
+        if (smoothing != 0) const_cast<Shader::Info*>(stages[u32(Shader::SwStage::Fragment)])->own_smoothing = OwnSmoothing();
+    }
+
+    /// PERF-SGT-579: whether its draws may go the short way in a shared pass (0 not asked yet, 1 yes, 2 no).
+    std::atomic<u8>& OrdinaryDraws() const noexcept {
+        return ordinary_draws;
+    }
+
+    /// PERF-GT7-921: the lines of the object that a draw recorded in full reads, a bit each: about ten, all cold when another pipeline
+    /// was in use before (4.8 % of the recorder's time at Daytona). Only addresses are taken, nothing is read.
+    u64 LinesOfADraw() const {
+        const char* const base = reinterpret_cast<const char*>(this);
+        u64 lines = 0;
+        for (const void* const at : {static_cast<const void*>(&draw_stages[0].infos), static_cast<const void*>(&draw_stages[0].shadows.back()),
+                                     static_cast<const void*>(&canonical_stages), static_cast<const void*>(&eye_words), static_cast<const void*>(&shader_objects),
+                                     static_cast<const void*>(&sample_location_samples), static_cast<const void*>(&uses_sample_table),
+                                     static_cast<const void*>(&key.color_buffers), static_cast<const void*>(&key.mrt_mask)}) {
+            const u64 line = u64(static_cast<const char*>(at) - base) / 64;
+            if (line < 64) lines |= u64{1} << line;
+        }
+        return lines;
+    }
+    /// PERF-GT7-925: on the recorder, one job before a draw with this pipeline: asks for the lines of its own copy of each stage that
+    /// the draw reads first (3 % of its time at Daytona). Reads only the pointers in draw_stages.
+    static void AskStages(const void* pipeline) {
+        const DrawStages& slot = static_cast<const GraphicsPipeline*>(pipeline)->draw_stages[t_recorder_slot];
+        for (u32 i = 0; i < Shader::MaxStageTypes; ++i) {
+            if (!slot.shadows[i]) continue;
+            Common::FetchRead(slot.shadows[i]);
+            Common::FetchRead(static_cast<const char*>(slot.shadows[i]) + 64);
+            if (const Shader::Info* const info = slot.infos[i]) {
+                Common::FetchRead(&info->sw_stage);
+                Common::FetchRead(&info->flattened_ud_buf);
+                Common::FetchRead(&info->eye_words);
+            }
         }
     }
 
@@ -321,6 +381,7 @@ private:
     bool single_vertex_sharp{}; ///< FEAT-SGT-090: one attribute, its V# in memory
     u32 serial{};               ///< FEAT-SGT-090
     ParallelStageSummary parallel_stage_summary;
+    SectionFacts section_facts;
 };
 
 struct ClipDistanceShaderKey {

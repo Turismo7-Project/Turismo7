@@ -212,6 +212,11 @@ public:
         return pipeline_cache_files;
     }
 
+    /// PERF-GT7-865: the driver keeps nothing it compiles on the disk.
+    bool IsDriverCacheOff() const {
+        return driver_cache_off;
+    }
+
     /// FIX-SGT-192: on AMD the files are chosen by the single cache file's size, which the
     /// pipeline cache reads at its start, before any pipeline is built.
     bool IsPipelineCacheFilesBySize() const {
@@ -230,6 +235,11 @@ public:
     /// Returns true if VK_EXT_attachment_feedback_loop_layout is supported
     bool IsAttachmentFeedbackLoopLayoutSupported() const {
         return attachment_feedback_loop;
+    }
+
+    /// PERF-GT7-1160: VK_EXT_dynamic_rendering_unused_attachments is on (GT7 with a headset only; PassFold::Wanted)
+    bool IsUnusedAttachmentsOn() const {
+        return unused_attachments;
     }
 
     /// Returns true when VK_EXT_custom_border_color is supported
@@ -304,6 +314,12 @@ public:
     /// Returns true when VK_EXT_vertex_input_dynamic_state is supported.
     bool IsVertexInputDynamicState() const {
         return vertex_input_dynamic_state;
+    }
+
+    /// FIX-SGT-552: whether a shader may declare Float16: shaderFloat16, or AMD's extension
+    /// (AMD-302).
+    bool TakesFloat16Shaders() const {
+        return vk12_features.shaderFloat16 || amd_gpu_shader_half_float;
     }
 
     /// Returns true when VK_KHR_fragment_shader_barycentric is supported.
@@ -569,6 +585,35 @@ public:
         return properties.vendorID;
     }
 
+    /// NVIDIA's driver needs clip distances emulated. FEAT-SGT-563: asked of the real card, also
+    /// while it is taken for another one.
+    bool NeedsClipDistanceEmulation() const {
+        return IsNvidiaDriver();
+    }
+
+    /// FEAT-SGT-563: whether the real card runs on NVIDIA's driver, whatever it is taken for: for
+    /// that driver's own faults.
+    bool IsNvidiaDriver() const {
+        return nvidia_driver;
+    }
+
+    /// FIX-188: what the renderer does on Intel alone, by part. FEAT-SGT-563: with
+    /// SHADGT_SIMULATE_GPU=arc a part is left out by naming it in SHADGT_SIMULATE_SKIP ("intel-list").
+    struct IntelParts {
+        bool list{};    ///< native work goes into the scheduler's own command buffer
+        bool session{}; ///< the session ends before the submit callback
+        bool sync{};    ///< the command thread is waited for before sparse binds
+        bool cached{};  ///< guest memory is imported as cached host memory
+        bool stream{};  ///< twice the stream rings
+        bool rebind{};  ///< a dispatch binds its pipeline every time
+        bool float64{}; ///< no 64-bit floats in the renderer's own dispatches
+        bool shaders{}; ///< translations for Arc, 32-wide compute
+        bool tiles{};   ///< tiling buffers are clamped
+        bool staging{}; ///< device-local staging as on integrated cards
+    };
+    const IntelParts& Intel() const {
+        return intel_parts;
+    }
     /// Returns true if the GPU vendor is Intel (FIX-188: #65's Intel Arc changes apply)
     bool IsIntel() const {
         return properties.vendorID == 0x8086;
@@ -842,6 +887,7 @@ private:
     vk::Queue async_compute_queue{};
     vk::Queue second_queue{}; ///< PERF-SGT-496
     bool custom_border_color{};
+    bool amd_gpu_shader_half_float{}; ///< AMD-302
     bool fragment_shader_barycentric{};
     bool amd_shader_explicit_vertex_parameter{};
     u32 amd_vertex_order{}; ///< AMD-311
@@ -895,12 +941,15 @@ private:
     mutable u64 anti_lag_frame{};
     mutable std::mutex anti_lag_mutex;
     bool attachment_feedback_loop{};
+    bool unused_attachments{}; // PERF-GT7-1160
     bool image_2d_view_of_3d{};
     bool image_view_min_lod{};
     bool shader_clock{};
     bool note_fault_draws{}; ///< DIAG-243: SHADGT_DEVICE_FAULT=1
     bool quad_control{};       ///< AMD-306
     bool vertex_order_check{}; ///< AMD-307
+    bool nvidia_driver{}; ///< FEAT-SGT-563
+    IntelParts intel_parts{};
     bool supports_memory_budget{};
     bool supports_block_texel_view{};
     u64 total_memory_budget{};
@@ -910,6 +959,9 @@ private:
 /// AMD-312: which shader store version the selected GPU uses (see cache_storage.cpp).
 enum class StoreGpuFamily { Other, AmdRdna3, AmdRdna4, AmdLegacy };
 StoreGpuFamily GetStoreGpuFamily();
+
+/// FIX-SGT-558: Intel's stores made before had shared memory barriers that didn't wait.
+bool IntelShadersInStoreVersion();
 
 /// FIX-SGT-143 (RyGT #86): extra per-vertex attributes hull and domain shaders declare between
 /// them. On AMD's driver a hull shader with 16 attributes per control point (GT7's lamp lenses)
@@ -932,6 +984,13 @@ inline u32 TessAttrPad() {
 /// GT7). Whether this GPU's stores say so in their version: NVIDIA's and KosmicKrisp's always had the
 /// barriers and never did, so those stay in use (cache_storage.cpp).
 bool LdsBarriersInStoreVersion();
+
+/// FIX-SGT-554: AMD-307's vertex order check is on.
+bool VertexOrderCheckInStoreVersion();
+
+/// FIX-SGT-552: pixel shaders can't read one vertex's inputs here (NVIDIA before Turing, some
+/// Intel).
+bool NoVertexInputReads();
 
 /// FIX-SGT-145: hand-made pixel shader interpolation (AMD-315) is on by default for Radeon RX 7000
 /// and RX 9000 cards too (RyGT #108: flat, single-colour triangles on GT Sport's grass, asphalt and

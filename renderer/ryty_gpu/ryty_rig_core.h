@@ -34,6 +34,8 @@ T Read(const u8* data, std::size_t offset) {
 
 // The player's car. Metres, seconds, radians; wheels are FL FR RL RR.
 struct Car {
+    s32 model{}; // FEAT-RT-354: local force feedback, no change to datagrams
+    std::array<float,4> radius{};
     bool on_track{};  // the player's race, practice or time trial; false in menus and replays
     bool paused{}, loading{};
     bool abs{}, tc{};
@@ -77,6 +79,7 @@ inline float Bounded(float value, float most) {
 inline bool Decode(const u8* data, Car& car, const Aids& aids = {}) {
     if (Read<u32>(data, 0) != 0x47375330) return false;
     car = {};
+    car.model = Read<s32>(data, 0x124);
     // The state first: without a car the game clears the flags only, the other values stay as they were.
     const u16 flags = Read<u16>(data, 0x8e);
     car.on_track = flags & 1;
@@ -150,6 +153,7 @@ inline bool Decode(const u8* data, Car& car, const Aids& aids = {}) {
         const float omega = -Bounded(Read<float>(data, 0xa4 + 4 * i), 2000),
                     radius = std::clamp(Bounded(Read<float>(data, 0xb4 + 4 * i), 2), 0.0f, 2.0f);
         car.wheel[i] = omega;
+        car.radius[i] = radius;
         car.suspension[i] = Bounded(Read<float>(data, 0xc4 + 4 * i), 2);
         car.tyre_heat[i] = Bounded(Read<float>(data, 0x60 + 4 * i), 1000);
         car.surface[i] = static_cast<char>(data[0x158 + i]);

@@ -4,9 +4,12 @@
 #include "common/bindless_switch.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <thread>
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <thread>
 
 #include <array>
 #include <boost/container/static_vector.hpp>
@@ -22,19 +25,23 @@
 #include "common/perf_monitor.h"
 #include "common/report_once.h"
 #include "common/types.h"
+#include "common/vr_switch.h"
 #include "core/emulator_settings.h"
 #include "core/libraries/kernel/process.h"
 #include "imgui/renderer/imgui_core.h"
 #include "sdl_window.h"
 #include "video_core/renderer_vulkan/buffer_families.h"
 #include "video_core/renderer_vulkan/card_writes.h"
+#include "video_core/renderer_vulkan/address_labels.h"
 #include "video_core/renderer_vulkan/gpu_markers.h"
 #include "video_core/renderer_vulkan/gpu_memory_placement.h"
 #include "video_core/renderer_vulkan/liverpool_to_vk.h"
+#include "video_core/renderer_vulkan/memory_log.h"
 #include "video_core/renderer_vulkan/native_mode.h"
 #include "video_core/renderer_vulkan/sample_locations.h"
 #include "video_core/renderer_vulkan/vk_bindless_heap.h"
 #include "video_core/renderer_vulkan/vk_async_compute.h"
+#include "video_core/renderer_vulkan/pass_fold.h"
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/image_allocation.h"
@@ -69,6 +76,24 @@ static bool g_lds_barriers_in_store_version{true}; // FEAT-SGT-541
 
 bool LdsBarriersInStoreVersion() {
     return g_lds_barriers_in_store_version;
+}
+
+static bool g_intel_shaders{}; // FIX-SGT-558
+
+bool IntelShadersInStoreVersion() {
+    return g_intel_shaders;
+}
+
+static bool g_no_vertex_input_reads{}; // FIX-SGT-552
+
+bool NoVertexInputReads() {
+    return g_no_vertex_input_reads;
+}
+
+static bool g_vertex_order_check{}; // FIX-SGT-554
+
+bool VertexOrderCheckInStoreVersion() {
+    return g_vertex_order_check;
 }
 
 namespace {
@@ -143,7 +168,13 @@ std::string GetReadableVersion(u32 version) {
 // Windows driver offers (gpuinfo.org: RX 580/RX Vega 2.0.283, RX 5700 XT/RX 6800 2.0.353), so a
 // newer card exercises the paths those cards take. It cannot change the hardware's wave size
 // nor the vendor ID.
-enum class SimulatedGpu { None, Gcn, Rdna1, Rdna2 };
+// FIX-SGT-552: pascal: an NVIDIA card before Turing (no barycentrics, stencil export or 16-bit
+// floats).
+// FEAT-SGT-563: arc: an Intel Arc B580 (gpuinfo.org report 35665, Windows). Unlike the others it
+// also answers as Intel's card and driver, so everything the renderer does for Intel alone runs.
+// arc-a: an Arc A750 (report 53443): without barycentrics, 64-bit floats, depths outside 0 to 1
+// and float minima and maxima in images.
+enum class SimulatedGpu { None, Gcn, Rdna1, Rdna2, Pascal, Arc };
 
 SimulatedGpu GetSimulatedGpu() {
     static const SimulatedGpu simulated = [] {
@@ -158,9 +189,23 @@ SimulatedGpu GetSimulatedGpu() {
         if (name == "rdna2") {
             return SimulatedGpu::Rdna2;
         }
+        if (name == "pascal") {
+            return SimulatedGpu::Pascal;
+        }
+        if (name == "arc" || name == "arc-a") {
+            return SimulatedGpu::Arc;
+        }
         return SimulatedGpu::None;
     }();
     return simulated;
+}
+
+bool SimulatesArcA() {
+    static const bool on = [] {
+        const char* env = std::getenv("SHADGT_SIMULATE_GPU");
+        return env && std::string_view{env} == "arc-a";
+    }();
+    return on;
 }
 
 /// AMD-300: SHADGT_SIMULATE_SKIP=<item>,... keeps items real: extension names, f16, gpl, v3d,
@@ -195,6 +240,39 @@ void HideSimulatedExtensions(std::vector<std::string>& extensions) {
         break;
     case SimulatedGpu::Rdna1:
         hidden = {VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME};
+        break;
+    case SimulatedGpu::Pascal:
+        hidden = {VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME,
+                  VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME};
+        break;
+    case SimulatedGpu::Arc:
+        hidden = {VK_AMD_ANTI_LAG_EXTENSION_NAME,
+                  VK_AMD_BUFFER_MARKER_EXTENSION_NAME,
+                  VK_AMD_DEVICE_COHERENT_MEMORY_EXTENSION_NAME,
+                  VK_AMD_GCN_SHADER_EXTENSION_NAME,
+                  VK_AMD_GPU_SHADER_HALF_FLOAT_EXTENSION_NAME,
+                  VK_AMD_MEMORY_OVERALLOCATION_BEHAVIOR_EXTENSION_NAME,
+                  VK_AMD_MIXED_ATTACHMENT_SAMPLES_EXTENSION_NAME,
+                  VK_AMD_SHADER_EXPLICIT_VERTEX_PARAMETER_EXTENSION_NAME,
+                  VK_AMD_SHADER_IMAGE_LOAD_STORE_LOD_EXTENSION_NAME,
+                  VK_AMD_SHADER_TRINARY_MINMAX_EXTENSION_NAME,
+                  VK_EXT_ATTACHMENT_FEEDBACK_LOOP_DYNAMIC_STATE_EXTENSION_NAME,
+                  VK_EXT_DEVICE_FAULT_EXTENSION_NAME,
+                  VK_EXT_SHADER_OBJECT_EXTENSION_NAME,
+                  VK_KHR_MAINTENANCE_8_EXTENSION_NAME,
+                  VK_KHR_PIPELINE_BINARY_EXTENSION_NAME,
+                  VK_KHR_SHADER_MAXIMAL_RECONVERGENCE_EXTENSION_NAME,
+                  VK_KHR_SHADER_QUAD_CONTROL_EXTENSION_NAME,
+                  VK_KHR_VERTEX_ATTRIBUTE_DIVISOR_EXTENSION_NAME,
+                  "VK_KHR_maintenance11",
+                  VK_NV_COVERAGE_REDUCTION_MODE_EXTENSION_NAME,
+                  VK_NV_FRAMEBUFFER_MIXED_SAMPLES_EXTENSION_NAME,
+                  VK_NVX_BINARY_IMPORT_EXTENSION_NAME,
+                  VK_NVX_IMAGE_VIEW_HANDLE_EXTENSION_NAME};
+        if (SimulatesArcA()) {
+            hidden.push_back(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
+            hidden.push_back(VK_EXT_DEPTH_RANGE_UNRESTRICTED_EXTENSION_NAME);
+        }
         break;
     default:
         return;
@@ -406,7 +484,26 @@ bool Instance::CreateDevice() {
         VkBool32 maintenance11;
     } maintenance11_features{static_cast<VkStructureType>(1000657000), nullptr, VK_FALSE};
     // AMD-300: the features an older Radeon's driver turns off.
-    if (const auto simulated = GetSimulatedGpu(); simulated != SimulatedGpu::None) {
+    if (GetSimulatedGpu() == SimulatedGpu::Pascal) { // FIX-SGT-552
+        auto& vk12 = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
+        vk12.shaderFloat16 = vk12.shaderFloat16 && !Simulates("f16");
+        // Reported missing on GTX 1060 and 1080: bindless turns itself off (BindlessHeap::Lacks).
+        vk12.descriptorBindingUniformBufferUpdateAfterBind =
+            vk12.descriptorBindingUniformBufferUpdateAfterBind && !Simulates("ubo");
+        LOG_WARNING(Render_Vulkan, "FIX-SGT-552: simulating an NVIDIA card before Turing");
+    } else if (GetSimulatedGpu() == SimulatedGpu::Arc) { // FEAT-SGT-563
+        if (SimulatesArcA()) {
+            if (Simulates("f64")) {
+                features.shaderFloat64 = false;
+            }
+            if (Simulates("af2")) {
+                feature_chain.get<vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT>()
+                    .shaderImageFloat32AtomicMinMax = false;
+            }
+        }
+        LOG_WARNING(Render_Vulkan, "FEAT-SGT-563: simulating an Intel Arc {}",
+                    SimulatesArcA() ? "A750" : "B580");
+    } else if (const auto simulated = GetSimulatedGpu(); simulated != SimulatedGpu::None) {
         auto& vk11 = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
         auto& vk12 = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
         vk11.storagePushConstant16 = false;
@@ -443,7 +540,19 @@ bool Instance::CreateDevice() {
     vk12_props = properties_chain.get<vk::PhysicalDeviceVulkan12Properties>();
     vk13_props = properties_chain.get<vk::PhysicalDeviceVulkan13Properties>();
     push_descriptor_props = properties_chain.get<vk::PhysicalDevicePushDescriptorPropertiesKHR>();
-    if (const auto simulated = GetSimulatedGpu(); simulated != SimulatedGpu::None) {
+    if (GetSimulatedGpu() == SimulatedGpu::Arc) { // FEAT-SGT-563
+        if (Simulates("sub")) {
+            vk13_props.requiredSubgroupSizeStages = vk::ShaderStageFlagBits::eCompute;
+        }
+        if (Simulates("align")) {
+            auto& limits = properties.limits;
+            limits.minStorageBufferOffsetAlignment =
+                std::max<vk::DeviceSize>(limits.minStorageBufferOffsetAlignment, 64);
+            limits.minUniformBufferOffsetAlignment =
+                std::max<vk::DeviceSize>(limits.minUniformBufferOffsetAlignment, 64);
+        }
+    } else if (const auto simulated = GetSimulatedGpu();
+               simulated != SimulatedGpu::None && simulated != SimulatedGpu::Pascal) {
         // AMD-300: before RDNA 3 only compute takes a required subgroup size, and GCN runs 64 only.
         if (Simulates("sub")) {
             vk13_props.requiredSubgroupSizeStages = vk::ShaderStageFlagBits::eCompute;
@@ -462,8 +571,8 @@ bool Instance::CreateDevice() {
         return false;
     }
 
-    // NEO-GTS-508: room for every extension asked for below (over 48 call sites).
-    boost::container::static_vector<const char*, 64> enabled_extensions;
+    // NEO-GTS-508: room for every extension asked for below (over 60 call sites, and what the headset's runtime and the upscalers want).
+    boost::container::static_vector<const char*, 96> enabled_extensions;
     const auto add_extension = [&](std::string_view extension) -> bool {
         const auto result =
             std::find_if(available_extensions.begin(), available_extensions.end(),
@@ -652,6 +761,9 @@ bool Instance::CreateDevice() {
             enabled_extensions.pop_back();
         }
     }
+#ifdef RYGT_VR_DEV
+    if (std::getenv("RYGT_TEST_NO_FEEDBACK")) attachment_feedback_loop = false;
+#endif
     depth_range_unrestricted = add_extension(VK_EXT_DEPTH_RANGE_UNRESTRICTED_EXTENSION_NAME);
     dynamic_state_3 = add_extension(VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME);
     // PERF-017: build runtime pipelines from separately compiled stage libraries.
@@ -831,6 +943,7 @@ bool Instance::CreateDevice() {
         vertex_order_check =
             amd_shader_explicit_vertex_parameter &&
             (order_env ? order_env[0] == '1' : IsAmdLegacyShaderCompiler() && !IsAmdRx90());
+        g_vertex_order_check = vertex_order_check;
         LOG_INFO(Render_Vulkan, "AMD-307: barycentrics from {}, vertex order check {}",
                  amd_shader_explicit_vertex_parameter ? "VK_AMD_shader_explicit_vertex_parameter"
                  : fragment_shader_barycentric        ? "VK_KHR_fragment_shader_barycentric"
@@ -845,7 +958,7 @@ bool Instance::CreateDevice() {
     // AMD-302: translated shaders that use 16-bit floats declare Float16, which needs
     // shaderFloat16 or AMD's half-float extension. RX 400/500 (Polaris) have only the extension.
     if (!feature_chain.get<vk::PhysicalDeviceVulkan12Features>().shaderFloat16) {
-        add_extension(VK_AMD_GPU_SHADER_HALF_FLOAT_EXTENSION_NAME);
+        amd_gpu_shader_half_float = add_extension(VK_AMD_GPU_SHADER_HALF_FLOAT_EXTENSION_NAME);
     }
     nv_framebuffer_mixed_samples = add_extension(VK_NV_FRAMEBUFFER_MIXED_SAMPLES_EXTENSION_NAME);
     amd_mixed_attachment_samples = add_extension(VK_AMD_MIXED_ATTACHMENT_SAMPLES_EXTENSION_NAME);
@@ -898,6 +1011,10 @@ bool Instance::CreateDevice() {
             off = "not the PS4 Pro mode";
         } else if (const char* env = std::getenv("SHADGT_SAMPLE_LOCATIONS"); env && env[0] == '0') {
             off = "SHADGT_SAMPLE_LOCATIONS=0";
+#ifdef RYGT_VR_DEV
+        } else if (std::getenv("RYGT_TEST_NO_SAMPLE_LOC")) { // without the stores' key
+            off = "RYGT_TEST_NO_SAMPLE_LOC";
+#endif
         } else if (const char* reason = SampleLocations::BackendDisableReason(NativeModeRequested(),
                                                                               shader_object)) {
             off = reason;
@@ -1143,7 +1260,7 @@ bool Instance::CreateDevice() {
 #ifdef RYTY_GPU
     if (CardTrail::Wanted() && !GpuMarkers::Requested()) add_extension(VK_AMD_BUFFER_MARKER_EXTENSION_NAME); // DIAG-GT7-737
 #endif
-    if (GpuMarkers::Requested()) {
+    if (AddressLabels::Wanted()) { // DIAG-SGT-586: with or without the markers
         address_reports =
             physical_device
                 .getFeatures2<vk::PhysicalDeviceFeatures2,
@@ -1154,6 +1271,8 @@ bool Instance::CreateDevice() {
         if (address_reports) {
             GpuMarkers::ListenToAddresses(*instance);
         }
+    }
+    if (GpuMarkers::Requested()) {
         gpu_markers = add_extension(VK_AMD_BUFFER_MARKER_EXTENSION_NAME);
         if (gpu_markers) {
             const auto coherent_chain =
@@ -1253,6 +1372,15 @@ bool Instance::CreateDevice() {
         return added;
     });
     RytyVr::AddDeviceExtensions(*instance, physical_device, add_extension); // FEAT-GT7-300
+    if (Common::IsGt7() && RytyVr::WantsQueue() && PassFold::Wanted(driver_id == vk::DriverId::eNvidiaProprietary)) { // PERF-GT7-1160: with a headset on this card only
+        unused_attachments = physical_device
+                                 .getFeatures2<vk::PhysicalDeviceFeatures2, vk::PhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT>()
+                                 .get<vk::PhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT>()
+                                 .dynamicRenderingUnusedAttachments &&
+                             add_extension(VK_EXT_DYNAMIC_RENDERING_UNUSED_ATTACHMENTS_EXTENSION_NAME);
+        LOG_WARNING(Render_Vulkan, "PERF-GT7-1160: draws with fewer colours {}",
+                    unused_attachments ? "go on in the eyes' open pass" : "keep a pass of their own: the driver lacks VK_EXT_dynamic_rendering_unused_attachments");
+    }
     if (RytyVr::WantsFoveation()) {
         const auto rates =
             physical_device
@@ -1265,6 +1393,19 @@ bool Instance::CreateDevice() {
     }
 #endif
 
+    // FIX-SGT-552: settled before the queues below: GT7's compute queues are on by default with
+    // bindless only.
+    if (Common::BindlessOn()) { // PERF-GTS-533: a game's default now, so any GPU may get here
+        if (const char* const lacks =
+                BindlessHeap::Lacks(
+                    features, feature_chain.get<vk::PhysicalDeviceVulkan12Features>(),
+                    properties.limits, vk12_props)) {
+            LOG_WARNING(Render_Vulkan,
+                        "FEAT-SGT-082: bindless is off, this GPU lacks {}: descriptor sets are used",
+                        lacks);
+            Common::RefuseBindless();
+        }
+    }
     const auto family_properties = physical_device.getQueueFamilyProperties();
 
     if (family_properties.empty()) {
@@ -1311,8 +1452,15 @@ bool Instance::CreateDevice() {
     // Of that family one queue for the lanes (PERF-GT7-318, 321) and one for PERF-SGT-496. Where it has only one they share it:
     // the command thread submits for both.
     // PERF-GT7-329: both are used by default where they were tried: GT7 on a monitor, bindless, NVIDIA (1.71 and 1.73).
+    // PERF-SGT-566: and on Intel Arc, tried on an RTX 4070 taken for an A750: on a wet Tsukuba a frame took 9 ms, not 15.
+    // PERF-SGT-571: and on AMD, tried on a Radeon 610M on Windows: over an hour of GT7 without a lost card.
     g_compute_queues_by_default = VideoCore::CurrentTitleDefaults().compute_queues && Common::BindlessOn() &&
-                                  driver_id == vk::DriverId::eNvidiaProprietary && beside != ~0u;
+                                  (driver_id == vk::DriverId::eNvidiaProprietary ||
+                                   driver_id == vk::DriverId::eIntelProprietaryWindows ||
+                                   driver_id == vk::DriverId::eAmdProprietary ||
+                                   driver_id == vk::DriverId::eAmdOpenSource ||
+                                   driver_id == vk::DriverId::eMesaRadv) &&
+                                  beside != ~0u;
     const char lanes = AsyncCompute::Asked();
     second = SecondQueueMode() != 0 && lanes != '4';
     if (lanes == '4') {
@@ -1383,14 +1531,11 @@ bool Instance::CreateDevice() {
     const auto vk11_features = feature_chain.get<vk::PhysicalDeviceVulkan11Features>();
     vk12_features = feature_chain.get<vk::PhysicalDeviceVulkan12Features>();
     vk13_features = feature_chain.get<vk::PhysicalDeviceVulkan13Features>();
-    if (Common::BindlessOn()) { // PERF-GTS-533: a game's default now, so any GPU may get here
-        if (const char* const lacks =
-                BindlessHeap::Lacks(features, vk12_features, properties.limits, vk12_props)) {
-            LOG_WARNING(Render_Vulkan,
-                        "FEAT-SGT-082: bindless is off, this GPU lacks {}: descriptor sets are used",
-                        lacks);
-            Common::RefuseBindless();
-        }
+    g_no_vertex_input_reads = !fragment_shader_barycentric && !amd_shader_explicit_vertex_parameter;
+    if (g_no_vertex_input_reads || !TakesFloat16Shaders()) {
+        LOG_WARNING(Render_Vulkan, "FIX-SGT-552: this GPU lacks:{}{}",
+                    g_no_vertex_input_reads ? " reads of one vertex's inputs in pixel shaders" : "",
+                    TakesFloat16Shaders() ? "" : " 16-bit floats in shaders");
     }
     vk::StructureChain device_chain = {
         vk::DeviceCreateInfo{
@@ -1421,6 +1566,7 @@ bool Instance::CreateDevice() {
                 .multiViewport = features.multiViewport,
                 .samplerAnisotropy = features.samplerAnisotropy,
 #ifdef RYGT_VR_DEV
+                .occlusionQueryPrecise = features.occlusionQueryPrecise, // DIAG-GT7-980
                 .pipelineStatisticsQuery = features.pipelineStatisticsQuery, // "passstats"
 #endif
                 .vertexPipelineStoresAndAtomics = features.vertexPipelineStoresAndAtomics,
@@ -1562,6 +1708,9 @@ bool Instance::CreateDevice() {
         vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT{
             .attachmentFeedbackLoopDynamicState = true,
         },
+        vk::PhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT{
+            .dynamicRenderingUnusedAttachments = true, // PERF-GT7-1160
+        },
         vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT{
             .shaderBufferFloat32AtomicMinMax =
                 shader_atomic_float2_features.shaderBufferFloat32AtomicMinMax,
@@ -1698,6 +1847,9 @@ bool Instance::CreateDevice() {
         device_chain.unlink<vk::PhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT>();
         device_chain.unlink<vk::PhysicalDeviceAttachmentFeedbackLoopDynamicStateFeaturesEXT>();
     }
+    if (!unused_attachments) {
+        device_chain.unlink<vk::PhysicalDeviceDynamicRenderingUnusedAttachmentsFeaturesEXT>();
+    }
     if (!shader_atomic_float2) {
         device_chain.unlink<vk::PhysicalDeviceShaderAtomicFloat2FeaturesEXT>();
     }
@@ -1745,6 +1897,16 @@ bool Instance::CreateDevice() {
         address_report_features.pNext = const_cast<void*>(create_info.pNext);
         create_info.pNext = &address_report_features;
     }
+#ifdef RYGT_REPLAY
+    vk::PhysicalDeviceTransformFeedbackFeaturesEXT positions_out{.transformFeedback = true}; // DIAG-SGT-522 (RYTY_REPLAY_BOXES)
+    if (std::getenv("RYTY_REPLAY_BOXES") && add_extension(VK_EXT_TRANSFORM_FEEDBACK_EXTENSION_NAME)) {
+        auto& create_info = device_chain.get<vk::DeviceCreateInfo>();
+        create_info.enabledExtensionCount = static_cast<u32>(enabled_extensions.size());
+        create_info.ppEnabledExtensionNames = enabled_extensions.data();
+        positions_out.pNext = const_cast<void*>(create_info.pNext);
+        create_info.pNext = &positions_out;
+    }
+#endif
     auto [device_result, dev] = physical_device.createDeviceUnique(device_chain.get());
     if (device_result != vk::Result::eSuccess) {
         // ryGT: on some NVIDIA driver and setup combinations the driver rejects the device once
@@ -1909,7 +2071,37 @@ void Instance::CollectDeviceParameters() {
     driver_id = driver.driverID;
     vendor_name = driver.driverName.data();
     driver_info = driver.driverInfo.data(); // AMD-306/307
-
+    nvidia_driver = driver_id == vk::DriverId::eNvidiaProprietary;
+    if (GetSimulatedGpu() == SimulatedGpu::Arc && Simulates("vendor")) { // FEAT-SGT-563
+        driver_id = vk::DriverId::eIntelProprietaryWindows;
+        properties.vendorID = 0x8086;
+        vendor_name += " as Intel Arc";
+    }
+    if (IsIntel()) {
+        const auto part = [](std::string_view name) {
+            return GetSimulatedGpu() != SimulatedGpu::Arc || Simulates(name);
+        };
+        // PERF-SGT-566: off by default: a compute queue of its own (SHADGT_ASYNC_COMPUTE) needs
+        // separate lists.
+        const char* const main_list = std::getenv("SHADGT_INTEL_MAIN_LIST");
+        intel_parts = {.list = main_list && main_list[0] == '1' && part("intel-list"),
+                       .session = part("intel-session"),
+                       .sync = part("intel-sync"),
+                       .cached = part("intel-cached"),
+                       .stream = part("intel-stream"),
+                       .rebind = part("intel-rebind"),
+                       .float64 = part("intel-float64"),
+                       .shaders = part("intel-shaders"),
+                       .tiles = part("intel-tiles"),
+                       .staging = part("intel-staging")};
+        g_intel_shaders = intel_parts.shaders; // FIX-SGT-558
+        LOG_WARNING(Render_Vulkan,
+                    "FIX-188: Intel parts: list {}, session {}, sync {}, cached {}, stream {}, "
+                    "rebind {}, float64 {}, shaders {}, tiles {}, staging {}",
+                    intel_parts.list, intel_parts.session, intel_parts.sync, intel_parts.cached,
+                    intel_parts.stream, intel_parts.rebind, intel_parts.float64,
+                    intel_parts.shaders, intel_parts.tiles, intel_parts.staging);
+    }
     const std::string model_name{GetModelName()};
     const std::string driver_version = GetDriverVersionName();
     const std::string driver_name = fmt::format("{} {}", vendor_name, driver_version);
@@ -2294,6 +2486,7 @@ void Instance::LogDeviceFault() const {
 
 void Instance::WriteDeviceFault() const {
     LOG_CRITICAL(Render_Vulkan, "DIAG-243: the GPU device was lost");
+    MemoryLog::Report("the GPU device was lost"); // DIAG-SGT-596
 #ifdef RYTY_GPU
     RytyPrepareGpuCrash("the GPU device was lost"); // FEAT-SGT-332
 #endif
@@ -2346,7 +2539,7 @@ void Instance::WriteDeviceFault() const {
                 LOG_CRITICAL(Render_Vulkan, "DIAG-206: address {:#x} (precision {:#x}): {}",
                              address.reportedAddress, address.addressPrecision,
                              type < std::size(types) ? types[type] : "?");
-                if (GpuMarkers::On()) {
+                if (AddressLabels::Wanted()) {
                     GpuMarkers::ReportAddress(address.reportedAddress); // DIAG-GT7-300
                 }
             }
@@ -2381,8 +2574,9 @@ void Instance::WriteDeviceFault() const {
         });
     LOG_CRITICAL(Render_Vulkan, "DIAG-GT7-460: the largest draws the card was not done with, above; {} could be read, {} not (all 0 or "
                                 "0xffffffff: the reset cleared them)", read, CardWrites::g_not_read);
-    for (u64 back = 0; back < 24 && back < CardWrites::g_draw_count; ++back) {
-        const auto& draw = CardWrites::g_draws[(CardWrites::g_draw_count - 1 - back) % CardWrites::g_draws.size()];
+    for (const auto& ring : CardWrites::g_rings) // (PERF-SGT-516: each recorder's)
+    for (u64 back = 0; back < 24 && back < ring.count; ++back) {
+        const auto& draw = ring.draws[(ring.count - 1 - back) % ring.draws.size()];
         LOG_CRITICAL(Render_Vulkan, "DIAG-GT7-458:   draw -{}: frame {}, vs {:#x}, arguments {:#x}", back, draw.frame,
                      draw.vertex_program, draw.arguments);
     }

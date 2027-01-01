@@ -27,6 +27,9 @@ struct TitleDefaults {
     // SHADGT_JOINED_MAD: the PS4's multiply-add as one operation (PERF-SGT-479). GT7: on, on NVIDIA with bindless
     // (PERF-GT7-318). GT Sport: off, not tried there.
     bool joined_mad;
+    // SHADGT_JOINED_PIXEL_MATH: the driver may join multiplies and adds in pixel shaders (PERF-SGT-548). GT Sport: on, on
+    // NVIDIA: programs 16% smaller. GT7: off, no gain there beside joined_mad.
+    bool joined_pixel_math;
     // SHADGT_DRAW_TAG_SEND: draws carry the engine's identity of them, by which one that comes again is known
     // (FEAT-SGT-079). GT7: on where its draw calls are the known ones (PERF-GT7-318). GT Sport has no such place, and a
     // draw is known by what it draws (PERF-GTS-534).
@@ -72,6 +75,7 @@ constexpr TitleDefaults TitleDefaultsOf(Common::GameTitle title) {
             .bindless = true,
             .recognise_draws = true,
             .joined_mad = true,
+            .joined_pixel_math = false,
             .draw_markers = true,
             .compute_queues = true,
             .prepared_draws = false,
@@ -89,6 +93,7 @@ constexpr TitleDefaults TitleDefaultsOf(Common::GameTitle title) {
             .bindless = true,
             .recognise_draws = true,
             .joined_mad = false,
+            .joined_pixel_math = true,
             .draw_markers = false,
             .compute_queues = false,
             .prepared_draws = true,
@@ -107,7 +112,8 @@ inline const TitleDefaults& CurrentTitleDefaults() {
     static const TitleDefaults defaults = [] {
         TitleDefaults now = TitleDefaultsOf(Common::CurrentGameTitle());
         if (Common::VrAsked()) { // FEAT-GT7-300: a race in a headset has its own ways (vr_switch.h)
-            now.bindless = now.recognise_draws = now.joined_mad = now.draw_markers = now.compute_queues = false;
+            if (Common::CurrentGameTitle() != Common::GameTitle::Gt7) now.bindless = false; // PERF-GT7-1260: GT7's work with it
+            now.recognise_draws = now.joined_mad = now.draw_markers = now.compute_queues = false;
         }
         return now;
     }();

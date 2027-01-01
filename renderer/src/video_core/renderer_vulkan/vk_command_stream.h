@@ -10,6 +10,7 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include "common/prefetch.h"
 #include "ryty_gpu/ryty_vr_ab.h"
 #include <source_location>
 #include <stop_token>
@@ -103,8 +104,9 @@ public:
 
     enum class Publication { PerCommand, AtJobEnd };
 
-    explicit CommandRing(Publication mode = Publication::PerCommand)
-        : storage{new (std::align_val_t{64}) u8[Capacity]}, publication{mode} {}
+    /// `lap`: PERF-SGT-516, FinishPart goes back to the start past this (Capacity: never).
+    explicit CommandRing(Publication mode = Publication::PerCommand, size_t lap_ = Capacity)
+        : storage{new (std::align_val_t{64}) u8[Capacity]}, publication{mode}, lap{lap_} {}
     ~CommandRing() {
         ::operator delete[](storage, std::align_val_t{64});
     }
@@ -216,6 +218,21 @@ public:
             head.store(head_local, std::memory_order_release);
         }
         return head_local;
+    }
+    /// PERF-SGT-516: ends a part that is replayed as a whole (Scheduler::ReplayChunk) and returns where. Past its `lap` the
+    /// ring goes on at its start, so only that much of it is ever touched; positions count on as if the rest had been used.
+    u64 FinishPart() {
+        if (const size_t offset = head_local & (Capacity - 1); offset >= lap) {
+            auto* header = reinterpret_cast<Header*>(Reserve(sizeof(Header)));
+            header->exec = nullptr; // as Reserve's own wrap
+            header->size = static_cast<u32>(Capacity - offset);
+            header->fn_offset = 0;
+            head_local += Capacity - offset;
+        }
+        releases_held = 0;
+        expects_more = kept_for_more = false;
+        if (held_here == this) held_here = nullptr;
+        return FinishJob();
     }
 
     /// Bytes the command thread replayed so far.
@@ -330,8 +347,8 @@ private:
 #if defined(_M_X64) || defined(__x86_64__)
         {
             // PERF-GT7-423: the command thread read these lines a round ago; the ones due soon, to be written.
-            _m_prefetchw(storage + ((offset + 640) & (Capacity - 1)));
-            _m_prefetchw(storage + ((offset + 704) & (Capacity - 1)));
+            Common::FetchWrite(storage + ((offset + 640) & (Capacity - 1)));
+            Common::FetchWrite(storage + ((offset + 704) & (Capacity - 1)));
         }
 #endif
         return storage + offset;
@@ -359,6 +376,7 @@ private:
     u32 releases_held{}; ///< Recorder side (PERF-GT7-414).
     bool expects_more = false; ///< Recorder side (PERF-GT7-714).
     bool kept_for_more = false; ///< Recorder side (PERF-GT7-714).
+    const size_t lap; ///< PERF-SGT-516
     alignas(64) std::atomic<u64> head{};
     alignas(64) std::atomic<u64> tail{};
     alignas(64) std::atomic<u32> wake{};

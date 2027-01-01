@@ -81,6 +81,7 @@ vk::ShaderModule PipelineCache::LoadStoredModule(u64 pgm_hash, size_t perm_idx,
                     loaded);
     }
 #endif
+    g_diag_program = pgm_hash;
     return CompileSPV(spv, instance.GetDevice(), instance.IsShaderObjectEnabled());
 }
 
@@ -127,14 +128,14 @@ void PipelineCache::PrefetchStoredModule(u64 pgm_hash, size_t perm_idx,
         }
     }
     const vk::Device device = instance.GetDevice();
+    g_diag_program = pgm_hash;
     const auto module = CompileSPV(words, device, instance.IsShaderObjectEnabled());
     if (!module) {
         return;
     }
     std::scoped_lock lk{prefetched_mutex};
     if (!prefetched_modules.emplace(key, module).second) {
-        ForgetModuleCode(device, module);
-        device.destroyShaderModule(module);
+        DestroyModule(device, module); // FIX-SGT-609
         return;
     }
     prefetched_order.push_back(key);
@@ -143,8 +144,7 @@ void PipelineCache::PrefetchStoredModule(u64 pgm_hash, size_t perm_idx,
         const u64 oldest = prefetched_order.front();
         prefetched_order.pop_front();
         if (const auto it = prefetched_modules.find(oldest); it != prefetched_modules.end()) {
-            ForgetModuleCode(device, it->second);
-            device.destroyShaderModule(it->second);
+            DestroyModule(device, it->second); // FIX-SGT-609
             prefetched_modules.erase(it);
             ++prefetched_evicted;
         }
@@ -233,10 +233,15 @@ bool PipelineCache::HullWaitBudgeted(SwStage sw_stage, const Shader::ShaderParam
     return sw_stage == SwStage::TessellationControl && HsWaitBudget().count() > 0 && shd005 &&
            !force_wait && !wait_for_shaders && regs_override == nullptr && AsyncTranslation() &&
            AsyncPipelines() && !MenusWait() && !PreservesDepthOutput() &&
-           !IsGt7OneShotShader(params.hash) && !LearnedOneOffWait(Regs());
+           !IsGt7OneShotShader(params.hash) && !LearnedOneOffWait(Regs()) &&
+           !IsGt7ThumbnailDraw(Regs()); // FIX-GT7-913
 }
 
 bool PipelineCache::SkipTranslationWait(SwStage sw_stage, const Shader::ShaderParams& params) {
+    // FIX-GT7-913
+    if (sw_stage != SwStage::Compute && !regs_override && IsGt7ThumbnailDraw(Regs())) {
+        return false;
+    }
     if (HullWaitBudgeted(sw_stage, params)) {
         auto& window = HsWindow();
         if (window.used >= HsWaitBudget()) {

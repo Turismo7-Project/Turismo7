@@ -1,10 +1,21 @@
 // REFACTOR-SGT-308: NativeRenderer's regions, mirrors and region writebacks, moved from vk_rasterizer_native.cpp.
+#include "common/read_once.h"
+#include "ryty_gpu/ryty_replay_record.h"
 #include "video_core/renderer_vulkan/vk_rasterizer_native_internal.h"
 #include "ryty_gpu/ryty_vr.h"
 #include "video_core/renderer_vulkan/card_writes.h"
 #include "video_core/renderer_vulkan/cull_watch.h" // DIAG-GT7-457
 
 namespace Vulkan {
+
+/// DIAG-SGT-522 (RYTY_REPLAY_EVENTS=1): where the recorder makes and drops its own copies of the game's memory.
+static void ReplayEvent([[maybe_unused]] const char* what, [[maybe_unused]] VAddr begin, [[maybe_unused]] VAddr end, [[maybe_unused]] u64 taken = 0) {
+#if defined(RYGT_REPLAY) && !defined(RYGT_REPLAY_TRAIN)
+    static const bool on = std::getenv("RYTY_REPLAY_EVENTS") != nullptr;
+    if (on) std::fprintf(stderr, "[event] %s %llx to %llx, %llu taken in\n", what, (unsigned long long)begin, (unsigned long long)end, (unsigned long long)taken);
+#endif
+}
+bool RytyRaceRunning(); // GAME-006, ryty_game_patch.cpp
 
 
 // PERF-SGT-046: RegionOver searched the region tree, about 8 scattered nodes deep with GT7's ~230
@@ -81,6 +92,8 @@ struct RefreshScratch {
     std::vector<VAddr> pages;
     std::vector<RefreshPagePlan> plans; ///< at least as many
     std::vector<size_t> download_pages;
+    std::vector<vk::BufferCopy> joined; ///< PERF-SGT-526: copies out of `joined_from`, not recorded yet
+    vk::Buffer joined_from{};
 
     void Clear() {
         const size_t used = std::min(pages.size(), plans.size());
@@ -88,6 +101,7 @@ struct RefreshScratch {
         if (plans.size() > 1024) std::vector<RefreshPagePlan>{}.swap(plans); // (a large one gives it back)
         pages.clear();
         download_pages.clear();
+        joined.clear();
     }
 };
 } // namespace
@@ -244,6 +258,7 @@ NativeRenderer::Region* NativeRenderer::MakeRegion(VAddr address, u64 size, bool
         return !(env && env[0] == '0');
     }();
     RytyVr::Events::Note(in_async ? "region made by compute" : "region made", begin, end - begin);
+    ReplayEvent(in_async ? "region made by compute" : "region made", begin, end, merged.size());
     if (!merged.empty()) RytyVr::Events::Note(in_async ? "  by compute, with others taken in" : "  with others taken in", begin, merged.size());
     std::vector<Native::RegionInitRange> covered;
     covered.reserve(merged.size());
@@ -305,6 +320,7 @@ NativeRenderer::Region* NativeRenderer::MakeRegion(VAddr address, u64 size, bool
         region.gpu_pages->merge(*old.gpu_pages);
         region.dirty_sorted = false;
     }
+    KeepRoomInHeld(region); // PERF-SGT-516
     s.buffers_written = true;
     // CPU writes to it from now on are copied in before its next use.
     WatchPages(begin, end - begin);
@@ -422,7 +438,8 @@ void NativeRenderer::SortRegionWrites() {
     Native::OrderedTiming::Scope ordered_timing{Native::OrderedTiming::SortRegionWrites}; // DIAG-SGT-023
     if (region_being_made.second != 0) return; // FIX-GT7-794: they wait until it is in the map
     // PERF-SGT-469
-    if (!has_pending_region_writes.load(std::memory_order_acquire) ||
+    // PERF-SGT-516: in a section the main recorder files them afterwards
+    if (!(has_pending_region_writes.load(std::memory_order_acquire) & !Ctx().section) ||
         !has_pending_region_writes.exchange(false, std::memory_order_acq_rel)) {
         return;
     }
@@ -448,8 +465,9 @@ void NativeRenderer::SortRegionWrites() {
         writes.swap(pending_region_writes);
         stack_retirements.swap(pending_stack_retirements);
     }
-    for (const auto& [begin, end] : stack_retirements) DropMirrors(begin, end - begin);
+    for (const auto& [begin, end] : stack_retirements) written_log.Note(begin, end), DropMirrors(begin, end - begin);
     for (const auto& [begin, end] : writes) {
+        written_log.Note(begin, end); // PERF-GT7-946
         if (!held_checks.empty()) NoteHeldWrite(begin, end); // PERF-GT7-720
         // PERF-GT7-003/006: regions do not overlap; start at the possible
         // predecessor and stop at the write's end instead of scanning the map.
@@ -673,7 +691,7 @@ std::optional<std::pair<vk::Buffer, u64>> NativeRenderer::MirrorBuffer(VAddr add
         return std::nullopt;
     }
     if (mirror) {
-        if (!RefreshMirror(*mirror)) {
+        if (!DrawRefreshMirror(*mirror)) { // (PERF-SGT-516)
             g_mirror_miss = 2;
             return std::nullopt;
         }
@@ -848,7 +866,20 @@ void NativeRenderer::MakePendingMirrors() {
     if (pending_mirrors.empty() || !Ctx().stream.list) {
         return;
     }
-    mirror_promotion_budget.BeginFrame(frame);
+    // PERF-GT7-917 (SHADGT_MIRROR_SLOTS=1: off): while pictures are slow, or nobody drives in the headset yet, more copies are
+    // prepared at once, and a slow picture may make as many as the quick ones it stands for: 8 at the most, 2 while somebody drives.
+    static const bool many = [] { const char* const env = std::getenv("SHADGT_MIRROR_SLOTS"); return !(env && std::atoi(env) == 1); }();
+    if (frame != mirrors_frame) {
+        const auto now = std::chrono::steady_clock::now();
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - mirrors_since).count() / s64(std::max<u64>(frame - mirrors_frame, 1));
+        mirrors_since = now;
+        mirrors_frame = frame;
+        const bool drives = RytyVr::InStereo() || (!RytyVr::HeadsetRuns() && RytyRaceRunning()); // (or a race on a monitor)
+        mirrors_wide = many && (ms > 25 || (RytyVr::HeadsetRuns() && !drives));
+        // (While driving a slow picture must not make the next one slow too.)
+        mirror_promotion_budget.BeginFrame(frame, mirrors_wide ? u32(std::clamp<s64>(ms / 16, 1, drives ? 2 : 8)) : 1);
+        mirror_preparation->BeginFrame(frame, unmap_generation.load());
+    }
     const bool mirror_diag=MirrorDiagnosticEnabled();
     if (!mirror_promotion_budget.Available()) {
         if(mirror_diag)NoteMirrorDiagnostic(MirrorPromotionBudget,~u64{0},~u64{0},~u64{0},~u64{0},unmap_generation.load());
@@ -871,9 +902,13 @@ void NativeRenderer::MakePendingMirrors() {
     if (resume != ranges.begin() && std::prev(resume)->second > mirror_promotion_resume) --resume;
     if (resume == ranges.end()) resume = ranges.begin();
     std::rotate(ranges.begin(), resume, ranges.end());
-    using MirrorWorker = AsyncMirrorBuffer<Native::Rhi::Buffer>;
+    using MirrorWorker = AsyncMirrorPool<Native::Rhi::Buffer>;
+    const bool wide = mirrors_wide;
+    if (wide) { // what is ordered already first
+        std::stable_partition(ranges.begin(), ranges.end(), [&](const auto& range) { return mirror_preparation->Ordered(range.first, range.second); });
+    }
     MirrorWorker::Request owner{};
-    const auto snapshot = mirror_preparation->TrySnapshot(owner);
+    const auto snapshot = wide ? MirrorWorker::Snapshot::Empty : mirror_preparation->TrySnapshot(owner);
     if (snapshot == MirrorWorker::Snapshot::Busy) {
         pending_mirrors.insert(pending_mirrors.end(), ranges.begin(), ranges.end());
         return;
@@ -894,6 +929,10 @@ void NativeRenderer::MakePendingMirrors() {
     bool evicted = false;
     for (size_t range_index = 0; range_index < ranges.size(); ++range_index) {
         auto [begin, end] = ranges[range_index];
+        if (wide && !mirror_preparation->Room() && !mirror_preparation->Ordered(begin, end)) {
+            pending_mirrors.emplace_back(ranges[range_index]);
+            continue;
+        }
         // FIX-185 (diagnosis, SHADGT_NATIVE_MIRROR_REGION_GAP=<KB>): no mirror within that distance
         // of a region.
         static const u64 region_gap = [] {
@@ -996,11 +1035,12 @@ void NativeRenderer::MakePendingMirrors() {
                 warm_queued = mirror_preparation->TryPrepare({begin, end, unmap_generation.load()}, [&] {
                     if (!mirror_promotion_budget.TryStart(end - begin)) { budget_denied = true; return false; }
                     return true;
-                });
+                }, wide);
                 if (mirror_diag && warm_queued) ++mirror_diagnostic.warm_queued;
                 mirror_promotion_budget.Account(std::chrono::steady_clock::now() - warm_start);
             }
             pending_mirrors.emplace_back(ranges[range_index]);
+            if (wide && !budget_denied && mirror_promotion_budget.Available()) continue;
             if (source_outcome == PartOutcome::Busy || warm_queued || budget_denied || !mirror_promotion_budget.Available()) {
                 const size_t next = range_index + 1;
                 mirror_promotion_resume = source_outcome == PartOutcome::Busy || warm_queued || budget_denied ?
@@ -1008,6 +1048,11 @@ void NativeRenderer::MakePendingMirrors() {
                 pending_mirrors.insert(pending_mirrors.end(), ranges.begin() + next, ranges.end());
                 break;
             }
+            continue;
+        }
+        // (Without imported memory nothing is prepared: the buffer is made below, PERF-SGT-265.)
+        if (wide && !copy_source && !mirror_preparation->Bring({begin, end, unmap_generation.load()})) { // costs nothing until it is there
+            pending_mirrors.emplace_back(ranges[range_index]);
             continue;
         }
         if (!mirror_promotion_budget.TryStart(end - begin)) {
@@ -1076,7 +1121,7 @@ void NativeRenderer::MakePendingMirrors() {
         const bool ready = copy_source || direct->TryForEachPart(begin, end - begin, [&] {
             source_callback=true;
             buffer = mirror_preparation->TryAcquire(
-                {begin, end, unmap_generation.load()},&observation);
+                {begin, end, unmap_generation.load()},&observation,wide);
             return bool(buffer);
         }, [&](const VideoCore::Buffer& view, u64 view_offset, u64 offset, u64 bytes) {
             const vk::Buffer dst{Handle<VkBuffer_T>(buffer->NativeHandle())};
@@ -1101,6 +1146,7 @@ void NativeRenderer::MakePendingMirrors() {
         }
         if (!ready) {
             pending_mirrors.emplace_back(ranges[range_index]);
+            if (wide) continue;
             if (!source_callback || observation == MirrorWorker::Observation::Queued ||
                 observation == MirrorWorker::Observation::Pending ||
                 observation == MirrorWorker::Observation::Busy ||
@@ -1166,6 +1212,7 @@ void NativeRenderer::MakePendingMirrors() {
                                       .filled = r.scheduler.CurrentTick(),
                                       .asked = std::make_unique<std::atomic<u64>[]>(((end - begin) >> 18) + 1)}); // PERF-GT7-880
         RytyVr::Events::Note("mirror made", begin, end);
+        ReplayEvent(in_async ? "mirror made by compute" : "mirror made", begin, end, taken);
         RytyVr::Events::Note("  taken in", begin, taken);
         RebuildMirrorIndex(); // PERF-SGT-046
         copied = true;
@@ -1217,6 +1264,7 @@ void NativeRenderer::DropMirrors(VAddr address, u64 size, u32 diagnostic_reason)
         buffer_log.Note(it->second.begin, it->second.end, true); // OPT-010
         retired_watch_ranges.emplace_back(it->second.begin, it->second.end);
         RytyVr::Events::Note("mirror dropped", it->second.begin, it->second.end);
+        ReplayEvent("mirror dropped", it->second.begin, it->second.end);
         std::unique_lock map_lock{buffer_map_mutex};
         NoteOwnedMapChange(); // PERF-GT7-133
         it = mirrors.erase(it); // freed once the GPU is done with it
@@ -1750,11 +1798,12 @@ void NativeRenderer::CompleteCpuWriteback(CpuWritebackBatch& batch) {
 // to be copied in again from guest memory, the same bytes, at the region's next use. Now the picture is only kept in
 // mind until that use (Region::held_downloads): it is copied again just into pages the CPU wrote as well.
 NativeRenderer::HeldMode NativeRenderer::HeldDownloads() {
-    static const HeldMode mode = [] {
+    READ_ONCE(HeldMode, mode_once);
+    const HeldMode mode = mode_once([] {
         const char* env = std::getenv("SHADGT_HELD_DOWNLOADS");
         if (!env || !*env) return HeldMode::On; // Kyoto Driving Park: 96 % of the copied pages, 0.4 ms of the card a picture; 1.8 million compared, none differ
         return env[0] == 'c' ? HeldMode::Compare : env[0] == '1' ? HeldMode::On : env[0] == 'n' ? HeldMode::Off : HeldMode::Count;
-    }();
+    });
     return mode;
 }
 
@@ -1921,6 +1970,51 @@ void NativeRenderer::ReportHeldDownloads() {
     held_stats.differ = differ;
 }
 
+// PERF-GT7-934 (SHADGT_GT7_PAGE_NEIGHBOURS=1: on; off: +0.5 % +-0.6 at rainy SUGO, no clear gain): GT7's culling runs once a mesh, and each job brought its own one or two pages of
+// what the CPU had written: 33 times a picture at SUGO a page's protection was changed, with a barrier each. The pages beside them that
+// such jobs asked for lately and that wait for their copy too come along. One written once more before its job is copied again then.
+void NativeRenderer::TakeNeighbours(Region& region, std::vector<VAddr>::iterator& first, std::vector<VAddr>::iterator& last) {
+    static const bool on = [] {
+        const char* const env = std::getenv("SHADGT_GT7_PAGE_NEIGHBOURS");
+        return Common::IsGt7() && env && env[0] == '1';
+    }();
+    if (!on) return;
+    struct Asked { VAddr page; u64 frame; u32 queue; };
+    static std::array<Asked, 4096> asked{}; // the recorder's thread only
+    const auto slot = [](VAddr page) -> Asked& { return asked[(page >> 12) % asked.size()]; };
+    for (auto it = first; it != last; ++it) slot(*it) = {*it, frame, u32(AmdGpu::t_guest_queue)};
+    enum Why { Calls, Pages, Taken, End, Gap, Never, Old, Queue, Listed, Used, Held, Whys };
+    static std::array<u64, Whys> why{}; // DIAG-GT7-934
+    if (!RytyVr::Ab::Side('P')) return;
+    ++why[Calls], why[Pages] += u64(last - first);
+    if (!region.held_downloads.empty()) { ++why[Held]; return; }
+    constexpr s64 Most = 16;
+    const auto wanted = [&](VAddr page) {
+        const Asked& one = slot(page);
+        if (one.page != page) return ++why[Never], false;
+        if (one.frame + 60 < frame) return ++why[Old], false;
+        if (one.queue != u32(AmdGpu::t_guest_queue)) return ++why[Queue], false; // (of the same guest queue: in order with this job)
+        {
+            std::scoped_lock lock{region_dirty_mutex};
+            if (remapped_pages.contains(page) || downloaded_ranges.contains(page) || ahead_pages.contains(page)) return ++why[Listed], false;
+        }
+        if (!AsyncPageFree(page)) return ++why[Used], false;
+        return ++why[Taken], true;
+    };
+    auto& dirty = region.dirty_pages;
+    ++(last == dirty.end() ? why[End] : why[Gap]) , why[Gap] -= last != dirty.end() && *last == *(last - 1) + 4096;
+    for (s64 n = 0; n < Most && last != dirty.end() && *last == *(last - 1) + 4096 && wanted(*last); ++n) ++last;
+    for (s64 n = 0; n < Most && first != dirty.begin() && *(first - 1) + 4096 == *first && wanted(*(first - 1)); ++n) --first;
+#ifdef RYGT_VR_DEV
+    if (static u64 from = frame; frame >= from + 600) {
+        const double n = double(frame - from);
+        std::fprintf(stderr, "[beside] a picture: %.1f calls, %.1f pages asked, %.1f taken along; none after %.1f, not next to it %.1f, never asked %.1f, long ago %.1f, another queue %.1f, listed %.1f, in use %.1f, held %.1f\n", why[Calls] / n, why[Pages] / n,
+                     why[Taken] / n, why[End] / n, why[Gap] / n, why[Never] / n, why[Old] / n, why[Queue] / n, why[Listed] / n, why[Used] / n, why[Held] / n);
+        why = {}, from = frame;
+    }
+#endif
+}
+
 // PERF-SGT-473: about 0.6 ms of the recorder's frame in GT7's Tokyo cockpit replay, for dispatches
 // mostly, and less than a third of it copying. Now its lists are kept from one call to the next; a page is
 // looked up only in tables that hold something, and once in each; imports are planned and kept only for
@@ -1998,6 +2092,7 @@ void NativeRenderer::RefreshRegion(Region& region, VAddr address, u64 size) {
     if (nothing_dirty) {
         return;
     }
+    if (in_async) TakeNeighbours(region, first, last);
     LeanTimer lean_timer{&Native::DrawTicks::refreshes, Native::MemoLeanRefreshTicks}; // PERF-SGT-472
     auto* direct = r.buffer_cache.GetDirectMemory();
     const bool lean = Common::LeanOn() && direct && !direct->ImportsRefused(); // (refused: as before)
@@ -2242,6 +2337,17 @@ void NativeRenderer::RefreshRegion(Region& region, VAddr address, u64 size) {
                                .dstOffset = from - region.begin + part.range_offset,
                                .size = part.size});
     };
+    // PERF-SGT-526 (SHADGT_JOIN_REGION_COPIES=0: each by itself, as before): the pieces the CPU changed go into one command. None lies
+    // over another, a page's pieces are apart and its downloads come behind the barrier below, so their order says nothing.
+    static const bool join_copies = [] {
+        const char* env = std::getenv("SHADGT_JOIN_REGION_COPIES");
+        return !(env && env[0] == '0');
+    }();
+    const auto record_joined = [&] {
+        if (scratch.joined.empty()) return;
+        s.cmd.copyBuffer(scratch.joined_from, dst, scratch.joined);
+        scratch.joined.clear();
+    };
     const u8* now = nullptr; // the page's bytes (PERF-GTS-390: not the upload memory)
     const auto copy_snapshot = [&](size_t index, VAddr from, u64 bytes) {
         if (refresh[index].download_only) {
@@ -2255,6 +2361,12 @@ void NativeRenderer::RefreshRegion(Region& region, VAddr address, u64 size) {
         CullWatch::Over(from, bytes, now + offset, CullWatch::g_why); // DIAG-GT7-457
 #endif
         if (lean) std::memcpy(refresh[index].mapped + offset, now + offset, bytes);
+        if (join_copies) {
+            if (scratch.joined_from != refresh[index].upload || scratch.joined.size() >= 512) record_joined();
+            scratch.joined_from = refresh[index].upload;
+            scratch.joined.push_back({.srcOffset = refresh[index].upload_offset + offset, .dstOffset = from - region.begin, .size = bytes});
+            return;
+        }
         s.cmd.copyBuffer(refresh[index].upload, dst,
                          vk::BufferCopy{.srcOffset = refresh[index].upload_offset + offset,
                                         .dstOffset = from - region.begin,
@@ -2322,6 +2434,32 @@ void NativeRenderer::RefreshRegion(Region& region, VAddr address, u64 size) {
                 }
             }
         }
+#ifdef RYGT_VR_DEV
+        if (static const bool told = std::getenv("SHADGT_DIAG_REFRESH") != nullptr; told) { // DIAG-GT7-933: who refreshes which pages, and did they change
+            struct Seen { u64 times{}, same{}, unknown{}, recent{}, card{}, downloads{}, bytes{}, least{~u64{0}}, most{}; };
+            static std::map<std::tuple<u64, VAddr, bool>, Seen> seen; // the recorder's thread only
+            static u64 all = 0, from = frame;
+            Seen& one = seen[{g_bind_hash, page >> 12, in_async}];
+            ++all, ++one.times, one.same += before && std::memcmp(now, before->data(), page_bytes) == 0, one.unknown += !before;
+            one.recent += was_recent, one.card += gpu_wrote, one.downloads += !plan.downloads.empty();
+            one.least = std::min(one.least, size), one.most = std::max(one.most, size);
+            for (u64 at = 0; before && at + 16 <= page_bytes; at += 16) one.bytes += std::memcmp(now + at, before->data() + at, 16) != 0 ? 16 : 0;
+            if (frame >= from + 600) {
+                std::vector<std::pair<std::tuple<u64, VAddr, bool>, Seen>> top(seen.begin(), seen.end());
+                std::ranges::sort(top, std::greater{}, [](const auto& x) { return x.second.times; });
+                const double n = double(frame - from);
+                std::fprintf(stderr, "[refresh] %.1f pages a picture, %zu kinds\n", all / n, top.size());
+                for (size_t k = 0; k < std::min<size_t>(top.size(), 36); ++k) {
+                    const auto& [key, x] = top[k];
+                    std::fprintf(stderr, "[refresh]   %.2f a picture: %llx %s page %llx000, asked %llu to %llu bytes; the same %.0f %%, no copy of before %.0f %%, written lately %.0f %%, by the card too %.0f %%, brought back %.0f %%; %.0f bytes changed\n",
+                                 x.times / n, (unsigned long long)std::get<0>(key), std::get<2>(key) ? "compute queue" : "graphics", (unsigned long long)std::get<1>(key),
+                                 (unsigned long long)x.least, (unsigned long long)x.most, 100.0 * x.same / x.times, 100.0 * x.unknown / x.times, 100.0 * x.recent / x.times,
+                                 100.0 * x.card / x.times, 100.0 * x.downloads / x.times, double(x.bytes) / x.times);
+                }
+                seen.clear(), all = 0, from = frame;
+            }
+        }
+#endif
         if (plan.remapped) { copy_snapshot(i, page, page_bytes); continue; }
         static const bool keep_card_writes = [] { // FIX-GT7-458
             const char* env = std::getenv("SHADGT_KEEP_CARD_WRITES");
@@ -2396,6 +2534,7 @@ void NativeRenderer::RefreshRegion(Region& region, VAddr address, u64 size) {
         NATIVE_DIAGNOSTIC(++stats.region_partial_pages);
         NATIVE_DIAGNOSTIC(stats.region_partial_bytes += changed);
     }
+    record_joined();
     if (!download_pages.empty()) {
         const vk::MemoryBarrier2 after_cpu_copy{
             .srcStageMask = vk::PipelineStageFlagBits2::eTransfer,
