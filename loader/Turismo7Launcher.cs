@@ -2801,8 +2801,10 @@ namespace Turismo7
                 var shadersPage = NewPage("Shaders", "Shaders", "Shaders are built once per car and track; these settings decide when that happens.");
                 if (target == GameKind.GT7) {
                     FoundationRow(displayPage);
-                    FoundationRow(graphicsPage);
-                    QualityPanel(graphicsPage); // FEAT-RT-206
+                    graphicsProfiles = Section(graphicsPage,"Graphics+");
+                    graphicsManual = Section(graphicsPage,GraphicsLabel("Custom","Personalizado","Personalizado"));
+                    graphicsManual.Visible=ReadIntSetting("GPU","t7plus_profile",0)==5;
+                    graphicsCache=Section(shadersPage,GraphicsLabel("Shader cache","Cache de shaders","Caché de sombreadores"));
                 }
                 BuildDisplaySettings(displayPage);
                 if(target==GameKind.GT7) BuildUnitsPage();
@@ -2810,7 +2812,10 @@ namespace Turismo7
                 var upscaling = Section(graphicsPage, "Upscaling");
                 var frameGen = Section(graphicsPage, "Frame generation");
                 if (target == GameKind.GT7)
+                {
                     afterRowify = BuildGt7Pages(graphicsPage, pro, upscaling, frameGen);
+                    GraphicsFold(graphicsProfiles,"GraphicsAdvanced",GraphicsLabel("advanced settings","configurações avançadas","ajustes avanzados"),pro,upscaling,frameGen,graphicsPicture,graphicsExtras);
+                }
                 else
                     BuildGtsPages(graphicsPage, pro, upscaling, frameGen);
                 BuildShadersPage(shadersPage);
@@ -4447,11 +4452,11 @@ namespace Turismo7
                     catch (UnauthorizedAccessException) { }
                 }
                 RefreshQuality(config);
-                if(refreshPreviewOptions!=null && (key=="t7_wide" || key=="t7_detail" || key=="hdr_allowed" || key=="fsr_enabled" || key=="fsr3_enabled" || key=="dlssg_enabled" || key=="framegen_enabled" || key=="screen_aspect" || key.StartsWith("window_") || key.StartsWith("full_screen"))) refreshPreviewOptions();
+                if(refreshPreviewOptions!=null && (key=="ps4_pro_mode" || key=="ps4_pro" || key=="t7_wide" || key=="t7_detail" || key=="hdr_allowed" || key=="fsr_enabled" || key=="fsr3_enabled" || key=="dlssg_enabled" || key=="framegen_enabled" || key=="screen_aspect" || key.StartsWith("window_") || key.StartsWith("full_screen"))) refreshPreviewOptions();
                 if(key!="t7_profile" && section.ContainsKey("t7_profile") && (Equals(section["t7_profile"],5) || key=="screen_aspect")) {
                     foreach(string id in new[]{"t7_profile","t7_af","CarReflections"}) {
                         var control=Controls.Find(id,true).OfType<ComboBox>().FirstOrDefault();
-                        if(id=="CarReflections" && control!=null && (key=="ps4_pro_mode" || key=="screen_aspect")) {
+                        if(id=="CarReflections" && control!=null && control.Enabled && (key=="ps4_pro_mode" || key=="screen_aspect")) {
                             var spec=PictureSettings.For(target).First(x=>x.Name==id);
                             syncingPreview=true;
                             try { control.SelectedIndex=spec.Selected(k=>section.ContainsKey(k)?section[k]:null); }
@@ -4773,11 +4778,22 @@ namespace Turismo7
                 object value;
                 return gpu.TryGetValue(key, out value) ? value : null;
             };
+            // FIX-RT-345: the renderer reads the profile from disk. Sync old profiles and monitor changes.
+            if(game.Kind==GameKind.GT7 && PlusMode(setting,"t7plus_profile",5)==3) {
+                bool fsrAA=PlusAA(setting)==3;
+                if(!Equals(setting("fsr_enabled"),fsrAA) || !Equals(setting("fsr3_enabled"),fsrAA) ||
+                   !Equals(setting("t7_wide"),fsrAA?1:0)) {
+                    UpdateGpuProfile(root,game,PlusSync);
+                    gpu=ReadGpuSettings(root,game);
+                }
+            }
             ConfigurePro(start, game.Kind, setting);
             if (game.Kind == GameKind.GT7) {
-                PictureSettings.Apply(GameKind.GT7,setting,start.EnvironmentVariables);
+                // FEAT-RT-349: never persist presets over the manual picture or headset settings.
+                var scene=GraphicsScene(setting,HeadsetLaunch(start,overrides));
+                PictureSettings.Apply(GameKind.GT7,scene,start.EnvironmentVariables);
                 ConfigureTextureDetail(start,root);
-                ConfigureGraphicsPreview(start,root,setting);
+                ConfigureGraphicsPreview(start,root,scene);
                 ApplyPlus(start,setting);
             }
             int count = CustomEnvironment.Apply(start, overrides);
@@ -4850,9 +4866,10 @@ namespace Turismo7
             string forced = env["RYGT_NATIVE_4K"];
             if (forced != null) mode = forced == "1" ? "3840x2160" : "game";
             string pro = EffectiveProMode(start, game.Kind, Equals(setting("ps4_pro"), true));
-            bool nativeUltrawide = forced == null && preset == null && RenderResolution.PanelScene(
+            bool wideAA = !gts && NativeWideAA(setting,output);
+            bool nativeUltrawide = forced == null && preset == null && (wideAA || RenderResolution.PanelScene(
                 gts, RenderResolution.SavedShape(setting, mode), output, mode,
-                RenderResolution.SavedStretch(setting, mode), name => RendererReads(root, name));
+                RenderResolution.SavedStretch(setting, mode) && setting("screen_stretch") is bool, name => RendererReads(root, name)));
             if (nativeUltrawide) {
                 mode = RenderResolution.ModeKey(output);
                 pro = "off";
@@ -5220,6 +5237,7 @@ namespace Turismo7
             renderRow.Controls.Add(native);
             renderRow.Controls.Add(customRender);
             panel.Controls.Add(new SettingRow("Render resolution", renderRow));
+            if(!gts) graphicsNative=native;
             var effective = Hint("");
             effective.Name = "ScenePreview";
             panel.Controls.Add(effective);

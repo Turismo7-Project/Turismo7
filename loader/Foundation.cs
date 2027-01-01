@@ -21,6 +21,7 @@ namespace Turismo7
             {"General.torque_unit", LoaderForm.TorqueUnits},
             {"General.power_unit", LoaderForm.PowerUnits},
             {"GPU.upscale_quality", RenderResolution.DlssModes},
+            {"GPU.present_mode",new[]{"Mailbox","Fifo","Immediate"}},
             {"GPU.texture_lod_bias", new[]{"0","-0.5","-1"}},
             {"GPU.dlss_texture_detail", new[]{"full","reduced","off"}},
             {"GPU.ps4_pro_mode",new[]{"off","4k","1080p","full","custom"}},{"GPU.ps4_pro_checkerboard",null},
@@ -44,6 +45,7 @@ namespace Turismo7
             string[] choices;
             if(key==null || !Rules.TryGetValue(key,out choices)) return false;
             if(choices==null) return value is bool;
+            if(key.StartsWith("GPU.t7plus_",StringComparison.Ordinal))return (value is int || value is string) && choices.Contains(value.ToString());
             if(key.StartsWith("GPU.t7_",StringComparison.Ordinal))return value is int && choices.Contains(value.ToString());
             string text=value as string;
             if(choices.Contains(text)) return true;
@@ -54,6 +56,11 @@ namespace Turismo7
                 RenderResolution.ModeKey(size.Value)==text;
         }
 
+        // FIX-RT-351: older JSON exports also used string IDs for Graphics+.
+        static object NormalizePlus(string key,object value) {
+            int n;
+            return key.StartsWith("GPU.t7plus_",StringComparison.Ordinal) && value is string && int.TryParse((string)value,out n)?(object)n:value;
+        }
         internal static string Json(object value) { return new JavaScriptSerializer().Serialize(value); }
         internal static Map Parse(string text)
         {
@@ -70,7 +77,7 @@ namespace Turismo7
                 string key = legacy ? Rules.Keys.SingleOrDefault(k=>k.Split('.')[1]==item.Key) : item.Key;
                 if(!Accepted(key,item.Value))
                     throw new InvalidDataException("values");
-                clean.Add(key,item.Value);
+                clean.Add(key,NormalizePlus(key,item.Value));
             }
             return clean;
         }
@@ -116,6 +123,7 @@ namespace Turismo7
                     (kv.Key=="GPU.screen_aspect" && Shapes.Contains(kv.Value as string))))
                     throw new InvalidDataException(kv.Key);
             }
+            foreach(var key in values.Keys.ToArray())values[key]=NormalizePlus(key,values[key]);
             if(Equals(values.ContainsKey("GPU.framegen_enabled")?values["GPU.framegen_enabled"]:null,true)
                 && Equals(values.ContainsKey("GPU.dlssg_enabled")?values["GPU.dlssg_enabled"]:null,true))
                 throw new InvalidDataException("DLSS-G + FSR-G");
@@ -150,8 +158,8 @@ namespace Turismo7
                 object v=Get(config,rule.Key);
                 if(rule.Key=="GPU.native_resolution" && v==null && Equals(Get(config,"GPU.native_4k"),true))
                     v="3840x2160";
-                if(v==null && (rule.Key.StartsWith("GPU.ps4_pro_") || rule.Key.StartsWith("GPU.t7_") || LoaderForm.PreviewKeys.Contains(rule.Key.Substring(4)) || rule.Key=="GPU.no_spectators"))continue;
-                if(Accepted(rule.Key,v)) result.Add(rule.Key,v);
+                if(v==null && (rule.Key.StartsWith("GPU.ps4_pro_") || rule.Key.StartsWith("GPU.t7_") || rule.Key.StartsWith("GPU.t7plus_") || LoaderForm.PreviewKeys.Contains(rule.Key.Substring(4)) || rule.Key=="GPU.no_spectators"))continue;
+                if(Accepted(rule.Key,v)) result.Add(rule.Key,NormalizePlus(rule.Key,v));
                 else if(v==null) result.Add(rule.Key,rule.Value==null ? (object)(rule.Key=="General.show_splash") : rule.Value[0]);
             }
             return result;
@@ -165,7 +173,7 @@ namespace Turismo7
                 }
                 var section=config[parts[0]] as Map;
                 if(section==null) throw new InvalidDataException(parts[0]);
-                if(pair.Value==null) section.Remove(parts[1]); else section[parts[1]]=pair.Value;
+                if(pair.Value==null) section.Remove(parts[1]); else section[parts[1]]=NormalizePlus(pair.Key,pair.Value);
             }
         }
         internal static void Write(string path,string text) {
@@ -624,11 +632,6 @@ namespace Turismo7
             if (qualityStatus == null || qualityStatus.IsDisposed || target != GameKind.GT7) return;
             Func<string,string,string> L = LocalText;
             Func<string,object> get = k => PortableProfile.Get(config,"GPU."+k);
-            bool dlss = Equals(ShownUpscaling(root,target,get)("dlss_enabled"),true);
-            bool temporal = Equals(get("fsr_enabled"),true) && Equals(get("fsr3_enabled"),true);
-            int mode = MatchingQuality(config,temporal,dlss);
-            string preset = mode == 2 ? L("Maximum Quality","Qualidade máxima") :
-                mode == 0 ? L("Native Quality","Qualidade nativa") : L("Custom","Personalizado");
             var changes = new List<string>();
             var snapshot = new Map();
             foreach (string key in QualitySettings(2,true,true).Keys) {
@@ -641,11 +644,9 @@ namespace Turismo7
 
             previousQuality = snapshot;
             if (changes.Count > 0) qualityChanges = String.Join(Environment.NewLine,changes);
-            if (IsBalanced(ConfigPath,config))
-                preset = L("Balanced","Equilibrado") + (mode == 0 ? " = " + preset : "");
-            int selected=get("t7_profile") as int? ?? 0;
-            qualityStatus.Text = Translate(PreviewNames[selected>=0 && selected<8?selected:0])+"    /    "+preset+
-                "    /    LOD "+snapshot["GPU.texture_lod_bias"]+
+            int selected=PlusMode(get,"t7plus_profile",5);
+            qualityStatus.Text = "Graphics+ · "+new[]{"Original",L("Performance","Desempenho"),L("Balanced","Equilibrado"),L("Fidelity","Fidelidade"),"Ultra",L("Custom","Personalizado")}[selected]+
+                "    /    LOD "+(PlusTextureBias(get)??Convert.ToString(snapshot["GPU.texture_lod_bias"]))+
                 (lastBias == null ? "" : Environment.NewLine+L("Last session · ","Última sessão · ")+
                     (lastBias == "" ? L("LOD unverified","LOD não verificado") : L("Renderer confirmed LOD ","Renderer confirmou LOD ")+lastBias));
             qualityDelta.Text = qualityChanges == "" ? L("Changes apply at next launch.","Alterações entram em vigor na próxima inicialização.") :
@@ -849,21 +850,13 @@ namespace Turismo7
                         if (alreadyMatched) dialog.Close();
                     }
                 };
-                var quick=new DarkComboBox {Width=180,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName=L("Graphics profile","Perfil gráfico")};
-                quick.Items.AddRange(PreviewNames.Select(n=>Translate(n)).ToArray());
-                quick.SelectedIndex=Math.Max(0,Math.Min(7,ReadIntSetting("GPU","t7_profile",0)));
-                quick.SelectionChangeCommitted+=delegate {
-                    try {
-                        var quickConfig=LoadConfig();
-                        apply(PreviewValues(quick.SelectedIndex,k=>PortableProfile.Get(quickConfig,"GPU."+k),root),quick.Text);
-                    } catch(Exception ex) { MessageBox.Show(dialog,ex.Message); }
-                    if(!dialog.IsDisposed) quick.SelectedIndex=Math.Max(0,Math.Min(7,ReadIntSetting("GPU","t7_profile",0)));
-                };
-                smart.Controls.Add(quick);
+                // FEAT-RT-349: keep the only preset selector on Graphics.
+                if(ReadIntSetting("GPU","t7plus_profile",0)==0) {
                 button(smart,"native_quality",L("Native Quality","Qualidade nativa"),()=>recommend(0));
                 button(smart,"balanced",L("Balanced","Equilibrado"),()=>recommend(1));
                 button(smart,"maximum_quality",L("Maximum Quality","Qualidade máxima"),()=>recommend(2));
-                button(smart,"custom",L("Custom","Personalizado"),()=>{audit.Record("result=open_graphics");dialog.Tag="Graphics";dialog.Close();});
+                }
+                button(smart,"custom","Graphics+",()=>{audit.Record("result=open_graphics");dialog.Tag="Graphics";dialog.Close();});
                 var toggle=new ReviewButton {Text=L("Compatibility","Compatibilidade"),Enabled=false,AutoSize=true,
                     FlatStyle=FlatStyle.Flat,Padding=new Padding(5,2,5,2),ForeColor=Dark.Heading};
                 toggle.FlatAppearance.BorderColor=Dark.Accent;
@@ -1256,7 +1249,9 @@ namespace Turismo7
             };
             int profile=PortableProfile.Get(config,"GPU.t7_profile") as int? ?? 0;
             string follow=profile==0?"Follow profile":profile==5?"Game default":profile==1?"4x":profile==2?"8x":"16x";
-            return "AF · "+option("t7_af",new[]{follow,"Game default","4x","8x","16x"},0)+
+            int plus=PortableProfile.Get(config,"GPU.t7plus_profile") as int? ?? 0;
+            string af=FixedPlus(plus)?(plus<=2?"8x":"16x"):option("t7_af",new[]{follow,"Game default","4x","8x","16x"},0);
+            return "AF · "+af+
                 "   SDR · "+option("t7_tone",new[]{"Original","Soft contrast","Warm contrast"},0)+
                 L("   Highlights · ","   Altas luzes · ")+option("t7_highlights",new[]{"Off","Moderate","Strong"},1)+
                 L("   Detail · ","   Detalhe · ")+PreferenceValue(PortableProfile.Get(config,"GPU.t7_detail"),L)+
@@ -1269,8 +1264,8 @@ namespace Turismo7
             var report=new StringBuilder();
             Func<string,object> read=k=>PortableProfile.Get(config,"GPU."+k);
             Func<string,string> tr=n=>LauncherText.Translate(L("en","pt-BR"),n);
-            int p=read("t7_profile") as int? ?? 0;
-            report.AppendLine(tr("Graphics profile")+" · "+tr(PreviewNames[p>=0 && p<8?p:0]));
+            report.AppendLine("Graphics+ · "+tr(PlusName(PlusMode(read,"t7plus_profile",5))));
+            read=GraphicsScene(read);
             foreach(var item in PictureSettings.For(GameKind.GT7))
                 report.AppendLine(tr(item.Label)+" · "+tr(item.Items[item.Selected(read)]));
             report.AppendLine(PreviewSummary(config,L));

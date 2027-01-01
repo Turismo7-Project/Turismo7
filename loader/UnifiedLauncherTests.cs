@@ -2401,6 +2401,7 @@ namespace Turismo7
                     // FEAT-RT-341. Use the launcher's real option resolver and the 3.1 input values.
                     var data=new Dictionary<string,object>{{"fsr_enabled",true},{"upscale_quality","quality"},{"t7_wide",4}};
                     Func<string,object> get=k=>data.ContainsKey(k)?data[k]:null;
+                    data["window_width"]=1920; data["window_height"]=1080;
                     for(int n=0;n<6;n++)for(int a=0;a<8;a++){
                         data["t7plus_profile"]=n;data["t7plus_aa"]=a;
                         LoaderForm.PlusSync(data);
@@ -2408,13 +2409,73 @@ namespace Turismo7
                         var e=launch.EnvironmentVariables;
                         e["SHADGT_ANISOTROPY"]="8"; e["SHADGT_TEXTURE_LOD_BIAS"]="-1";
                         LoaderForm.ApplyPlus(launch,get);
-                        int mode=n==5?a:new[]{0,1,2,3,5}[n];
-                        Check(e["TURISMO7_FILTER"]==(mode==1||mode==2?mode.ToString():null),"Spatial filter isolation");
+                        int mode=n==5?a:new[]{0,1,2,2,5}[n];
+                        Check(e["TURISMO7_FILTER"]==(n==2?"6":n==3?"10":mode==1||mode==2?mode.ToString():null),"Spatial filter isolation");
                         if(n==0)Check(e["SHADGT_ANISOTROPY"]=="8" && e["SHADGT_TEXTURE_LOD_BIAS"]=="-1","Original");
                         if(mode!=0)Check(Equals(get("fsr_enabled"),mode==3)&&Equals(get("dlss_enabled"),mode==4),"Exclusive AA");
                         data["t7plus_profile"]=0; LoaderForm.PlusSync(data);
                         Check(Equals(get("upscale_quality"),"quality")&&Equals(get("t7_wide"),4)&&Equals(get("fsr_enabled"),true)&&!data.ContainsKey("dlss_enabled"),"Restore reconstruction");
                     }
+                    // FEAT-RT-349: preset does not mutate saved manual controls or VR.
+                    var manual=new Dictionary<string,object>{{"window_width",2560},{"window_height",1080},{"ps4_pro_mode","1080p"},
+                        {"shadow_map_size","512"},{"shadow_range","4"},{"cube_pixels","64"},{"wet_reflections",false},{"no_spectators",true}};
+                    Func<string,object> raw=k=>manual.ContainsKey(k)?manual[k]:null;
+                    for(int p=0;p<=5;p++) {
+                        manual["t7plus_profile"]=p;
+                        var resolved=LoaderForm.GraphicsScene(raw);
+                        Check(LoaderForm.GraphicsScene(raw,true)==raw,"No scene override for VR");
+                        Check(Equals(resolved("shadow_map_size"),new[]{"512","1024","2048","2048","4096","512"}[p]),"Shadow map");
+                        Check(Equals(resolved("shadow_range"),new[]{"4","0.5","1","2","2","4"}[p]),"Shadow range");
+                        Check(Equals(resolved("cube_pixels"),new[]{"64","128","256","256","256","64"}[p]),"Wide reflections");
+                        Check(Equals(resolved("no_spectators"),p==0 || p==1 || p==5),"Crowds");
+                        Check(Equals(resolved("wet_reflections"),p>0 && p<5),"Wet surface");
+                        Check(Equals(resolved("wet_mirror_smooth"),new string[]{null,"0.5","4","8","16",null}[p]),"Wet road quality");
+                        Check(Equals(raw("shadow_map_size"),"512") && Equals(raw("wet_reflections"),false),"Manual values intact");
+                    }
+                    manual["t7plus_profile"]=3;manual["window_width"]=1920;
+                    Check(Equals(LoaderForm.GraphicsScene(raw)("cube_pixels"),"512"),"Pro 1080p reflections");
+                    var vrLaunch=new System.Diagnostics.ProcessStartInfo();
+                    vrLaunch.EnvironmentVariables["SHADGT_VR"]="0";
+                    Check(LoaderForm.HeadsetLaunch(vrLaunch,new List<EnvVar>{new EnvVar{Enabled=true,Name="SHADGT_VR",Value="1"}}),"VR advanced override");
+                    Check(vrLaunch.EnvironmentVariables["SHADGT_VR"]=="0","VR request unchanged");
+                    // FEAT-RT-347: switch between presets without inheriting detail or sharpening.
+                    foreach(int preset in new[]{2,3,2}) {
+                        data["t7plus_profile"]=preset;
+                        LoaderForm.PlusSync(data);
+                        var si=new System.Diagnostics.ProcessStartInfo();
+                        LoaderForm.ApplyPlus(si,get);
+                        var env=si.EnvironmentVariables;
+                        Check(env["TURISMO7_AA_MODE"]=="MLAA" && env["TURISMO7_FILTER"]==(preset==2?"6":"10"),"MLAA and sharpening");
+                        Check(env["SHADGT_ANISOTROPY"]==(preset==2?"8":"16") && env["SHADGT_TEXTURE_LOD_BIAS"]==(preset==2?"-0.5":"-1") && env["RYGT_TEXTURE_LOD_BIAS"]==env["SHADGT_TEXTURE_LOD_BIAS"],"AF and texture detail");
+                        Check(LoaderForm.NativeWideAA(get,new System.Drawing.Size(2560,1080)) && env["SHADGT_FSR_TEMPORAL"]=="0","Wide MLAA");
+                    }
+                    // FIX-RT-343: migration from a stretched 16:9 scene.
+                    data["t7plus_profile"]=3; data["screen_stretch"]=true; data["screen_aspect"]="21:9";
+                    LoaderForm.PlusSync(data);
+                    foreach(var panel in new[]{new System.Drawing.Size(2560,1080),new System.Drawing.Size(3440,1440),new System.Drawing.Size(3840,1080),new System.Drawing.Size(5120,1440)}) {
+                        data["window_width"]=panel.Width; data["window_height"]=panel.Height;
+                        LoaderForm.PlusSync(data);
+                        Check(LoaderForm.NativeWideAA(get,panel) && LoaderForm.PlusAA(get)==2 && Equals(get("fsr_enabled"),false) && Equals(get("fsr3_enabled"),false),"Native panel with spatial AA");
+                        var plan=RenderResolution.Plan(false,null,RenderResolution.ModeKey(panel),"off",panel,k=>k=="fsr_enabled"?(object)false:get(k),k=>true);
+                        Check(plan.Wide && plan.Scene==panel && plan.Aspect==panel.Width+":"+panel.Height && plan.Refusal==null,"Exact wide scene");
+                        Check(RenderResolution.DlssScene(panel,"native")==panel,"No scaling");
+                    }
+                    Check(!LoaderForm.NativeWideAA(get,new System.Drawing.Size(1920,1080)),"Keep 16:9");
+                    var fidelity=new System.Diagnostics.ProcessStartInfo();
+                    fidelity.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]="0";
+                    LoaderForm.ApplyPlus(fidelity,get);
+                    Check(fidelity.EnvironmentVariables["SHADGT_TEXTURE_LOD_BIAS"]=="-1" && fidelity.EnvironmentVariables["T7_FSR_MODE"]==null && fidelity.EnvironmentVariables["TURISMO7_FILTER"]=="10" && fidelity.EnvironmentVariables["SHADGT_FSR_TEMPORAL"]=="0","Preserve texture detail");
+                    data["window_width"]=1920;data["window_height"]=1080;
+                    LoaderForm.PlusSync(data);
+                    foreach(var size in new[]{new System.Drawing.Size(1920,1080),new System.Drawing.Size(1920,1200),new System.Drawing.Size(2560,1600),new System.Drawing.Size(3840,2160),new System.Drawing.Size(1280,960),new System.Drawing.Size(5120,1440),new System.Drawing.Size(2560,1080)}) {
+                        data["window_width"]=size.Width;data["window_height"]=size.Height;data["screen_aspect"]="auto";
+                        LoaderForm.PlusSync(data);
+                        var info=new System.Diagnostics.ProcessStartInfo();
+                        LoaderForm.ApplyPlus(info,get);
+                        Check(info.EnvironmentVariables["TURISMO7_AA_MODE"]=="MLAA" && info.EnvironmentVariables["TURISMO7_FILTER"]=="10" && Equals(get("fsr_enabled"),false),"Fidelity MLAA "+size);
+                    }
+                    data["t7plus_profile"]=0;LoaderForm.PlusSync(data);
+                    Check(Equals(get("upscale_quality"),"quality") && Equals(get("t7_wide"),4),"Restore after monitor change");
                     for(int sharp=1;sharp<=3;sharp++) {
                         data["t7plus_profile"]=5;data["t7plus_aa"]=1;data["t7plus_sharp"]=sharp;
                         data["t7plus_af"]=4;data["t7plus_texture"]=1;
@@ -2437,8 +2498,56 @@ namespace Turismo7
                     Put(GameInfo.GT7.ConfigPath(root),"{\"GPU\":{}}");
                     using(var form=new LoaderForm(GameKind.GT7,root)) {
                         var pages=(Dictionary<string,System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
-                        Check(((System.Windows.Forms.ComboBox)pages["Graphics"].Controls.Find("t7plus_profile",true).Single()).SelectedIndex==0,"Original at first launch");
+                        Check(((System.Windows.Forms.ComboBox)pages["Graphics"].Controls.Find("t7plus_profile",true).Single()).SelectedIndex==1,"Balanced at first launch");
+                        // FEAT-RT-348: expand independent cards on the test page without opening a game.
+                        var page=pages["Graphics"];
+                        var oldParent=page.Parent;
+                        var before=File.ReadAllText(GameInfo.GT7.ConfigPath(root));
+                        using(var host=new System.Windows.Forms.Panel()) {
+                            host.Controls.Add(page); page.Visible=true;
+                            Func<string,System.Windows.Forms.Control> find=id=>page.Controls.Find(id,true).Single();
+                            Check(find("GraphicsPlusSummary").Visible && find("t7plus_profile").Visible && page.Controls.Find("t7_profile",true).Length==0,"Profile summary");
+                            Check(!find("ShadowDistance").Visible && !find("t7_parallel").Visible,"Compact graphics");
+                            foreach(var id in new[]{"t7plus_profile","QuickResolution","UpscalingMethod","GraphicsGeneration","RaceFrameRate","GraphicsVSync","GraphicsRestore"})
+                                Check(find(id).Visible,"Main control "+id);
+                            Check(!find("t7plus_aa").Visible,"No custom AA on preset");
+                            ((System.Windows.Forms.CheckBox)find("GraphicsAdvanced")).Checked=true;
+                            Check(find("ShadowDistance").Visible && find("Spectators").Visible && find("t7_parallel").Visible,"Advanced controls");
+                            Check(pages["Shaders"].Controls.Find("GraphicsShaderCache",true).Length==1,"Cache on Shaders");
+                            Check(before==File.ReadAllText(GameInfo.GT7.ConfigPath(root)),"Expanding does not write settings");
+                            oldParent.Controls.Add(page);
+                        }
+
                     }
+                    Put(GameInfo.GT7.ConfigPath(root),"{\"GPU\":{\"t7plus_profile\":3,\"window_width\":2560,\"window_height\":1080,\"no_spectators\":true,\"shadow_map_size\":\"512\"}}");
+                    using(var form=new LoaderForm(GameKind.GT7,root)) {
+                        var pages=(Dictionary<string,System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
+                        var page=pages["Graphics"];
+                        Func<string,System.Windows.Forms.ComboBox> row=id=>(System.Windows.Forms.ComboBox)page.Controls.Find(id,true).Single();
+                        Check(row("ShadowResolution").SelectedIndex==2 && !row("ShadowResolution").Enabled,"Preset shadows");
+                        Check(row("CarReflections").SelectedIndex==2 && row("WetRoadReflections").SelectedIndex==4,"Preset reflections");
+                        Check(row("Spectators").SelectedIndex==1 && !row("Spectators").Enabled,"Preset spectators");
+                        Check(page.Controls.Find("GraphicsSceneSummary",true).Single().Text.Contains("2048"),"Preset summary");
+                    }
+                    for(int group=0;group<5;group++)for(int level=0;level<(group==3?2:4);level++)
+                        foreach(var entry in LoaderForm.ManualLevel(group,level,false))
+                            Check(PortableProfile.Accepted("GPU."+entry.Key,entry.Value),"Manual level "+entry.Key);
+                    Put(GameInfo.GT7.ConfigPath(root),"{\"GPU\":{\"t7plus_profile\":5,\"t7plus_aa\":2,\"present_mode\":\"Fifo\",\"shadow_range\":\"4\"}}");
+                    using(var form=new LoaderForm(GameKind.GT7,root)) {
+                        var pages=(Dictionary<string,System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
+                        var page=pages["Graphics"];
+                        Func<string,System.Windows.Forms.ComboBox> row=id=>(System.Windows.Forms.ComboBox)page.Controls.Find(id,true).Single();
+                        Check(row("t7plus_profile").SelectedIndex==4 && row("t7plus_profile").Items.Count==5,"Custom profile preserved");
+                        Check(row("GraphicsVSync").SelectedIndex==1,"FIFO");
+                        Check(row("QuickShadows").SelectedIndex==4,"Custom shadow values preserved");
+                        foreach(var key in new[]{"QuickTextures","QuickShadows","QuickReflections","QuickCrowds","QuickColor","t7plus_aa","t7plus_sharp"})Check(row(key)!=null,key);
+                    }
+                    var pick7=new Dictionary<string,object>();
+                    PortableProfile.Merge(pick7,new Dictionary<string,object>{{"GPU.t7plus_profile",5},{"GPU.t7plus_texture",3},{"GPU.present_mode","Fifo"}});
+                    var export7=PortableProfile.GraphicsJson(pick7);
+                    var import7=PortableProfile.GraphicsRead(export7);
+                    Check(Equals(import7["GPU.t7plus_profile"],5) && Equals(import7["GPU.t7plus_texture"],3) && Equals(import7["GPU.present_mode"],"Fifo"),"Test 7 profile roundtrip");
+                    Check(Equals(PortableProfile.GraphicsRead(export7.Replace("\"GPU.t7plus_profile\":5","\"GPU.t7plus_profile\":\"5\""))["GPU.t7plus_profile"],5),"Legacy numeric text");
                     Console.WriteLine("PASS Graphics Preview "+checks);return 0;
                 }
                 foreach (var item in new[]{"Rigs","Graphics","Turismo7Profiles","Benchmark"})

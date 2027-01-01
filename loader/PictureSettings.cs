@@ -142,11 +142,23 @@ namespace Turismo7
         void AddPictureSettings(TableLayoutPanel graphicsPage, GameKind game)
         {
             var card = Section(graphicsPage, "Picture");
-            if(game==GameKind.GT7) BuildGraphicsPreview(card);
+            bool gt7=game==GameKind.GT7;
+            if(gt7) {
+                var extras=Section(graphicsPage,GraphicsLabel("Advanced image settings","Imagem avançada","Imagen avanzada"));
+                BuildGraphicsPreview(graphicsProfiles,extras,card);
+                graphicsPicture=card;
+                graphicsExtras=extras;
+                FoundationRow(extras);
+                QualityPanel(extras);
+            }
             var gpu = ReadGpuSettings(root, GameInfo.Of(game));
+            Func<string,object> read=k=>gpu.ContainsKey(k)?gpu[k]:null;
+            bool preset=gt7 && FixedPlus(PlusMode(read,"t7plus_profile",5));
+            var effective=gt7?GraphicsScene(read):read;
             foreach (var each in PictureSettings.For(game))
             {
                 var setting = each;
+                bool locked=preset || (gt7 && setting.Name=="TextureSharpness" && PlusTextureBias(read)!=null);
                 var list = new DarkComboBox { Name = setting.Name, DropDownStyle = ComboBoxStyle.DropDownList, Width = 230, FlatStyle = FlatStyle.Flat };
                 list.Items.AddRange(setting.Items);
                 card.Controls.Add(new SettingRow(setting.Label, list) { NoLine = true });
@@ -167,7 +179,8 @@ namespace Turismo7
                     warning.ForeColor = Dark.AccentText;
                     card.Controls.Add(warning);
                 }
-                list.SelectedIndex = setting.Selected(key => gpu.ContainsKey(key) ? gpu[key] : null);
+                list.SelectedIndex=setting.Selected(effective);
+                list.Enabled=!locked;
                 if (warning != null) warning.Visible = list.SelectedIndex >= setting.WarnFrom;
                 list.SelectedIndexChanged += delegate
                 {
