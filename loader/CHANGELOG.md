@@ -9,6 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+- FIX-RT-353: check renderer support before forcing native ultrawide AA, recognize DIAG-243 device loss and accept numeric game language settings.
+- FEAT-RT-353: GT7 GPU-based profile suggestions, catalog progress bar, benchmark deltas, local failure summaries, experimental single-queue option and Chinese language availability notice.
+
 ## 3.1.0 - 2026-12-30
 
 Online remains experimental. Includes authenticated GT7 room search diagnostics and optional relay configuration. No public relay included.

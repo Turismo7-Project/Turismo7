@@ -622,6 +622,14 @@ namespace Turismo7
             scene.SelectedItem = "2560 x 1440";
             Check(preview.Text.Contains("centered"), "Switching back to a standard render size restores 16:9");
             scene.SelectedIndex = 0;
+            // FIX-RT-353: Balanced starts at native AA. Test manual DLSS guidance
+            // in Custom with Auto selected, then check native DLAA separately.
+            if (!sport) {
+                ((System.Windows.Forms.ComboBox)graphics.Controls.Find("t7plus_profile",true).Single()).SelectedIndex=4;
+                ((System.Windows.Forms.ComboBox)graphics.Controls.Find("t7plus_aa",true).Single()).SelectedIndex=0;
+            }
+            var quality = (System.Windows.Forms.ComboBox)graphics.Controls.Find("UpscalingQuality", true).Single();
+            if(!sport) quality.SelectedIndex=0; // The label changes from Auto (window size) to Auto with DLSS.
             var method = (System.Windows.Forms.ComboBox)graphics.Controls.Find("UpscalingMethod", true).Single();
             method.SelectedItem = "NVIDIA DLSS";
             Check((string)method.SelectedItem == "NVIDIA DLSS" && guide.Text.Contains("Render resolution"),
@@ -634,7 +642,7 @@ namespace Turismo7
             Check(dlssAdvice.Text == "", "No DLSS advice with upscaling off");
             method.SelectedItem = "NVIDIA DLSS";
             Check(dlssAdvice.Text.StartsWith("Not recommended for now"), "The DLSS advice comes back with DLSS");
-            var quality = (System.Windows.Forms.ComboBox)graphics.Controls.Find("UpscalingQuality", true).Single();
+
             foreach (var label in new[] { "Quality", "Balanced", "Performance", "Ultra Performance", "Auto" }) {
                 quality.SelectedItem = label;
                 using (var reopened = new LoaderForm(game.Kind, root)) {
@@ -659,7 +667,7 @@ namespace Turismo7
             Check(!quality.Items.Contains("DLAA (native resolution)"), "DLAA is exclusive to NVIDIA");
             Check(guide.Text.Contains("native 4K"), "Upscaling Off explains native 4K");
             scene.SelectedItem = "2560 x 1440";
-            Check(preview.Text.Contains("Rendered at 2560 × 1440"), "Without upscaling the fixed size is accepted");
+            Check(preview.Text.Contains("Rendered at 2560 × 1440"), "Without upscaling the fixed size is accepted: "+preview.Text);
             // Upscaling chosen afterwards, on the Graphics page: the Display page says so when it is shown again.
             method.SelectedItem = "NVIDIA DLSS";
             form.ShowSettings("Display", false);
@@ -2575,6 +2583,26 @@ namespace Turismo7
                 LoaderForm.WriteBenchmark(sessionFile,1048576,0,"test");
                 string result310=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt")).Replace(',', '.');
                 Check(result310.Contains("91.74") && result310.Contains("1% Low 10.00") && result310.Contains("11") && result310.Contains("1 MiB") && result310.Contains("4096 MiB") && result310.Contains("100.00"),"T7 benchmark");
+                // FEAT-RT-353
+                string diag353=Path.Combine(root,"diag353");
+                Directory.CreateDirectory(diag353);
+                File.WriteAllText(Path.Combine(diag353,"stdout.log"),"SO-012: the GPU device was lost in the last run");
+                Check(!LoaderForm.RendererReportedDeviceLoss(diag353),"Skip old shader loss");
+                File.AppendAllText(Path.Combine(diag353,"stdout.log"),"DIAG-243: the GPU device was lost");
+                Check(LoaderForm.RendererReportedDeviceLoss(diag353),"Detect Vulkan loss");
+                var locale353=new System.Diagnostics.ProcessStartInfo();
+                LoaderForm.GameLocale(locale353,11);
+                Check(locale353.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]=="11" && locale353.EnvironmentVariables["SHADGT_SYSTEM_LANGUAGE"]=="zh-Hans","Simplified Chinese game locale");
+                LoaderForm.GameLocale(locale353,"10");
+                Check(locale353.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]=="10" && locale353.EnvironmentVariables["SHARED_SYSTEM_LANGUAGE"]=="zh-Hant","Traditional Chinese game locale");
+                Check(LoaderForm.SuggestedProfile(null)==2 && LoaderForm.SuggestedProfile(new VulkanDevice{DeviceType=1,LocalBytes=16L<<30})==1 &&
+                    LoaderForm.SuggestedProfile(new VulkanDevice{DeviceType=2,LocalBytes=12L<<30})==3,"GPU recommendation");
+                string prev353=Path.Combine(root,"prev353.txt");
+                File.WriteAllText(prev353,"T7-STATS 60 20 20 25");
+                string delta353=LoaderForm.CompareRuns(new[]{Path.ChangeExtension(sessionFile,"txt"),prev353}).Replace(',','.');
+                Check(delta353.Contains("+31.74") && delta353.Contains("min -10.00") && delta353.Contains("P99 -15.00"),"Benchmark deltas");
+                File.WriteAllText(prev353,"legacy");
+                Check(LoaderForm.CompareRuns(new[]{prev353,prev353})=="","Older benchmarks remain readable");
                 string lab310=Path.Combine(root,"Lab310");Directory.CreateDirectory(lab310);
                 var w310=new Wheel(lab310,GameInfo.GT7){Gain=77,Rotation=1080};
                 new Wheel(lab310,GameInfo.GT7).ApplyRig(w310);

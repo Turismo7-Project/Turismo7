@@ -3144,11 +3144,16 @@ namespace Turismo7
             box.Controls.Add(bar);
             var catalog = Hint("");
             box.Controls.Add(catalog);
+            // FEAT-RT-353: catalog and pipeline preparation advance independently.
+            var catalogBar=new ProgressBar{Name="ShaderCatalogProgress",Width=320,Height=12,Visible=false};
+            box.Controls.Add(catalogBar);
             var usage = Hint("");
             DateTime measured = DateTime.MinValue;
             box.Controls.Add(usage);
             var timer = new System.Windows.Forms.Timer { Interval = 2000 };
             Action read = delegate {
+                catalogBar.Visible=false;
+                catalog.Visible=false;
                 int value = -1;
                 bool pending = false, paused = false;
                 try {
@@ -3170,6 +3175,7 @@ namespace Turismo7
                         if (stateFile != null) {
                             string step = File.ReadAllText(stateFile).Trim();
                             int pct = ShaderStepPercent(step);
+                            if(pct>=0){catalogBar.Value=pct;catalogBar.Visible=true;}
                             var counts = step.Split(' ');
                             string countText = pct < 0 || counts.Length < 4 ? "" : " · " + counts[1] + "/" + counts[3];
                             bool failed = step == "pending" && CatalogMenuFailed(root);
@@ -4866,7 +4872,9 @@ namespace Turismo7
             string forced = env["RYGT_NATIVE_4K"];
             if (forced != null) mode = forced == "1" ? "3840x2160" : "game";
             string pro = EffectiveProMode(start, game.Kind, Equals(setting("ps4_pro"), true));
-            bool wideAA = !gts && NativeWideAA(setting,output);
+            // FIX-RT-353: an automatic AA profile cannot require an unsupported scene patch.
+            bool wideAA = !gts && NativeWideAA(setting,output) &&
+                (RendererReads(root,"SHADGT_PATCH") || RendererReads(root,"RYGT_PATCH"));
             bool nativeUltrawide = forced == null && preset == null && (wideAA || RenderResolution.PanelScene(
                 gts, RenderResolution.SavedShape(setting, mode), output, mode,
                 RenderResolution.SavedStretch(setting, mode) && setting("screen_stretch") is bool, name => RendererReads(root, name)));
@@ -6418,7 +6426,7 @@ namespace Turismo7
         }
 
 
-        static bool RendererReportedDeviceLoss(string logDirectory)
+        internal static bool RendererReportedDeviceLoss(string logDirectory)
         {
             string path = Path.Combine(logDirectory, "stdout.log");
             try
@@ -6437,7 +6445,9 @@ namespace Turismo7
                         read += n;
                     }
                     string tail = Encoding.UTF8.GetString(bytes, 0, read);
-                    return tail.IndexOf("ErrorDeviceLost", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    return tail.IndexOf("DIAG-243: the GPU device was lost", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           tail.IndexOf("VK_ERROR_DEVICE_LOST", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           tail.IndexOf("ErrorDeviceLost", StringComparison.OrdinalIgnoreCase) >= 0 ||
                            tail.IndexOf("Device lost", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
             }
