@@ -3,6 +3,18 @@
 // Recognition is deliberately limited to the GT7 title artwork, not other menus.
 // All sample coordinates are fractions of the client area, using a 2560 x 1080 grid.
 namespace Turismo7Title {
+enum class Link { None, Repository, Support };
+inline constexpr char support_url[] = "https://livepix.gg/turismo7project";
+inline constexpr float support_top = 209.f, support_bottom = 273.f;
+constexpr Link LinkAt(float x, float y) {
+    if (x < -267.f || x > 267.f) return Link::None;
+    if (y >= -60.f && y <= 187.f) return Link::Repository;
+    if (y >= support_top && y <= support_bottom) return Link::Support;
+    return Link::None;
+}
+static_assert(LinkAt(0, 142) == Link::Repository && LinkAt(0, 198) == Link::None);
+static_assert(LinkAt(0, 241) == Link::Support && LinkAt(268, 241) == Link::None);
+
 template<class Sample>
 bool Matches(Sample pixel) {
     for (int x : {1720, 1775, 2490}) {

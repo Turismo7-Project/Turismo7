@@ -694,10 +694,11 @@ namespace Turismo7
                 var home = form.Controls.OfType<HomeView>().Single();
                 Check(!home.Controls.OfType<System.Windows.Forms.ComboBox>().Any(), "Home has no game selector");
                 var actions = home.Controls.OfType<HomeButton>().ToList();
-                // FEAT-RT-182: the only secondary action is a settings icon at the top right.
+                Check(home.Support.TabStop && home.Support.AccessibleName=="Support the project · LivePix" &&
+                      home.Support.Left==24 && HomeView.SupportUrl=="https://livepix.gg/turismo7project","LivePix home button");
                 var play = actions.Single(button => button.Primary);
                 var settings = actions.Single(button => button.SettingsIcon);
-                Check(actions.Count == 2 && play.Text == "Play" && settings.AccessibleName == "Settings" && settings.TabStop &&
+                Check(actions.Count == 3 && home.Support.Right < play.Left && play.Text == "Play" && settings.AccessibleName == "Settings" && settings.TabStop &&
                       play.Left == (home.ClientSize.Width - play.Width) / 2 && play.Bottom == home.ClientSize.Height - 30 &&
                       settings.Right == home.ClientSize.Width - 24 && settings.Top == 22,
                       "Home has centered Play and a keyboard-accessible settings icon at the top right");
@@ -2441,6 +2442,19 @@ namespace Turismo7
                         drawing.ModelDrawing = false;
                         Check(drawing.Model == model && targets.SequenceEqual(drawing.WheelTargets.OrderBy(t => t)), "restore T7 wheel " + model);
                     }
+                }
+                if(args.Contains("--livepix")) {
+                    using(var view=new HomeView(new List<System.Drawing.Image>(),new HomeButton { Width=218,Height=54,Primary=true },new HomeButton { Width=43,Height=40,SettingsIcon=true })) {
+                        foreach(var lang in new[]{"en-US","pt-BR","es-ES"}) {
+                            view.Support.Text=LauncherText.Translate(lang,"Support the project");
+                            foreach(int width in new[]{404,640,800,1280,1640}) {
+                                view.Size=new System.Drawing.Size(width,660);
+                                Check(view.Support.Left==24 && view.Support.Right<(width-218)/2 && view.Support.Bottom<660,"LivePix placement");
+                                Check(width<800 || view.Support.Width>view.Support.Height,"LivePix caption");
+                            }
+                        }
+                    }
+                    Console.WriteLine("PASS LivePix layout "+checks);return 0;
                 }
                 if(args.Contains("--graphics311")){
                     // FEAT-RT-341. Use the launcher's real option resolver and the 3.1 input values.

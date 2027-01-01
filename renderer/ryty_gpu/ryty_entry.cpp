@@ -210,14 +210,16 @@ void DrawRepositoryPanel() {
     };
     const auto logo=p(-231,-227);
     ImGui::CompileNotice::DrawWordmark(dl,logo.x,logo.y,154*u,255);
-    const auto lower=p(267,187), upper=p(-267,-60);
+    const auto lower=p(267,187);
     POINT cursor{};
     RECT rc{};
-    bool hover=false;
+    using namespace Turismo7Title;
+    Link link=Link::None;
     if(GetCursorPos(&cursor) && ScreenToClient(hwnd,&cursor) && GetClientRect(hwnd,&rc) && rc.right && rc.bottom) {
         float x=v->Pos.x+cursor.x*v->Size.x/rc.right, y=v->Pos.y+cursor.y*v->Size.y/rc.bottom;
-        hover=x>=upper.x && x<=lower.x && y>=upper.y && y<=lower.y;
+        link=LinkAt((x-cx)/u,(y-cy)/u);
     }
+    const bool hover=link==Link::Repository;
     const auto blue=hover?IM_COL32(143,202,255,255):IM_COL32(89,166,255,255);
     const auto white=IM_COL32(231,237,243,255), grey=IM_COL32(157,170,186,255);
     label(0,-47,22,blue,"github.com/Turismo7-Project/Turismo7",true);
@@ -238,11 +240,24 @@ void DrawRepositoryPanel() {
     label(-130,143,17,grey,"C#");
     label(-67,143,17,grey,"main");
     label(155,142,18,blue,T7Progress::Text("Abrir no GitHub","View on GitHub"),true);
+    const bool support=link==Link::Support;
+    const auto topLeft=p(-267,support_top), bottomRight=p(267,support_bottom);
+    const auto red=IM_COL32(255,81,104,255);
+    dl->AddRectFilled(topLeft,bottomRight,support?IM_COL32(38,26,35,255):IM_COL32(13,17,23,255),14*u);
+    dl->AddRect(topLeft,bottomRight,support?red:IM_COL32(57,66,79,255),14*u);
+    dl->AddCircleFilled(p(-229,237),6*u,red);
+    dl->AddCircleFilled(p(-219,237),6*u,red);
+    dl->AddTriangleFilled(p(-234,240),p(-214,240),p(-224,251),red);
+    label(-200,227,22,white,T7Progress::Text("Apoiar o projeto","Support the project"));
+    label(182,229,19,support?white:grey,"LivePix",true);
+    dl->AddLine(p(230,245),p(241,234),white,1.7f*u);
+    dl->AddLine(p(231,234),p(241,234),white,1.7f*u);
+    dl->AddLine(p(241,234),p(241,244),white,1.7f*u);
     static bool held=false;
     const bool down=(GetAsyncKeyState(VK_LBUTTON)&0x8000)!=0;
-    if(hover && down && !held && !ImGui::IsAnyItemActive() && IsTurismo7Title(hwnd)) {
-        const bool opened=SDL_OpenURL(repository_url);
-        std::fprintf(stderr,"[T7-TITLE] repository open %s\n",opened?"ok":"failed");
+    if(link!=Link::None && down && !held && !ImGui::IsAnyItemActive() && IsTurismo7Title(hwnd)) {
+        const bool opened=SDL_OpenURL(support?support_url:repository_url);
+        std::fprintf(stderr,"[T7-TITLE] %s open %s\n",support?"LivePix":"repository",opened?"ok":"failed");
     }
     held=down;
 }

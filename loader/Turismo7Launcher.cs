@@ -1293,6 +1293,7 @@ namespace Turismo7
         public bool Primary;
         public bool PlayIcon;
         public bool SettingsIcon; // FEAT-RT-182
+        public bool SupportIcon;
         bool hover, pressing;
 
         public HomeButton()
@@ -1377,7 +1378,18 @@ namespace Turismo7
                 return;
             }
             var label = ClientRectangle;
-
+            if (SupportIcon)
+            {
+                float x=Width<=Height ? Width/2f : 23f, y=Height/2f;
+                using (var heart=new GraphicsPath())
+                using (var red=new SolidBrush(Color.FromArgb(255,81,104))) {
+                    heart.AddBezier(x,y+8,x-16,y-3,x-6,y-12,x,y-5);
+                    heart.AddBezier(x,y-5,x+6,y-12,x+16,y-3,x,y+8);
+                    g.FillPath(red,heart);
+                }
+                if(Width<=Height)return;
+                label=new Rectangle(32,0,Width-44,Height);
+            }
             TextRenderer.DrawText(g, Text, Font, label, text,
                 TextFormatFlags.HorizontalCenter |
                 TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
@@ -1389,6 +1401,10 @@ namespace Turismo7
     {
         readonly List<Image> pictures;
         readonly HomeButton play, settings;
+        internal const string SupportUrl="https://livepix.gg/turismo7project";
+        internal readonly HomeButton Support=new HomeButton {
+            Name="LivePixSupport", SupportIcon=true, Height=42, Font=Dark.Semibold(10f), TabIndex=2
+        };
         readonly System.Windows.Forms.Timer ticker;
         readonly Font statusFont = Dark.Semibold(10.5f);
         readonly Font captionFont = Dark.Semibold(10f);
@@ -1406,7 +1422,11 @@ namespace Turismo7
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             BackColor = Dark.Back;
-            Controls.AddRange(new Control[] { play, settings });
+            Controls.AddRange(new Control[] { play, settings, Support });
+            Support.Click+=delegate {
+                try { Process.Start(new ProcessStartInfo(SupportUrl) { UseShellExecute=true }); }
+                catch (Exception ex) { MessageBox.Show(this,ex.Message+Environment.NewLine+SupportUrl,"Turismo7 · LivePix"); }
+            };
             play.EnabledChanged += delegate { Invalidate(); };
             ticker = new System.Windows.Forms.Timer { Interval = 10000 };
             ticker.Tick += delegate
@@ -1428,6 +1448,8 @@ namespace Turismo7
             play.Location = new Point((ClientSize.Width - play.Width) / 2,
                                       ClientSize.Height - play.Height - BottomInset);
             settings.Location = new Point(ClientSize.Width - settings.Width - 24, 22);
+            int width=Math.Max(180,TextRenderer.MeasureText(Support.Text,Support.Font).Width+54);
+            Support.SetBounds(24,play.Top+(play.Height-42)/2,play.Left>=width+40?width:42,42);
         }
 
         public void ReplacePictures(List<Image> replacement)
@@ -4065,6 +4087,10 @@ namespace Turismo7
         void LocalizeNavigation()
         {
             play.Text = Translate("Play");
+            home.Support.Text=Translate("Support the project");
+            home.Support.AccessibleName=home.Support.Text+" · LivePix";
+            homeToolTip.SetToolTip(home.Support,home.Support.AccessibleName+Environment.NewLine+HomeView.SupportUrl);
+            home.PerformLayout();
             homeSettings.Text = homeSettings.AccessibleName = settingsItem.Text = Translate("Settings");
             homeToolTip.SetToolTip(homeSettings, homeSettings.Text + " (F2)");
             settingsBack.Text = "‹  " + Translate("Home");
