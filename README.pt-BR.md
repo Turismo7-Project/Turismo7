@@ -41,7 +41,7 @@ Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, f
 
 ## Novidades do Turismo7 3.1.4
 
-- Acompanhe o desempenho em uma faixa horizontal, compare sessões e exporte resultados.
+- Acompanhe o desempenho em uma faixa horizontal com a logo Turismo7, opacidade ajustável e temperatura da CPU via LibreHardwareMonitor ou OpenHardwareMonitor, compare sessões e exporte resultados.
 - Amplie a distância das sombras sem deslocar a primeira faixa junto ao carro. Confira os backups dos saves e calibre a zona morta dos pedais.
 - **VR experimental** fica em Exibição → VR · OpenXR. Ative o runtime do visor antes de jogar. Os retrovisores ampliados e a resolução adaptativa das partículas no monitor também são experimentais e opcionais.
 

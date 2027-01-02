@@ -39,7 +39,7 @@ One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves an
 
 ## What’s new in Turismo7 3.1.4
 
-- Track performance on a single horizontal strip, compare sessions and export results.
+- Track performance on a horizontal Turismo7 strip with adjustable opacity and CPU temperature via LibreHardwareMonitor or OpenHardwareMonitor, compare sessions and export results.
 - Extend the shadow range while preserving the near split. Verify save backups and calibrate pedal deadzones.
 - **Experimental VR** is available under Display → VR · OpenXR. Activate the headset runtime before playing. Monitor mirror scaling and adaptive particle resolution are also experimental and optional.
 

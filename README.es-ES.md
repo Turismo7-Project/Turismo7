@@ -10,7 +10,7 @@
 
 **[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.4/Turismo7-3.1.4-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.4/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.4)
 
-**Novedades de la versión 3.1.4** · Barra de rendimiento horizontal, comparación de sesiones, sombras de mayor alcance, copias verificadas y calibración de pedales. La RV de OpenXR es experimental y se activa en Pantalla. Los retrovisores ampliados y la resolución adaptativa de partículas en el monitor también son experimentales.
+**Novedades de la versión 3.1.4** · Barra horizontal de Turismo7 con opacidad ajustable y temperatura de CPU mediante LibreHardwareMonitor u OpenHardwareMonitor, comparación de sesiones, sombras de mayor alcance, copias verificadas y calibración de pedales. La RV de OpenXR es experimental y se activa en Pantalla. Los retrovisores ampliados y la resolución adaptativa de partículas en el monitor también son experimentales.
 
 **Novedades de la versión 3.1.3** · Ajusta la nitidez de texturas por perfil y los reflejos de pista y coches por separado en Personalizado. Las opciones experimentales de Vulkan y NVIDIA están desactivadas por defecto. Se conserva el volante T7 con diagramas opcionales por modelo.
 
