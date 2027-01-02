@@ -121,11 +121,18 @@ struct History {
     }
     void Stats() {
         if(!count) return;
-        auto sorted=ms;
-        std::sort(sorted.begin(),sorted.begin()+count,std::greater<float>());
-        mean=std::accumulate(sorted.begin(),sorted.begin()+count,0.f)/count;
-        const auto n=(count+99)/100;
-        low=count<100 ? 0 : 1000.f*n/std::accumulate(sorted.begin(),sorted.begin()+n,0.f);
+        // FEAT-RT-366: 180 samples need only the two longest frames for 1% low.
+        static_assert(std::tuple_size_v<decltype(ms)> <= 200);
+        float worst=0,second=0;
+        double sum=0;
+        for(unsigned i=0;i<count;++i) {
+            const float value=ms[i];
+            sum+=value;
+            if(value>=worst){second=worst;worst=value;}
+            else if(value>second)second=value;
+        }
+        mean=static_cast<float>(sum/count);
+        low=count<100 ? 0 : count==100 ? 1000.f/worst : 2000.f/(worst+second);
     }
 };
 
@@ -143,13 +150,13 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building,bool onTrac
     static Clock::time_point next{};
     const auto now=Clock::now();
     history.Add(frame,now);
+    static const bool raceOnly=Option("TURISMO7_HUD_RACE",0,1)==1;
+    if(hidden || (raceOnly && !onTrack))return;
     if(now>=next) {
         history.Stats();
         next=now+std::chrono::milliseconds(250);
         if(mode>0) Poll();
     }
-    static const bool raceOnly=Option("TURISMO7_HUD_RACE",0,1)==1;
-    if(hidden || (raceOnly && !onTrack))return;
     static const auto fields=[] {
         std::array<bool,16> result{};
         const char* s=std::getenv("TURISMO7_HUD_FIELDS");

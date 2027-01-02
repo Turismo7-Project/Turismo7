@@ -102,6 +102,8 @@ namespace Turismo7
             {"GPU.t7_monitor_mirror",new[]{"0","1","2"}},{"GPU.t7_spray",new[]{"0","1","2","3"}},
             {"GPU.t7_vr_scale",new[]{"0","1","2","3"}},{"GPU.t7_vr_mirror",new[]{"0","1","2","3"}},{"GPU.t7_particles",new[]{"0","1","2"}},
             {"GPU.t7_hud_opacity",new[]{"0","1","2","3","4"}},
+            {"GPU.t7_submit",new[]{"0","1","2"}},
+            {"GPU.t7_cache_policy",new[]{"0","1","2"}},
             {"GPU.t7_hud_scale",new[]{"0","1","2","3","4"}},
             {"GPU.t7_show_fps",null},
             {"GPU.t7_show_out",null},

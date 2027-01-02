@@ -969,6 +969,11 @@ namespace Turismo7
         VulkanMode CurrentVulkanMode() {
             return ResolveVulkanMode(ReadIntSetting("GPU","t7_single_queue",0)==1,ReadSetting("GPU","t7_compatibility",false));
         }
+        internal static void ApplySubmission(ProcessStartInfo start,int mode,bool standard) {
+            var e=start.EnvironmentVariables;
+            if(!standard || (e["SHADGT_VR"]??"").StartsWith("1") || e.ContainsKey("SHADGT_FEED_GPU_MIN") || e["SHADGT_FEED_GPU"]=="0")return;
+            if(mode==1 || mode==2)e["SHADGT_FEED_GPU_MIN"]=mode==1?"64":"256";
+        }
         internal static void ApplyCompatibility(ProcessStartInfo start,int mirrors,int particles,bool safe)
         {
             var e=start.EnvironmentVariables;
@@ -995,6 +1000,27 @@ namespace Turismo7
                 1e6/sorted.Skip(n-1-(n-1)/1000).Average(),sorted.Count(v=>v>100000));
         }
         // FEAT-RT-353: recommendations never overwrite a saved choice.
+        // FEAT-RT-366: only completed monitor races on this GPU at this output size.
+        static string RaceDevice(VulkanDevice adapter,Size output) {
+            if(adapter==null || string.IsNullOrWhiteSpace(adapter.Uuid))return "";
+            return adapter.Uuid+" "+output.Width+"x"+output.Height;
+        }
+        internal static int CalibratedFps(string home,string device) {
+            if(string.IsNullOrEmpty(device))return 0;
+            try {
+                var values=new List<int>();
+                var folder=Path.Combine(home,"launcher","Benchmark");
+                foreach(string path in Directory.GetFiles(folder,"*.txt").OrderByDescending(x=>x).Take(12)){
+                    if(new FileInfo(path).Length>65536)continue;
+                    string line=File.ReadLines(path).FirstOrDefault(x=>x.StartsWith("T7-RACE "+device+" ",StringComparison.Ordinal));
+                    int value;
+                    if(line!=null && int.TryParse(line.Substring(device.Length+9),out value) && value>0 && value<=1000)values.Add(value);
+                    if(values.Count==3)break;
+                }
+                if(values.Count>=2){values.Sort();return values.Count==3?values[1]:(values[0]+values[1])/2;}
+            }catch(IOException){}catch(UnauthorizedAccessException){}
+            return 0;
+        }
         internal static int SuggestedProfile(VulkanDevice gpu) {
             if(gpu==null)return 2;
             if(gpu.DeviceType==1)return 1;
@@ -1055,13 +1081,14 @@ namespace Turismo7
             return "Δ A − B    FPS Ø "+d[0]+"    min "+d[1]+"    1% Low "+d[2]+"    P99 "+d[3]+" ms\n\n";
         }
 
-        internal static void WriteBenchmark(string file,long ram,int code,string options,string language="en-US") {
+        internal static void WriteBenchmark(string file,long ram,int code,string options,string language="en-US",string device="") {
             string locale=LauncherText.Normalize(language);
             var culture=System.Globalization.CultureInfo.GetCultureInfo(locale);
             Func<string,string,string,string> word=(en,pt,es)=>locale=="pt-BR"?pt:locale=="es-ES"?es:en;
             string unit=word("frames","quadros","fotogramas");
             if(!File.Exists(file)) return;
             var frames=new List<int>();
+            var replay=new List<int>(); // FEAT-RT-366
             var race=new List<int>(); int vram=0, previous=0, uncertain=0;
             int translate=0,compile=0;
             long cpuSum=0,gpuSum=0;
@@ -1086,7 +1113,7 @@ namespace Turismo7
                 int us,t,p;
                 if((c.Length!=3 && c.Length!=5) || !int.TryParse(c[0],out us) || us<=0 || !int.TryParse(c[1],out t) || !int.TryParse(c[2],out p) || t<0 || p<0) {previous=0;continue;}
                 int mb=0;
-                if(c.Length==5 && ((c[3]!="0" && c[3]!="1" && c[3]!="2") ||
+                if(c.Length==5 && ((c[3]!="0" && c[3]!="1" && c[3]!="2" && c[3]!="3") ||
                     !int.TryParse(c[4],out mb) || mb<0)){previous=0;continue;}
                 if(c.Length==3) previous=0;
                 translate=Math.Max(translate,t); compile=Math.Max(compile,p);
@@ -1094,9 +1121,9 @@ namespace Turismo7
                     vram=Math.Max(vram,mb);
                     // The tour heuristic also fires in player events. Preserve the
                     // running signal, tag ambiguous samples and omit transitions.
-                    int state=c[3]=="1"?1:c[3]=="2"?2:0;
+                    int state=c[3][0]-'0';
                     if(state!=0 && previous==state){
-                        race.Add(us);
+                        if(state==3)replay.Add(us);else race.Add(us);
                         if(state==2)uncertain++;
                     }
                     previous=state;
@@ -1111,6 +1138,11 @@ namespace Turismo7
                 track+=string.Format(culture,"   P99 {0:F2} ms   >250 ms × {1}",race[(int)Math.Ceiling(race.Count*0.99)-1]/1000.0,race.Count(v=>v>250000));
                 track+="\n"+FrameTail(race,culture);
                 if(uncertain>0)track+="\n* "+uncertain+" "+unit+" · "+word("GT7 / Demo?","GT7 / Demonstração?","GT7 / ¿Demostración?");
+            }
+            if(replay.Count>0){
+                replay.Sort();
+                track+="\n"+word("Loaded replay","Replay carregado","Repetición cargada")+
+                    string.Format(culture," · {0} {1} · FPS Ø {2:F2} · P99 {3:F2} ms",replay.Count,unit,1e6/replay.Average(),replay[(int)Math.Ceiling(replay.Count*.99)-1]/1000.0);
             }
             var graph=new StringBuilder();
             int step=(frames.Count+59)/60;
@@ -1139,6 +1171,8 @@ namespace Turismo7
                 "T7-RUN "+LauncherVersion.Semantic+" "+Math.Max(0,ram>>20)+" "+vram+" "+frames.Count(v=>v>50000)+" "+frames.Count(v=>v>250000),
                 string.Format(System.Globalization.CultureInfo.InvariantCulture,"T7-STATS {0:F4} {1:F4} {2:F4} {3:F4}",
                     1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average(),frames[(int)Math.Ceiling(count*0.99)-1]/1000.0)};
+            if(code==0 && race.Count>=600 && uncertain==0 && !string.IsNullOrEmpty(device))
+                lines=lines.Concat(new[]{"T7-RACE "+device+" "+(int)Math.Round(1e6/race.Average())}).ToArray();
             File.WriteAllLines(Path.ChangeExtension(file,"txt"),lines,Encoding.UTF8);
             foreach(var old in Directory.GetFiles(Path.GetDirectoryName(file),"????????-??????-???.csv").OrderByDescending(x=>x).Skip(10))
                 if(System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(old),@"^\d{8}-\d{6}-\d{3}\.csv$") && File.Exists(Path.ChangeExtension(old,"txt")))File.Delete(old);
@@ -1166,7 +1200,7 @@ namespace Turismo7
                     picked=new[]{a.SelectedIndex,b.SelectedIndex}.Where(n=>n>=0 && n<files.Length).Distinct().Select(n=>files[n]).ToArray();
                     if(picked.Length==0){log.Text=GraphicsLabel("No sessions yet.","Nenhuma sessão gravada.","Todavía no hay sesiones.");return;}
                     log.Text=GraphicsLabel("Sessions include menus and loading. * may include demo","Sessões incluem menus e carregamentos. * pode incluir demonstração","Las sesiones incluyen menús y cargas. * puede incluir demostración")+
-                        "\n10 ms / ▂    70+ ms / █\n\n"+CompareRuns(picked)+string.Join("\n\n",picked.Select((f,i)=>(i==0?"A · ":"B · ")+string.Join("\n",File.ReadLines(f).Where(x=>!x.StartsWith("T7-STATS ") && !x.StartsWith("T7-RUN ")))));
+                        "\n10 ms / ▂    70+ ms / █\n\n"+CompareRuns(picked)+string.Join("\n\n",picked.Select((f,i)=>(i==0?"A · ":"B · ")+string.Join("\n",File.ReadLines(f).Where(x=>!x.StartsWith("T7-STATS ") && !x.StartsWith("T7-RUN ") && !x.StartsWith("T7-RACE ")))));
                 };
                 a.SelectedIndexChanged+=delegate {render();};b.SelectedIndexChanged+=delegate {render();};
                 var export=new Button{Text=GraphicsLabel("Export","Exportar","Exportar"),FlatStyle=FlatStyle.Flat,AutoSize=true,ForeColor=Dark.Text,Enabled=files.Length>0};
@@ -1454,17 +1488,25 @@ namespace Turismo7
             Func<string,string,string,string> txt=(en,pt,es)=>state.Language==LauncherText.Portuguese?pt:state.Language==LauncherText.Spanish?es:en;
             var adapter=PreviewAdapter(root);
             int suggested=SuggestedProfile(adapter);
+            var profileGpu=ReadGpuSettings(root,GameInfo.GT7);
+            Size targetSize=OutputSize(k=>profileGpu.ContainsKey(k)?profileGpu[k]:null);
+            int recorded=CalibratedFps(root,RaceDevice(adapter,targetSize));
+            if(recorded>0)suggested=Math.Min(suggested,PreviewTier((int)(adapter.LocalBytes>>30),Environment.ProcessorCount,(long)targetSize.Width*targetSize.Height,recorded));
             string badge=txt(" (recommended)"," (recomendado)"," (recomendado)");
             add("t7plus_profile",txt("Graphics profile","Perfil gráfico","Perfil gráfico"),new[]{txt("Performance","Desempenho","Rendimiento")+(suggested==1?badge:""),txt("Balanced","Equilibrado","Equilibrado")+(suggested==2?badge:""),txt("Fidelity","Fidelidade","Fidelidad")+(suggested==3?badge:""),"Ultra",txt("Custom","Personalizado","Personalizado")},0);
             // FEAT-RT-365: hardware context is advisory. Reuse the profile's existing apply path.
             var hardware=new Button{Name="T7Hardware",Text=txt("Hardware and recommendation","Hardware e recomendação","Hardware y recomendación"),Width=290,Height=36,FlatStyle=FlatStyle.Flat,ForeColor=Dark.Text};
             hardware.Click+=delegate {
-                var screen=Screen.FromControl(this).Bounds;
+                var monitor=Screen.FromControl(this);
+                var screen=monitor.Bounds;
+                var displayMode=new DevMode {Size=(ushort)System.Runtime.InteropServices.Marshal.SizeOf(typeof(DevMode))};
+                string refresh=EnumDisplaySettings(monitor.DeviceName,-1,ref displayMode) && displayMode.DisplayFrequency>1?" · "+displayMode.DisplayFrequency+" Hz":"";
                 string model=Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")??"CPU";
                 string device=adapter==null?"—":adapter.Name+" · "+(adapter.LocalBytes/(1024.0*1024*1024)).ToString("0.0")+" GiB · Vulkan "+((adapter.ApiVersion>>22)&127)+"."+((adapter.ApiVersion>>12)&1023);
                 var picker=previewControls["t7plus_profile"];
-                string report=model+" · "+Environment.ProcessorCount+" "+txt("threads","threads","hilos")+"\nRAM · "+InstalledRamGb()+" GiB\nGPU · "+device+"\nMonitor · "+screen.Width+" × "+screen.Height;
+                string report=model+" · "+Environment.ProcessorCount+" "+txt("threads","threads","hilos")+"\nRAM · "+InstalledRamGb()+" GiB\nGPU · "+device+"\nMonitor · "+screen.Width+" × "+screen.Height+refresh;
                 if(picker==null || !picker.Enabled || adapter==null){MessageBox.Show(this,report,"Turismo7");return;}
+                if(recorded>0)report+="\n"+txt("Recent races","Corridas recentes","Carreras recientes")+" · "+recorded+" FPS · "+targetSize.Width+" × "+targetSize.Height;
                 report+="\n\n"+picker.Items[suggested-1]+"\n"+txt("Estimate based on GPU and memory. Apply profile?","Estimativa baseada na GPU e memória de vídeo. Aplicar perfil?","Estimación basada en GPU y memoria de vídeo. ¿Aplicar perfil?");
                 if(MessageBox.Show(this,report,"Turismo7",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)picker.SelectedIndex=suggested-1;
             };
@@ -1613,6 +1655,13 @@ namespace Turismo7
             var hint=Hint("");
             hint.Name="VulkanModeHint";
             panel.Controls.Add(hint);
+            var pacing=AddHudChoice(panel,null,"t7_submit",GraphicsLabel("GPU submission (monitor)","Envio à GPU (monitor)","Envío a la GPU (monitor)"),0,
+                new[]{GraphicsLabel("Automatic","Automático","Automático"),GraphicsLabel("Earlier","Antecipado","Anticipado"),GraphicsLabel("Larger batches","Lotes maiores","Lotes mayores")});
+            panel.Controls.Add(Hint(GraphicsLabel("Earlier submission can reduce GPU idle time. Larger batches reduce CPU submissions. Compare frame times before keeping a change.",
+                "O envio antecipado pode reduzir a espera da GPU. Lotes maiores reduzem os envios da CPU. Compare o tempo por quadro antes de manter a mudança.",
+                "El envío anticipado puede reducir la espera de la GPU. Los lotes mayores reducen los envíos de la CPU. Compara el tiempo por cuadro.")));
+            AddHudChoice(panel,null,"t7_cache_policy",GraphicsLabel("Graphics cache","Cache gráfico","Caché gráfica"),0,
+                new[]{GraphicsLabel("Automatic","Automático","Automático"),GraphicsLabel("Lower memory use","Reduzir uso de memória","Reducir uso de memoria"),GraphicsLabel("Reserve CPU cores","Reservar núcleos da CPU","Reservar núcleos de CPU")});
             var particles=AddHudChoice(panel,null,"t7_particles",GraphicsLabel("Particle queue","Fila de partículas","Cola de partículas"),0,
                     new[]{"Auto",GraphicsLabel("Graphics","Gráfica","Gráfica"),GraphicsLabel("Separate graphics lists","Listas gráficas separadas","Listas gráficas separadas")});
             var threads=new DarkCheckBox {
@@ -1631,6 +1680,7 @@ namespace Turismo7
             Action updateMode=delegate {
                 var current=(VulkanMode)mode.SelectedIndex;
                 particles.Enabled=current==VulkanMode.Standard;
+                pacing.Enabled=current==VulkanMode.Standard;
                 threads.Enabled=current!=VulkanMode.Maximum;
                 hint.Text=current==VulkanMode.Standard
                     ? GraphicsLabel("Uses your graphics settings.","Usa suas configurações gráficas.","Usa tus ajustes gráficos.")
@@ -1729,6 +1779,13 @@ namespace Turismo7
                 e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"384":gb>=6?"192":"96";
                 e["SHADGT_PRECOMPILE_KEEP"]=gb>=10?"3072":gb>=6?"1536":"768";
                 e["SHADGT_NATIVE_PREPARE_WORKERS"]=Math.Max(1,Math.Min(PreloadWidth(gb,threads),Math.Min(6,threads/3))).ToString();
+            }
+            int budget=choice("t7_cache_policy",2);
+            if(budget==1) {
+                e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"192":gb>=6?"96":"48";
+                e["SHADGT_PRECOMPILE_KEEP"]=gb>=10?"1536":gb>=6?"768":"384";
+            } else if(budget==2) {
+                e["SHADGT_NATIVE_PREPARE_WORKERS"]=Math.Max(1,Math.Min(PreloadWidth(gb,threads),Math.Min(4,threads/5))).ToString();
             }
             if(af!=0 || tier!=5)e["SHADGT_ANISOTROPY"]=af==0?new[]{"","4","8","16","16"}[tier]:new[]{"","0","4","8","16"}[af];
             e["TURISMO7_SHARP"]=choice("t7_sharp",4).ToString();
@@ -2791,7 +2848,7 @@ namespace Turismo7
                 bool extraSensors=hudMode==3 && HudKeys.Skip(13).Any(k=>ReadSetting("GPU","t7_show_"+k,true));
                 bool watchCpu=ReadSetting("General","show_fps_counter",false) && (hudMode==2 || (hudMode==3 && (extraSensors || ReadSetting("GPU","t7_show_cputemp",true))));
                 bool backupOnExit = ReadSetting("General","t7_backup_exit",false);
-                string session=null, sessionOptions=null, reportLanguage=LauncherText.Normalize(state.Language);
+                string session=null, sessionOptions=null, raceDevice="", reportLanguage=LauncherText.Normalize(state.Language);
                 try
                 {
                     var start = new ProcessStartInfo(exe)
@@ -2864,6 +2921,7 @@ namespace Turismo7
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"T7-SHADER language="+shaderLanguage);
                     ApplyEyeScale(start,ReadIntSetting("GPU","t7_vr_scale",0));
                     MonitorOptions(start,ReadIntSetting("GPU","t7_monitor_mirror",0),ReadIntSetting("GPU","t7_spray",0));
+                    ApplySubmission(start,ReadIntSetting("GPU","t7_submit",0),vulkanMode==VulkanMode.Standard);
                     ApplyCompatibility(start,ReadIntSetting("GPU","t7_vr_mirror",0),ReadIntSetting("GPU","t7_particles",0),vulkanMode==VulkanMode.Maximum);
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.
@@ -2876,8 +2934,12 @@ namespace Turismo7
                         Directory.CreateDirectory(folder);
                         session=Path.Combine(folder,DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+".csv");
                         sessionOptions="Turismo7 "+LauncherVersion.Semantic+"  /  "+"Graphics+ "+PlusName(ReadIntSetting("GPU","t7plus_profile",0))+"  /  "+ReadStringSetting("GPU","native_resolution","auto")+Environment.NewLine+string.Join(Environment.NewLine,start.EnvironmentVariables.Keys.Cast<string>()
-                            .Where(k=>new[]{"SHADGT_RECORDERS","SHADGT_ASYNC_COMPUTE","SHADGT_VR_PARTICLE_QUEUE","TURISMO7_AA_MODE","TURISMO7_FILTER","SHADGT_TEXTURE_LOD_BIAS","TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_SHADOW_RANGE","SHADGT_GT7_NO_SPECTATORS","SHADGT_GT7_WET_MIRROR_SMOOTH","SHADGT_GT7_WET_MIRROR_STEPS","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
+                            .Where(k=>new[]{"SHADGT_RECORDERS","SHADGT_ASYNC_COMPUTE","SHADGT_VR_PARTICLE_QUEUE","SHADGT_FEED_GPU_MIN","SHADGT_NATIVE_PREPARE_WORKERS","SHADGT_PRECOMPILE_KEEP","TURISMO7_AA_MODE","TURISMO7_FILTER","SHADGT_TEXTURE_LOD_BIAS","TURISMO7_GRAPHICS","TURISMO7_FIDELITY","TURISMO7_SHARP","SHADGT_GT7_SHADOW_MAP_SIZE","SHADGT_GT7_SHADOW_RANGE","SHADGT_GT7_NO_SPECTATORS","SHADGT_GT7_WET_MIRROR_SMOOTH","SHADGT_GT7_WET_MIRROR_STEPS","SHADGT_GT7_CUBE_PIXELS","SHADGT_ANISOTROPY","SHADGT_IMAGE_RECYCLE_MB","TURISMO7_SHADER_MODE","TURISMO7_SDR_HIGHLIGHTS","TURISMO7_SDR_TONE"}.Contains(k))
                             .OrderBy(k=>k).Select(k=>k+" = "+start.EnvironmentVariables[k]));
+                        if(!(start.EnvironmentVariables["SHADGT_VR"]??"").StartsWith("1")){
+                            var settings=ReadGpuSettings(root,GameInfo.GT7);
+                            raceDevice=RaceDevice(PreviewAdapter(root),OutputSize(k=>settings.ContainsKey(k)?settings[k]:null));
+                        }
                         start.EnvironmentVariables["TURISMO7_FRAME_REPORT"]=session;
                     } catch(Exception ex) { session=null; audit.Record("benchmark="+ex.Message); }
                     audit.Launch(start);
@@ -2907,7 +2969,7 @@ namespace Turismo7
                         try { audit.Record("backup_exit=" + (SaveImport173.BackupBeforePlay(root)!=null?"verified":"empty")); }
                         catch(Exception ex) { audit.Record("backup_exit="+ex.Message); Log("GT7 backup: "+ex.Message); }
                     }
-                    try { if(session!=null) WriteBenchmark(session,ram,exitCode,sessionOptions,reportLanguage); }
+                    try { if(session!=null) WriteBenchmark(session,ram,exitCode,sessionOptions,reportLanguage,raceDevice); }
                     catch(Exception ex){ audit.Record("benchmark="+ex.Message); } } }
                 catch (Exception e) { AppendSetupLog(root, GameInfo.GT7.TitleId, "Could not wait for GT7: " + e.Message); }
                 RigPrograms.Ended(line => AppendSetupLog(root, GameInfo.GT7.TitleId, line)); // FEAT-GT7-793

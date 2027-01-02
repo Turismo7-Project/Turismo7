@@ -2885,6 +2885,40 @@ namespace Turismo7
                 File.WriteAllLines(sessionFile,new[]{"10000,0,0,1,100","800000,9,9,1,","50000,0,0,1,120","20000,0,0,1,121"});
                 LoaderForm.WriteBenchmark(sessionFile,0,0,"test");
                 var audited=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt"));
+                var submit366=new System.Diagnostics.ProcessStartInfo();
+                var env366=submit366.EnvironmentVariables;
+                env366.Clear();
+                LoaderForm.ApplySubmission(submit366,1,false);
+                env366["SHADGT_VR"]="1";
+                LoaderForm.ApplySubmission(submit366,2,true);
+                Check(!env366.ContainsKey("SHADGT_FEED_GPU_MIN"),"VR and compatibility leave submission alone");
+                env366.Clear();
+                LoaderForm.ApplySubmission(submit366,1,true);
+                LoaderForm.ApplySubmission(submit366,2,true);
+                Check(env366["SHADGT_FEED_GPU_MIN"]=="64","Explicit submission override wins");
+                env366.Clear();
+                LoaderForm.ApplySubmission(submit366,2,true);
+                Check(env366["SHADGT_FEED_GPU_MIN"]=="256","Batch submission");
+                for(int policy366=0;policy366<=2;policy366++){
+                    var start366=new System.Diagnostics.ProcessStartInfo();
+                    start366.EnvironmentVariables.Clear();
+                    LoaderForm.ConfigureGraphicsPreview(start366,root,k=>k=="t7_cache_policy"?(object)policy366:k=="t7_profile"?(object)2:null);
+                    var vars366=start366.EnvironmentVariables;
+                    int mb366=int.Parse(vars366["SHADGT_IMAGE_RECYCLE_MB"]);
+                    int workers366=int.Parse(vars366["SHADGT_NATIVE_PREPARE_WORKERS"]);
+                    Check(mb366*8==int.Parse(vars366["SHADGT_PRECOMPILE_KEEP"]) && mb366<=(policy366==1?192:384) && workers366>=1 && workers366<=(policy366==2?4:6),"Cache budget and CPU workers");
+                }
+                string home366=Path.Combine(root,"calibrate366");
+                string folder366=Path.Combine(home366,"launcher","Benchmark");
+                Directory.CreateDirectory(folder366);
+                for(int i=0;i<4;i++){
+                    string path366=Path.Combine(folder366,i+".csv");
+                    File.WriteAllLines(path366,Enumerable.Repeat("20000,0,0,1,100",601).Concat(new[]{"5000,0,0,3,100","5000,0,0,3,100"}));
+                    LoaderForm.WriteBenchmark(path366,0,i==3?1:0,"test","pt-BR","device 1280x720");
+                    string doc366=File.ReadAllText(Path.ChangeExtension(path366,"txt"));
+                    Check(doc366.Contains("Replay carregado") && doc366.Contains("T7-RACE device 1280x720 50")==(i!=3),"Replay and valid run");
+                }
+                Check(LoaderForm.CalibratedFps(home366,"device 1280x720")==50 && LoaderForm.CalibratedFps(home366,"other 1280x720")==0,"Hardware-specific race history");
                 Check(audited.Contains("P99 20.00 ms") && audited.Contains("0.1% Low 20.00") &&
                     audited.Contains("P95 50.00 ms") && audited.Contains("121 MiB"),"invalid memory row breaks continuity");
                 w310.Choose(Wheel.Role.Pedals,"046d:c294");

@@ -9,7 +9,9 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
-## 3.1.6 - Alpha 1 (local preview)
+## 3.1.6 - 2027-01-02
+
+- FEAT-RT-366. Use comparable local race samples in profile suggestions. Report loaded replays separately, display refresh rate, reduce overlay work and add optional shader cache and GPU submission policies.
 
 - FEAT-RT-365. Customize the horizontal Overlay T7, its scale, sensors and on-track visibility. Ctrl+F8 toggles it in game.
 - Search Display and Graphics with Ctrl+F. Compare and duplicate profiles, review the hardware suggestion and select automatic backup retention.

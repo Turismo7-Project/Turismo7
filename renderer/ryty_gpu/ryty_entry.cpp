@@ -91,6 +91,8 @@ void NoteGameDrew(); // ryty_stubs.cpp: the splash screen ends at the game's fir
 }
 namespace Vulkan {
 bool RytyRaceRunning();
+bool RytyGt7ReplayReady();
+bool RytyGt7RaceOnTrack();
 bool RytyIdleDemo();
 u64 SessionPeakBytes();
 bool RytyGtsInRace();
@@ -627,7 +629,7 @@ constexpr const char* BuildType() {
 std::string BuildWatermark() {
     const char* env = std::getenv("SHADGT_WATERMARK");
     if (env && env[0]=='0') return {};
-    if (Common::IsGt7()) return "Turismo7 3.1.6-alpha.1";
+    if (Common::IsGt7()) return "Turismo7 3.1.6";
     if (Common::g_is_release) return {};
     return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
 }
@@ -718,7 +720,10 @@ static void RecordSessionFrame() {
         std::fflush(stream);
         next_flush = now + std::chrono::seconds(1);
     }
-    std::fprintf(stream,"%lld,%u,%u,%d,%llu\n",static_cast<long long>(us),translated,pipelines, Vulkan::RytyRaceRunning() ? (Vulkan::RytyIdleDemo() ? 2 : 1) : 0, static_cast<unsigned long long>(Vulkan::SessionPeakBytes() >> 20));
+    // FEAT-RT-366: loaded replays are a separate sample class, never a live race.
+    const int phase = Vulkan::RytyRaceRunning() ? (Vulkan::RytyIdleDemo() ? 2 : 1)
+                    : Common::IsGt7() && Vulkan::RytyGt7ReplayReady() ? 3 : 0;
+    std::fprintf(stream,"%lld,%u,%u,%d,%llu\n",static_cast<long long>(us),translated,pipelines, phase, static_cast<unsigned long long>(Vulkan::SessionPeakBytes() >> 20));
 }
 void DrawFpsCounter() {
     RecordSessionFrame();
@@ -754,7 +759,7 @@ void DrawFpsCounter() {
         window_start = now;
     }
     if (Common::IsGt7() && !(Vulkan::RytyUpscale::TemporalRequested() && Vulkan::RytyUpscale::TemporalKeys())) {
-        T7Hud::Draw(DebugState.GetFrameNum(), fps, shown_fps, Vulkan::PipelineBuildsRunning(), Vulkan::RytyGtsInRace());
+        T7Hud::Draw(DebugState.GetFrameNum(), fps, shown_fps, Vulkan::PipelineBuildsRunning(), Vulkan::RytyGt7RaceOnTrack() || Vulkan::RytyGt7ReplayReady());
         return;
     }
     char text[192];

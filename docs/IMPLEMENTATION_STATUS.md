@@ -81,3 +81,9 @@ Integração seletiva do RyGT documentada em [INTEGRATION-354.md](INTEGRATION-35
 ## FEAT-RT-365 · 3.1.6-alpha.1
 
 Prévia local e limitações em [RELEASE-3.1.6-alpha.1.md](RELEASE-3.1.6-alpha.1.md). Base 3.1.5. VR experimental, sem mudanças nos componentes online.
+
+## FEAT-RT-366 · Turismo7 3.1.6
+
+[Notas da versão](RELEASE-3.1.6.md). A recomendação considera até três relatórios recentes com pelo menos 600 quadros válidos em corrida, mesma GPU e resolução, sem sinal de demonstração, fora do VR e com saída normal. Precisa de ao menos duas sessões. O FPS é usado só para tornar a sugestão mais conservadora. Não há aplicação sem confirmação. O envio antecipado ou em lotes maiores requer Vulkan Padrão em monitor. A configuração avançada explícita prevalece.
+
+As verificações locais incluem 589 verificações gráficas, 506 verificações de configuração, quatro perfis, 82 testes de integração e empacotamento, comparação de 18.000 históricos do overlay e teste da migração e persistência Vulkan. O teste do GT7 1.73 em instalação isolada cobre a inicialização e a tela de calibração. A separação de replay foi testada com amostras sintéticas. Sem validação física em headset, corrida na chuva, outras GPUs ou GT7 1.71. Sem alegação de ganho de FPS. Vegetação independente, controle de frequência dos retrovisores e alterações adicionais nas cascatas de sombras continuam em avaliação. A referência de desenvolvimento do RyGT permaneceu em d681b1561c4768a3b8b5bade41e60f5933d9a9ee. Componentes online preservados.
