@@ -404,6 +404,7 @@ std::atomic<double> g_refused{-10.0};      ///< when the wheel last refused a fo
 std::atomic<bool> g_out_playing{};
 std::atomic<float> g_out_shaper{}, g_out_wave{}, g_out_vibration{}, g_out_force{};
 std::atomic<int> g_out_magnitude{};
+std::atomic<ULONGLONG> last_clip{};
 std::atomic<int> g_cfg_gain{100}, g_cfg_damping{10}, g_cfg_detail{0}, g_cfg_smoothing{50};
 
 bool Patch(void** slot, void* to) {
@@ -733,7 +734,10 @@ void Play() {
             } else {
                 // FEAT-RT-183: the wave and vibration follow the gain in use, also while a slider moves during a race.
                 const float scale = g_shaper.Reading() * g_shaper.Gain();
-                force = std::clamp(shaper + (wave + vibration) * scale, -1.0f, 1.0f);
+                const float mixed = shaper + (wave + vibration) * scale;
+                force = std::clamp(mixed, -1.0f, 1.0f);
+                if (std::abs(mixed) > 1.0f && g_reports && Seconds() - g_refused >= 1.0)
+                    last_clip.store(GetTickCount64(), std::memory_order_relaxed);
                 // FEAT-RT-183: for the in-game Wheel & FFB window.
                 g_out_shaper.store(shaper, std::memory_order_relaxed);
                 g_out_wave.store(wave * scale, std::memory_order_relaxed);
@@ -1098,6 +1102,11 @@ bool ReadPadTelemetry(PadTelemetry& out) {
     }
     fetch(&out);
     return true;
+}
+
+bool RecentlyClipped() {
+    const auto last = last_clip.load(std::memory_order_relaxed);
+    return last && GetTickCount64() - last < 1200;
 }
 
 OutputTelemetry Output() {

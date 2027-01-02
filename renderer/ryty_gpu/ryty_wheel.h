@@ -75,5 +75,7 @@ struct OutputTelemetry {
 bool ReadPadTelemetry(PadTelemetry& out);
 /// FEAT-RT-183: what the Play thread last set on the wheel.
 OutputTelemetry Output();
+// FEAT-RT-358. Read-only indicator for the mixed signal before saturation.
+bool RecentlyClipped();
 
 } // namespace RytyWheel

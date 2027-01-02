@@ -570,9 +570,33 @@ namespace Turismo7
         const int CentredRest = 8000;
 
         /// How far the game sees a pedal pressed, 0 to 1000 (pedalAmount in WheelInput.cpp): from where it rests, high or low.
+        // FEAT-RT-358. Measure mapped physical axes before the saved deadzone.
+        internal int RestNoise() {
+            int peak=-1;
+            lock(Gate) foreach(string action in new[]{"Throttle","Brake","Clutch"}) {
+                var binding=RowOf(action);
+                if(binding==null)continue;
+                var row=Effective(binding);
+                if(row.Source==null)continue;
+                var device=Resolve(row);
+                var fields=row.Source.Split(':');
+                int i;
+                if(device==null || fields.Length<2 || fields[0]!="JOYAXIS" || !int.TryParse(fields[1],out i) ||
+                    i<0 || i>=device.Axes.Length || i>=device.Rest.Length)continue;
+                peak=Math.Max(peak,(int)Math.Ceiling(PedalAmount(device.Axes[i],device.Rest[i],row.Invert)*1000));
+            }
+            return peak;
+        }
+        internal static int SuggestedDeadzone(int peak) {
+            return peak<0 || peak>190 ? -1 : (peak+9)/10+1;
+        }
+        static double PedalAmount(int value,int rest,bool invert)
+        {
+            return rest > 8000 || (rest >= -8000 && invert) ? (rest - value) / (rest + 32768.0) : (value - rest) / (32767.0 - rest);
+        }
         int PedalTravel(int value, int rest, bool invert)
         {
-            double amount = rest > 8000 || (rest >= -8000 && invert) ? (rest - value) / (rest + 32768.0) : (value - rest) / (32767.0 - rest);
+            double amount = PedalAmount(value,rest,invert);
             double start = PedalDeadzone / 100.0;
             return (int)(1000 * Math.Max(0, Math.Min(1, (amount - start) / (0.97 - start))));
         }

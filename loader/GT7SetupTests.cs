@@ -651,6 +651,12 @@ namespace Turismo7
             Check(Saves.Inspect(Saves.Snapshot(copy314))==Kind.Old171,"External snapshot format");
             File.AppendAllText(Path.Combine(copy314,"snapshot.sha256"),"bad");
             Reject(()=>Saves.Snapshot(copy314),"Corrupt export accepted");
+            string retained=Saves.Backup(install);
+            string oldAuto=Path.Combine(Saves.Archive(slot),"20000101-000000Z-test");
+            Directory.Move(Saves.Backup(install),oldAuto);
+            File.WriteAllText(Path.Combine(oldAuto,"automatic.t7"),"1");
+            Check(Saves.ArchiveOlder(slot,1)==1 && Directory.Exists(retained) && Directory.Exists(automatic) &&
+                Directory.Exists(Saves.Snapshot(Path.Combine(Saves.Archive(slot)+"-Archive",Path.GetFileName(oldAuto)))),"Verified retention leaves manual saves intact");
             string manual = Saves.Backup(install);
             Reject(() => Saves.Change(install, Kind.Old171, null, manual, expectedSlot: other), "Stale folder accepted for restore");
             Check(File.ReadAllBytes(progress).SequenceEqual(a), "Stale restore changed progress");

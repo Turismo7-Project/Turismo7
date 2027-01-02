@@ -189,7 +189,30 @@ namespace Turismo7
                         catch (IOException) { }
                     }
                 }
-                return CopyBackup(slot, slot, kind);
+                string created=CopyBackup(slot, slot, kind);
+                File.WriteAllText(Path.Combine(created,"automatic.t7"),"1");
+                return created;
+            }
+
+            // FEAT-RT-358. Archive only verified automatic copies. No deletion.
+            internal static int ArchiveOlder(string slot,int keep) {
+                Stopped();
+                string folder=Archive(slot);
+                if(keep<1 || !Directory.Exists(folder))return 0;
+                CheckPath(folder,Path.GetDirectoryName(slot));
+                int moved=0,valid=0;
+                string dest=folder+"-Archive";
+                foreach(var item in Directory.GetDirectories(folder).OrderByDescending(x=>x,StringComparer.Ordinal)) {
+                    if(!File.Exists(Path.Combine(item,"automatic.t7")))continue;
+                    try { Snapshot(item,slot); }
+                    catch(InvalidDataException){continue;}
+                    catch(IOException){continue;}
+                    if(++valid<=keep)continue;
+                    SafeCreate(dest,Path.GetDirectoryName(slot));
+                    Directory.Move(item,Path.Combine(dest,Path.GetFileName(item)));
+                    moved++;
+                }
+                return moved;
             }
 
             internal static string Backup(string root)

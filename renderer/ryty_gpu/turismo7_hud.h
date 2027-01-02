@@ -2,6 +2,7 @@
 // FEAT-RT-356: GT7 single-row performance strip.
 #pragma once
 #include "ryty_vr_load.h"
+#include "ryty_wheel.h"
 #include <winternl.h>
 #include <d3dkmthk.h>
 #include <cmath>
@@ -154,6 +155,7 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
         add("RAM",white,ram<0?"--":"%.1f G",ram/1024.);
         add("1% LOW",white,history.low>0?"%.0f":"--",history.low);
         if(degrees>0)add("GPU",degrees>=90?hot:white,"%d C",degrees);
+        if(RytyWheel::RecentlyClipped()) add("FFB",hot,"%s","CLIP");
         add("PSO",building?blue:white,"%u",building);
     }
     const bool graph=mode==2 && history.count>1 && (width+106)*u<v->Size.x;

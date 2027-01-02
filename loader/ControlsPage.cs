@@ -2561,7 +2561,32 @@ namespace Turismo7
             AddPicker(to, Wheel.Role.Pedals, "My pedals are");
             to.Controls.Add(ActionRow(T("All pedals"), T("Detect all"), delegate { DetectAll(Wheel.Role.Pedals); }));
             to.Controls.Add(Note("Asks for the throttle, the brake and the clutch in turn. Leave out a pedal you don't have: it is passed over after 10 seconds."));
-            to.Controls.Add(new SettingRow("Deadzone", WheelSlider(0, 20, 1, "%", () => wheel.PedalDeadzone, v => wheel.PedalDeadzone = v)));
+            var zone=WheelSlider(0,20,1,"%",()=>wheel.PedalDeadzone,v=>wheel.PedalDeadzone=v);
+            to.Controls.Add(new SettingRow("Deadzone",zone));
+            if(jobs!=null) {
+                var measure=new Button{AutoSize=true,Text=T("Measure rest")};
+                to.Controls.Add(new SettingRow(T("Pedals"),measure));
+                measure.Click+=async delegate {
+                    measure.Enabled=false;
+                    measure.Text=T("Release pedals");
+                    try {
+                        await System.Threading.Tasks.Task.Delay(1000);
+                        int peak=-1;
+                        for(int i=0;i<60;i++) {
+                            if(measure.IsDisposed || !measure.Visible)return;
+                            int current=wheel.RestNoise();
+                            if(current<0){peak=-1;break;}
+                            peak=Math.Max(peak,current);
+                            await System.Threading.Tasks.Task.Delay(50);
+                        }
+                        if(measure.IsDisposed || !measure.Visible)return;
+                        int value=Wheel.SuggestedDeadzone(peak);
+                        if(value<0)MessageBox.Show(this,T("Check pedal mapping and release all pedals."));
+                        else if(MessageBox.Show(this,T("Apply deadzone?")+" "+value+"%","Turismo7",
+                            MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)zone.Value=value;
+                    } finally { if(!measure.IsDisposed){measure.Enabled=true;measure.Text=T("Measure rest");} }
+                };
+            }
             to.Controls.Add(Note("Raise it if a pedal is not at zero while your foot is off it."));
         }
 

@@ -2457,12 +2457,21 @@ namespace Turismo7
                     Console.WriteLine("PASS LivePix layout "+checks);return 0;
                 }
                 if(args.Contains("--graphics311")){
+                    Check(Wheel.SuggestedDeadzone(-1)==-1 && Wheel.SuggestedDeadzone(0)==1 && Wheel.SuggestedDeadzone(12)==3 &&
+                        Wheel.SuggestedDeadzone(190)==20 && Wheel.SuggestedDeadzone(191)==-1,"Pedal rest noise and invalid readings");
                     var compatStart=new System.Diagnostics.ProcessStartInfo();
                     var compatEnv=compatStart.EnvironmentVariables;
                     compatEnv.Clear();
                     LoaderForm.ApplyCompatibility(compatStart,3,0,false);
                     Check(compatEnv.Count==0,"Default queues and flat mirrors unchanged");
+                    LoaderForm.MonitorOptions(compatStart,0,0);
+                    Check(compatEnv.Count==0,"Monitor defaults");
+                    LoaderForm.MonitorOptions(compatStart,1,3);
+                    Check(compatEnv.Count==2 && compatEnv["T7_MONITOR_MIRROR"]=="1.5" && compatEnv["T7_MONITOR_SPRAY"]=="3","Independent mirrors and spray");
+                    compatEnv.Clear();
                     compatEnv["SHADGT_VR"]="1";
+                    LoaderForm.MonitorOptions(compatStart,2,1);
+                    Check(compatEnv.Count==1,"Monitor options excluded in VR");
                     LoaderForm.ApplyCompatibility(compatStart,2,2,false);
                     Check(compatEnv["SHADGT_VR_MIRROR_SCALE"]=="1.5" && compatEnv["SHADGT_VR_PARTICLE_QUEUE"]=="4","VR mirrors and particle lists");
                     LoaderForm.ApplyCompatibility(compatStart,3,1,false);

@@ -954,6 +954,12 @@ namespace Turismo7
             return bad.ToArray();
         }
 
+        internal static void MonitorOptions(ProcessStartInfo start,int mirror,int spray) {
+            var e=start.EnvironmentVariables;
+            if((e["SHADGT_VR"]??"").StartsWith("1"))return;
+            if((mirror==1 || mirror==2) && !e.ContainsKey("T7_MONITOR_MIRROR"))e["T7_MONITOR_MIRROR"]=mirror==1?"1.5":"2";
+            if(spray>=1 && spray<=3 && !e.ContainsKey("T7_MONITOR_SPRAY"))e["T7_MONITOR_SPRAY"]=spray.ToString();
+        }
         CheckBox compatibilityToggle;
         internal static void ApplyCompatibility(ProcessStartInfo start,int mirrors,int particles,bool safe)
         {
@@ -2618,6 +2624,10 @@ namespace Turismo7
                 {
                     string snapshot = SaveImport173.BackupBeforePlay(root);
                     if (snapshot != null) Log("Turismo7 backup OK: " + snapshot);
+                    if(snapshot!=null && ReadSetting("General","t7_archive",false)) {
+                        try { Log("Turismo7 archive: "+SaveImport173.ArchiveOlder(SaveImport173.Slot(root),10)); }
+                        catch(Exception ex){ Log("Turismo7 archive: "+ex.Message); }
+                    }
                     if (OfflinePatchChanged())
                     {
                         // patches\CUSA24769.xml was added, changed or removed after Set up: GT7.exe is
@@ -2750,6 +2760,7 @@ namespace Turismo7
                     string shaderLanguage=LauncherText.Normalize(state.Language);
                     start.EnvironmentVariables["TURISMO7_LANGUAGE"] = shaderLanguage;
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"T7-SHADER language="+shaderLanguage);
+                    MonitorOptions(start,ReadIntSetting("GPU","t7_monitor_mirror",0),ReadIntSetting("GPU","t7_spray",0));
                     ApplyCompatibility(start,ReadIntSetting("GPU","t7_vr_mirror",0),ReadIntSetting("GPU","t7_particles",0),ReadSetting("GPU","t7_compatibility",false));
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.

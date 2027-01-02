@@ -65,6 +65,7 @@ namespace Turismo7
             var history = SaveActions(backups);
             var external=SaveButton(history,"SaveExternal",GraphicsLabel("Export backup","Exportar backup","Exportar copia"));
             var verify = SaveButton(history,"SaveVerify",GraphicsLabel("Verify backups","Verificar backups","Verificar copias"));
+            AddOption(backups,GraphicsLabel("Before play, archive automatic backups beyond the latest 10 (no deletion)","Antes de jogar, arquivar backups automáticos anteriores aos 10 mais recentes, sem excluir","Antes de jugar, archivar copias automáticas anteriores a las 10 últimas sin borrar"),"General","t7_archive",false);
             AddOption(backups,GraphicsLabel("Back up changes after a normal exit","Fazer backup das alterações ao sair normalmente","Guardar cambios al salir normalmente"),"General","t7_backup_exit",false);
             var backup = SaveButton(history, "SaveBackup", "Back up now");
             var restore = SaveButton(history, "SaveRestore", "Roll back save...");

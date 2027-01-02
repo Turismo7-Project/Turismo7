@@ -819,29 +819,8 @@ u64 PS4_SYSV_ABI PoseHook(GamePoses* out, s32 index, u64 time) {
     return 1;
 }
 
-/// Whether the game has the code this file knows at `address` of 1.71: `bytes` there, or in 1.73 what the table has.
-bool Matches(const u8* game, u64 address, std::span<const u8> bytes, const char* name) {
-    const std::span<const u8> expected = Places::Bytes(address, bytes);
-    if (!expected.empty() && std::memcmp(game + At(address), expected.data(), expected.size()) == 0) {
-        return true;
-    }
-    if (Places::Running() == Places::Update::V173) {
-        Log("%s (%#llx in 1.71) is not known in 1.73: what needs it is off", name, static_cast<unsigned long long>(address));
-    } else {
-        Log("%s at %#llx is not GT7 1.71's: VR is off", name, static_cast<unsigned long long>(address));
-    }
-    return false;
-}
+#include "t7_match.inc"
 
-/// Native::HookEntry and CountEntry at an address of 1.71. The moved instructions are the running update's own.
-void* Hook(Native::NearCode& code, u8* exe_base, u64 address, std::span<const u8> prologue, void* hook, const char* name) {
-    const std::span<const u8> expected = Places::Bytes(address, prologue);
-    if (expected.empty()) {
-        Log("%s (%#llx in 1.71) is not known in 1.73: not hooked", name, static_cast<unsigned long long>(address));
-        return nullptr;
-    }
-    return Native::HookEntry(code, exe_base, At(address), expected, hook, name);
-}
 std::atomic<u64>* Count(Native::NearCode& code, u8* exe_base, u64 address, std::span<const u8> prologue, const char* name) {
     const std::span<const u8> expected = Places::Bytes(address, prologue);
     return expected.empty() ? nullptr : Native::CountEntry(code, exe_base, At(address), expected, name);
@@ -6781,36 +6760,7 @@ void SmoothGlow(Native::NearCode& code, u8* game) {
 }
 
 /// GFX-GT7-733: other bytes in the game's code or data. False: nothing was changed.
-bool Overwrite(u8* at, std::span<const u8> bytes) {
-    DWORD old = 0;
-    if (!VirtualProtect(at, bytes.size(), PAGE_EXECUTE_READWRITE, &old)) return false;
-    std::memcpy(at, bytes.data(), bytes.size());
-    VirtualProtect(at, bytes.size(), old, &old);
-    FlushInstructionCache(GetCurrentProcess(), at, bytes.size());
-    return true;
-}
-
-/// GFX-GT7-733: more room in the block all of a race's pictures lie in (see SetEyeSize, which runs later and keeps what is added here).
-bool MoreRaceRoom(u8* game, u32 mib, const char* what) {
-    static constexpr std::array<u64, 2> places{0x27ba9f2, 0x27baa03}; // mov ecx (a Pro), mov eax
-    static constexpr std::array<u8, 2> codes{0xb9, 0xb8};
-    std::array<u32, 2> sizes{};
-    for (size_t i = 0; i < places.size(); ++i) {
-        std::memcpy(&sizes[i], game + At(places[i]) + 1, sizeof(u32));
-        if (game[At(places[i])] != codes[i] || u64{sizes[i]} + (u64{mib} << 20) > 0x7fe00000) {
-            Log("no more room for the race's pictures: %s stays as it was", what);
-            return false;
-        }
-        sizes[i] += mib << 20;
-    }
-    for (size_t i = 0; i < places.size(); ++i) {
-        std::array<u8, 4> bytes;
-        std::memcpy(bytes.data(), &sizes[i], sizeof(u32));
-        if (!Overwrite(game + At(places[i]) + 1, bytes)) return false;
-    }
-    Log("%u MiB more for the race's pictures (%s): %u, on a Pro %u", mib, what, sizes[1] >> 20, sizes[0] >> 20);
-    return true;
-}
+#include "t7_room.inc"
 
 /// GFX-GT7-795: the places that give the effects their time read ours instead (see EffectsClock).
 void HookEffectsClock(Native::NearCode& code, u8* game) {
@@ -6993,93 +6943,9 @@ void CubeEveryPicture(Native::NearCode& code, u8* game) {
     Log("the cars' live reflections are new every %s", steps == 1 ? "frame" : "second frame");
 }
 
-/// GFX-GT7-801 (SHADGT_VR_SPRAY_SIZE): the game draws spray, smoke and dust into a small picture an eye and picks one of six sizes anew for each
-/// frame (0x34ae50a), so that what the particles cover stays below half an eye's pixels. Near a limit it went back and forth, 129 times in
-/// 2,800 frames: the spray jumped as if it had few pictures a second. Now a coarser size takes 6 frames in a row that ask for it, a finer
-/// one 60 with some room to spare. The sum it goes by (+0x298, made in 0x34ac050) is set to one that gives the size held.
-using SortParticles = u64(PS4_SYSV_ABI*)(u8*, void*, void*, void*);
-SortParticles g_sort_particles{};
-constexpr std::array<float, 6> kSprayAreas{0.1875f, 0.13020833f, 0.083333333f, 0.046875f, 0.032552083f, 0.020833333f}; // of the eye: 480x640 to 160x213 of 1280x1280
-int SpraySizeHeld() {                                                                                                  // 0 to 5; -1: slowly
-    static const int wanted = [] {
-        const char* const env = std::getenv("SHADGT_VR_SPRAY_SIZE");
-        return env && env[0] >= '0' && env[0] <= '5' ? env[0] - '0' : -1;
-    }();
-#ifdef RYGT_VR_DEV
-    static constexpr std::array<const char*, 6> words{"size0", "size1", "size2", "size3", "size4", "size5"};
-    for (int i = 0; i < 6; ++i) {
-        if (Dev(words[i])) return i;
-    }
-#endif
-    return wanted;
-}
-float SprayBudget() { // how much of an eye's pixels the particles may cover
-    static const float wanted = [] {
-        const char* const env = std::getenv("SHADGT_VR_SPRAY_BUDGET");
-        return env && *env ? std::clamp(std::strtof(env, nullptr), 0.1f, 16.0f) : 4.0f;
-    }();
-#ifdef RYGT_VR_DEV
-    if (Dev("budget05")) return 0.5f;
-    if (Dev("budget2")) return 2.0f;
-#endif
-    return wanted;
-}
-u64 PS4_SYSV_ABI SortParticlesHook(u8* self, void* a, void* b, void* c) {
-    const u64 result = g_sort_particles(self, a, b, c);
-    if (!g_game || g_game[kVrOn] != 1 || Dev("sizegame")) return result;
-    struct Held {
-        u8* self = nullptr;
-        int size = 0;
-        u32 coarser = 0, finer = 0;
-    };
-    static std::array<Held, 4> all{};
-    static std::mutex mutex;
-    float covered, budget;
-    std::memcpy(&covered, self + 0x298, 4);
-    std::memcpy(&budget, self + 0x2c4, 4);
-    if (!(budget > 0.0f) || !(covered >= 0.0f)) return result;
-    std::scoped_lock lock{mutex};
-    Held* held = nullptr;
-    for (Held& one : all) {
-        if (one.self == self || !one.self) {
-            held = &one;
-            break;
-        }
-    }
-    if (!held) held = &all[0];
-    if (held->self != self) *held = {.self = self};
-    if (const int fixed = SpraySizeHeld(); fixed >= 0) {
-        held->size = fixed;
-    } else {
-        const float room = SprayBudget();
-        const bool coarser = held->size < 5 && covered * kSprayAreas[held->size] > room;
-        const bool finer = held->size > 0 && covered * kSprayAreas[held->size - 1] <= 0.7f * room;
-        held->coarser = coarser ? held->coarser + 1 : 0, held->finer = finer ? held->finer + 1 : 0;
-        if (held->coarser >= 6) {
-            ++held->size, held->coarser = 0;
-        } else if (held->finer >= 60) {
-            --held->size, held->finer = 0;
-        }
-    }
-    const float says = 0.999f * budget / kSprayAreas[held->size];
-    std::memcpy(self + 0x298, &says, 4);
-#ifdef RYGT_VR_DEV
-    if (static u32 calls = 0; ++calls % 90 == 0) Log("[spray] covered %.2f eyes, size %d, budget %.2f", covered, held->size, budget);
-#endif
-    return result;
-}
-void HoldSpraySize(Native::NearCode& code, u8* exe_base, u8* game) {
-    const char* const env = std::getenv("SHADGT_VR_SPRAY_SIZE");
-    if (env && env[0] == 'g') return; // game
-    static constexpr std::array<u8, 13> entry{0x55, 0x48, 0x89, 0xe5, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x53};
-    static constexpr std::array<u8, 24> sizes{0x08, 0x02, 0x03, 0x01, 0x10, 0x0c, 0x05, 0x05, 0x04, 0x03, 0x01, 0x01,
-                                              0x10, 0x04, 0x03, 0x01, 0x20, 0x18, 0x05, 0x05, 0x08, 0x06, 0x01, 0x01};
-    static constexpr std::array<u8, 9> reads{0xc4, 0xc1, 0x7a, 0x10, 0x85, 0x98, 0x02, 0x00, 0x00}; // vmovss xmm0, [r13+0x298]
-    if (!Matches(game, 0x5947c30, sizes, "the spray's sizes") || !Matches(game, 0x34ae3c2, reads, "the spray's size")) return;
-    g_sort_particles = reinterpret_cast<SortParticles>(
-        Hook(code, exe_base, 0x34ac050, entry, reinterpret_cast<void*>(&SortParticlesHook), "GT7 particles' order"));
-    if (g_sort_particles) Log("the small picture of spray changes its size slowly");
-}
+#include "t7_spray.inc"
+
+
 
 #ifdef RYGT_VR_DEV
 /// DIAG-GT7-800: once a second: the effects' time a picture (least, most, sum of the race's, the real and the fixed clock) and
@@ -7118,30 +6984,7 @@ void WatchEffects(Native::NearCode& code, u8* exe_base) {
 }
 #endif
 
-/// GFX-GT7-733 (SHADGT_VR_MIRROR_SCALE, 1.5 or 2): the size of the car's mirrors in stereo, times 1024x256 an eye. The
-/// game has a factor for it, 1.0 at 0x5904e10, which only the mirrors read (0x25ac14d, 0x25af43c): pictures, view,
-/// light grid and shader constants all go by it.
-void LargerMirrors(u8* game) {
-    const char* const env = std::getenv("SHADGT_VR_MIRROR_SCALE");
-    if (!env || !*env) return;
-    const float scale = std::strtof(env, nullptr);
-    if (scale == 1.0f) return;
-    if (scale != 1.5f && scale != 2.0f) {
-        Log("SHADGT_VR_MIRROR_SCALE takes 1, 1.5 or 2: the mirrors keep their size");
-        return;
-    }
-    static constexpr std::array<u8, 4> one{0x00, 0x00, 0x80, 0x3f};
-    static constexpr std::array<u8, 8> grid{0xc5, 0xfa, 0x10, 0x05, 0xbb, 0x8c, 0x35, 0x03};
-    static constexpr std::array<u8, 9> pass{0xc4, 0xe2, 0x79, 0x18, 0x05, 0xcb, 0x59, 0x35, 0x03};
-    if (!Matches(game, 0x5904e10, one, "the mirrors' scale") || !Matches(game, 0x25ac14d, grid, "the mirrors' light grid") ||
-        !Matches(game, 0x25af43c, pass, "the mirrors' pictures") ||
-        !MoreRaceRoom(game, scale == 2.0f ? 72 : 32, "larger mirrors")) {
-        return;
-    }
-    if (!Overwrite(game + At(0x5904e10), std::bit_cast<std::array<u8, 4>>(scale))) return;
-    mirror_width = static_cast<u32>(1024 * scale), mirror_height = static_cast<u32>(256 * scale);
-    Log("car mirrors of %ux%u an eye", mirror_width, mirror_height);
-}
+#include "t7_mirrors.inc"
 
 /// GFX-GT7-733 (SHADGT_VR_BLOOM_FINE=1): in stereo the game makes its glow from a picture of half the sides a monitor
 /// gets (0x27ad9db goes to the halving at 0x27b1514). Now it goes past it. The blur's radius (0x27adc35) and how far it
@@ -8661,7 +8504,15 @@ void InstallGamePatches(u8* exe_base) {
     u8* const game = exe_base + Native::kEbootToExe;
     if (!Requested()) { // on a monitor: only what does not need a headset
         static Native::NearCode flat{exe_base};
-        if (Places::Detect(game) != Places::Update::None) HideCockpitParts(flat, exe_base);
+        if (Places::Detect(game) != Places::Update::None) {
+            HideCockpitParts(flat, exe_base);
+            LargerMirrors(game, true);
+            const char* mode = std::getenv("T7_MONITOR_SPRAY");
+            if (mode && mode[0] >= '1' && mode[0] <= '3' && !mode[1]) {
+                monitor_spray = mode[0] - '0';
+                HoldSpraySize(flat, exe_base, game);
+            }
+        }
         return;
     }
     if (Places::Detect(game) == Places::Update::None) {
@@ -9365,3 +9216,45 @@ void FrameSubmitted(Scheduler& scheduler, u64 tick) {
 } // namespace Vulkan::RytyVr
 
 #endif // RYGT_OPENXR
+
+#ifndef RYGT_OPENXR
+// FEAT-RT-358. Monitor builds use the checked GT7 locations independently of XR.
+#include <windows.h>
+#include <array>
+#include <bit>
+#include <mutex>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "common/game_title.h"
+#include "ryty_gpu/native/entry_hook.h"
+namespace Vulkan::RytyVr {
+namespace {
+using Places::At;
+u32 mirror_width=1024,mirror_height=256;
+template<class... Args> void Log(const char* fmt,Args... args) {
+    std::fprintf(stderr,"[T7 monitor] ");
+    if constexpr(sizeof...(args)) std::fprintf(stderr,fmt,args...);
+    else std::fputs(fmt,stderr);
+    std::fputc('\n',stderr);
+}
+#include "t7_match.inc"
+#include "t7_room.inc"
+#include "t7_spray.inc"
+#include "t7_mirrors.inc"
+}
+void InstallMonitorOptions(u8* base) {
+    if(!Common::IsGt7() || (!std::getenv("T7_MONITOR_MIRROR") && !std::getenv("T7_MONITOR_SPRAY"))) return;
+    auto* game=base+Native::kEbootToExe;
+    if(Places::Detect(game)==Places::Update::None)return;
+    LargerMirrors(game,true);
+    const char* mode=std::getenv("T7_MONITOR_SPRAY");
+    if(mode && mode[0]>='1' && mode[0]<='3' && !mode[1]){
+        static Native::NearCode flat{base};
+        monitor_spray=mode[0]-'0';
+        HoldSpraySize(flat,base,game);
+    }
+}
+}
+#endif

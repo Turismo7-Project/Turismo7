@@ -1,3 +1,6 @@
+#ifndef RYGT_OPENXR
+namespace Vulkan::RytyVr { void InstallMonitorOptions(unsigned char*); }
+#endif
 #include "ryty_gpu/turismo7_shader_progress.h"
 // SPDX-FileCopyrightText: Copyright 2026 shadPS4 Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
@@ -11335,6 +11338,9 @@ void RytyApplyGamePatches() {
     Gt7RaceContextGuard::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr))); // FIX-GT7-162
     Gt7JobXmmCopy::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));       // FIX-GT7-201
     Gt7PowerPack::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));       // FEAT-GT7-462
+#ifndef RYGT_OPENXR
+    Vulkan::RytyVr::InstallMonitorOptions(reinterpret_cast<u8*>(GetModuleHandleA(nullptr))); // FEAT-RT-358
+#endif
     Vulkan::RytyVr::InstallGamePatches(reinterpret_cast<u8*>(GetModuleHandleA(nullptr))); // FEAT-GT7-300
     RytyWheel::Start(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));                    // FEAT-GT7-450
     RytySophy::Install(reinterpret_cast<u8*>(GetModuleHandleA(nullptr)));                  // FEAT-GT7-464
