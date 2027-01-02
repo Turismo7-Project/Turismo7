@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.5
+# Turismo7 3.1.6
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.5](docs/RELEASE-3.1.5.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.6](docs/RELEASE-3.1.6.md)
 
 ![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
@@ -31,11 +31,15 @@
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
-**3.1.5 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.5/Turismo7-3.1.5-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.5/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.5)
+**3.1.6 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.6/Turismo7-3.1.6-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.6/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.6)
 
 **Experimental online play.** No public relay is included. Cross-network racing still needs validation. [Online guide](docs/ONLINE.md)
 
 One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves and extract to a new folder. Game files are not included.
+
+## What’s new in Turismo7 3.1.6
+
+Customize **Overlay T7** and press Ctrl + F8 to toggle it. Ctrl + F searches Display and Graphics. Compare profiles, export benchmarks and configure automatic backup archiving. VR remains experimental.
 
 ## What’s new in Turismo7 3.1.5
 

@@ -1,14 +1,16 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.5
+# Turismo7 3.1.6
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.5](docs/RELEASE-3.1.5.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.6](docs/RELEASE-3.1.6.md)
 
 ![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Instalación y partidas](docs/GUIA.es-ES.md) · [Imagen y rendimiento](docs/RENDIMIENTO.md) · [Shaders](docs/SHADERS.es-ES.md) · [Online experimental](docs/ONLINE.es-ES.md)
 
-**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.5/Turismo7-3.1.5-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.5/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.5)
+**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.6/Turismo7-3.1.6-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.6/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.6)
+
+**Novedades de la versión 3.1.6** · Personaliza **Overlay T7** y usa Ctrl + F8 para alternar su visibilidad. Ctrl + F busca ajustes en Pantalla y Gráficos. Compara perfiles, exporta informes y configura el archivo de copias automáticas. La RV sigue siendo experimental.
 
 **Novedades de la versión 3.1.5** · Pequeñas correcciones y mejor ajuste del tamaño de los controles. El contador de FPS ahora se llama **Overlay T7**. Gráficos agrupa los retrovisores del monitor, las partículas y un selector Vulkan de tres modos que conserva las preferencias anteriores. La RV sigue siendo experimental.
 
