@@ -102,6 +102,9 @@ class PackageTests(unittest.TestCase):
                         (folder / tool).write_bytes(linked_pe(exports=('renderer_' + tool.split('.')[0],)))
                     (folder / pkg.DLSS_PLUGIN).write_bytes(linked_pe(exports=('RygtDlss_GetApiVersion',)))  # FEAT-GTS-287
                     (folder / pkg.DLSS_LICENSE).write_text('NVIDIA RTX SDKs LICENSE\n')
+                    # FEAT-RT-361. Match the static OpenXR loader in release and diagnostic artifacts.
+                    for name in ('OpenXR-LICENSE.txt', 'OpenXR-jsoncpp-LICENSE.txt'):
+                        (folder / name).write_text(name)
                 if suffix:
                     pdb = folder / (Path(binary).stem + '.pdb')
                     pdb.write_bytes(b'Microsoft C/C++ MSF 7.00 fixture')
@@ -160,6 +163,8 @@ class PackageTests(unittest.TestCase):
                     pdbs = {n for n in names if n.endswith('.pdb')}
                     self.assertEqual(pdbs, {'Turismo7.pdb', 'libs/libSceVideoOut.pdb'} if variant['channel'] == 'debug-ci' else set())
                     self.assertEqual('tools/diagnostics/Start-Capture.cmd' in names, bool(pdbs))
+                    for license_name in ('OpenXR-LICENSE.txt', 'OpenXR-jsoncpp-LICENSE.txt'):
+                        self.assertEqual(z.read(prefix + 'licenses/' + license_name), license_name.encode())
                     # FIX-RT-072: the player's settings and shadNet's keys are never shipped live, only as defaults.
                     self.assertFalse({'user/custom_configs/CUSA03220.json', 'server/shadnet/shadnet.cfg'} & names)
                     config = json.loads(z.read(prefix + pkg.DEFAULTS + 'user/custom_configs/CUSA03220.json'))

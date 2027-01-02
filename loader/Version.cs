@@ -11,7 +11,7 @@ namespace Turismo7
     {
         public const string Product = "Turismo7";
         public const string Value = "3.1.4";
-        public const string Semantic = "3.1.4-preview.3";
+        public const string Semantic = "3.1.4";
         public const string Banner = Product + " " + Semantic;
     }
 }

@@ -299,8 +299,8 @@ def assemble(commit, flavor, channel, suffix):
     place(launcher, 'Turismo7.exe')
     place(renderer, 'libs/libSceVideoOut.prx')
     # FEAT-RT-359. The OpenXR loader is linked statically.
-    for name in ('OpenXR-LICENSE.txt', 'OpenXR-jsoncpp-LICENSE.txt'):
-        place(verify_artifact(renderer_folder, name, commit, 'data'), 'licenses/' + name)
+    for license_name in ('OpenXR-LICENSE.txt', 'OpenXR-jsoncpp-LICENSE.txt'):
+        place(verify_artifact(renderer_folder, license_name, commit, 'data'), 'licenses/' + license_name)
     runtime_folder = Path('artifacts/runtime')
     libraries, dlls = verify_runtime(runtime_folder, commit)
     for library in libraries:

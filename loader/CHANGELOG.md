@@ -9,6 +9,13 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 3.1.4 - 2027-01-02
+
+- Add the GT7 horizontal performance strip, session comparison and export.
+- Preserve the near shadow split while extending the camera range at 2x and 4x.
+- Add optional verified backup export and archiving, Vulkan compatibility mode, pedal calibration and force clipping feedback.
+- Include experimental OpenXR, monitor mirror scaling and adaptive particle resolution. All are opt-in.
+
 ## 3.1.3 - 2027-01-01
 
 - Group Vulkan compatibility and NVIDIA parallel rendering in advanced graphics. Hide the NVIDIA option when the selected GPU cannot be confirmed as NVIDIA.
