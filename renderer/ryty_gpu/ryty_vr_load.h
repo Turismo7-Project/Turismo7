@@ -142,7 +142,7 @@ public:
         if (add(query, L"\\GPU Engine(*engtype_Compute*)\\Utilization Percentage", 0, &counters[1]) != ERROR_SUCCESS) counters[1] = nullptr;
     }
     /// The mean since the call before; the first call gives nothing.
-    std::map<DWORD, double> Take() {
+    std::map<DWORD, double> Take(bool busiest=false) {
         std::map<DWORD, double> by;
         if (!query || collect(query) != ERROR_SUCCESS) return by;
         for (const PDH_HCOUNTER counter : counters) {
@@ -153,7 +153,11 @@ public:
             if (values(counter, PDH_FMT_DOUBLE, &bytes, &count, items) != ERROR_SUCCESS) continue;
             for (DWORD i = 0; i < count; ++i) {
                 unsigned pid = 0;
-                if (items[i].FmtValue.CStatus <= PDH_CSTATUS_NEW_DATA && swscanf_s(items[i].szName, L"pid_%u_", &pid) == 1) by[pid] += items[i].FmtValue.doubleValue;
+                if (items[i].FmtValue.CStatus <= PDH_CSTATUS_NEW_DATA && swscanf_s(items[i].szName, L"pid_%u_", &pid) == 1) {
+                    const double value=items[i].FmtValue.doubleValue;
+                    if (busiest) by[pid]=std::max(by[pid],value);
+                    else by[pid]+=value;
+                }
             }
         }
         return by;

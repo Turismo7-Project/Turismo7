@@ -5116,6 +5116,17 @@ namespace Turismo7
 
         Action refreshSceneChoice;
 
+        // FEAT-RT-356: retain the existing FPS toggle and allow independent placement.
+        void AddHudChoice(TableLayoutPanel panel,CheckBox toggle,string key,string label,int fallback,string[] items) {
+            var box=new DarkComboBox{Name=key,Width=230,DropDownStyle=ComboBoxStyle.DropDownList,Enabled=toggle.Checked};
+            box.Items.AddRange(items);
+            int index=ReadIntSetting("GPU",key,fallback);
+            box.SelectedIndex=index>=0 && index<items.Length?index:fallback;
+            toggle.CheckedChanged+=delegate {box.Enabled=toggle.Checked;};
+            box.SelectedIndexChanged+=delegate {if(box.SelectedIndex>=0)WriteSetting("GPU",key,box.SelectedIndex);};
+            panel.Controls.Add(new SettingRow(label,box));
+        }
+
         void BuildDisplaySettings(TableLayoutPanel page)
         {
             bool gts = target == GameKind.GTSport;
@@ -5141,7 +5152,17 @@ namespace Turismo7
             AddMemorySetting(hardware);
             if (!gts) AddVideoMemorySetting(hardware);
             var options = Section(page, "Display options");
-            AddOption(options, "Show an FPS counter", "General", "show_fps_counter", false);
+            var counter=AddOption(options, "Show an FPS counter", "General", "show_fps_counter", false);
+            if(!gts) {
+                counter.Name="T7Performance";
+                AddHudChoice(options,counter,"t7_hud",GraphicsLabel("Performance strip","Faixa de desempenho","Barra de rendimiento"),2,
+                    new[]{GraphicsLabel("Minimal","Minimalista","Mínima"),GraphicsLabel("Standard","Intermediária","Intermedia"),GraphicsLabel("Full","Completa","Completa")});
+                AddHudChoice(options,counter,"t7_hud_position",GraphicsLabel("Position","Posição","Posición"),0,
+                    new[]{GraphicsLabel("Top left","Superior esquerda","Arriba a la izquierda"),GraphicsLabel("Top center","Superior central","Arriba al centro"),GraphicsLabel("Top right","Superior direita","Arriba a la derecha")});
+                options.Controls.Add(Hint(GraphicsLabel("One row. OUT includes generated frames. CPU and GPU show game usage. PSO counts active pipeline builds.",
+                    "Uma linha. OUT inclui quadros gerados. CPU e GPU mostram o uso do jogo. PSO indica compilações gráficas em andamento.",
+                    "Una fila. OUT incluye fotogramas generados. CPU y GPU muestran el uso del juego. PSO indica compilaciones activas.")));
+            }
             AddOption(options, "Show the splash screen while the game starts", "General", "show_splash", false);
             AddOption(options, "Show the game on Discord (Rich Presence)", "General", "discord_rpc_enabled", true);
             if (!gts) {

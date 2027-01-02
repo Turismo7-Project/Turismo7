@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// FEAT-RT-356: GT7 single-row performance strip.
+#pragma once
+#include "ryty_vr_load.h"
+#include <winternl.h>
+#include <d3dkmthk.h>
+#include <cmath>
+#include <numeric>
+
+namespace Vulkan {
+u64 HudUsage();
+u64 HudBudget();
+u64 HudAdapter();
+}
+
+namespace T7Hud {
+using Clock=std::chrono::steady_clock;
+inline std::atomic<int> cpu{-1},gpu{-1},memory{-1},temp{-1};
+inline std::atomic<bool> sampling{false};
+
+inline int Temperature() {
+    const auto id=Vulkan::HudAdapter();
+    if (!id) return -1;
+    const auto dll=GetModuleHandleW(L"gdi32.dll");
+    if (!dll) return -1;
+    const auto open=reinterpret_cast<decltype(&D3DKMTOpenAdapterFromLuid)>(GetProcAddress(dll,"D3DKMTOpenAdapterFromLuid"));
+    const auto close=reinterpret_cast<decltype(&D3DKMTCloseAdapter)>(GetProcAddress(dll,"D3DKMTCloseAdapter"));
+    const auto query=reinterpret_cast<decltype(&D3DKMTQueryAdapterInfo)>(GetProcAddress(dll,"D3DKMTQueryAdapterInfo"));
+    D3DKMT_OPENADAPTERFROMLUID a{};
+    std::memcpy(&a.AdapterLuid,&id,sizeof(id));
+    if (!open || !close || !query || open(&a)!=0) return -1;
+    D3DKMT_ADAPTER_PERFDATA data{};
+    D3DKMT_QUERYADAPTERINFO request{a.hAdapter,KMTQAITYPE_ADAPTERPERFDATA,&data,sizeof(data)};
+    const auto status=query(&request);
+    const D3DKMT_CLOSEADAPTER handle{a.hAdapter};
+    close(&handle);
+    return status==0 && data.Temperature>0 && data.Temperature<1500 ? int((data.Temperature+5)/10) : -1;
+}
+
+inline DWORD WINAPI Sample(void*) {
+    // The render thread never waits for Windows performance counters.
+    try {
+        using namespace Vulkan::RytyVr::Load;
+        static Shares engines;
+        const auto busy=engines.Take(true);
+        auto it=busy.find(GetCurrentProcessId());
+        gpu=it==busy.end() ? -1 : int(std::clamp(it->second,0.,100.)+.5);
+        temp=Temperature();
+        PROCESS_MEMORY_COUNTERS m{};
+        memory=K32GetProcessMemoryInfo(GetCurrentProcess(),&m,sizeof(m)) ? int(m.WorkingSetSize>>20) : -1;
+        FILETIME creation{},exit{},kernel{},user{};
+        if (GetProcessTimes(GetCurrentProcess(),&creation,&exit,&kernel,&user)) {
+            const auto now=Clock::now();
+            const u64 ticks=Ticks(kernel)+Ticks(user);
+            static auto last=now;
+            static u64 prev=ticks;
+            const double dt=std::chrono::duration<double>(now-last).count();
+            if(dt>0) cpu=int(std::clamp((ticks-prev)*1.e-5/dt/std::max(1u,std::thread::hardware_concurrency()),0.,100.)+.5);
+            prev=ticks;
+            last=now;
+        }
+    } catch (...) { gpu=-1; }
+    sampling=false;
+    return 0;
+}
+inline void Poll() {
+    static auto next=Clock::time_point{};
+    const auto now=Clock::now();
+    if (now<next || sampling.exchange(true)) return;
+    next=now+std::chrono::seconds(1);
+    if(!QueueUserWorkItem(Sample,nullptr,WT_EXECUTEDEFAULT)) sampling=false;
+}
+
+struct History {
+    std::array<float,180> ms{};
+    unsigned head=0,count=0;
+    u32 previous=0;
+    Clock::time_point last{};
+    float low=0,mean=0;
+    void Add(u32 frame,Clock::time_point now) {
+        if (frame==previous) return;
+        const auto delta=frame-previous;
+        const float elapsed=std::chrono::duration<float,std::milli>(now-last).count();
+        if (!previous || frame<previous || elapsed>2000) {
+            count=head=0;
+            low=mean=0;
+        } else if(elapsed>0) {
+            ms[head]=elapsed/delta;
+            head=(head+1)%ms.size();
+            count=std::min<unsigned>(count+1,ms.size());
+        }
+        last=now;
+        previous=frame;
+    }
+    void Stats() {
+        if(!count) return;
+        auto sorted=ms;
+        std::sort(sorted.begin(),sorted.begin()+count,std::greater<float>());
+        mean=std::accumulate(sorted.begin(),sorted.begin()+count,0.f)/count;
+        const auto n=(count+99)/100;
+        low=count<100 ? 0 : 1000.f*n/std::accumulate(sorted.begin(),sorted.begin()+n,0.f);
+    }
+};
+
+inline int Option(const char* key,int fallback) {
+    auto s=std::getenv(key);
+    return s && s[0]>='0' && s[0]<='2' && !s[1] ? s[0]-'0' : fallback;
+}
+
+inline void Draw(u32 frame,double fps,double shown,unsigned building) {
+    static const int mode=Option("TURISMO7_HUD",2),position=Option("TURISMO7_HUD_POSITION",0);
+    static History history;
+    static Clock::time_point next{};
+    const auto now=Clock::now();
+    history.Add(frame,now);
+    if(now>=next) {
+        history.Stats();
+        next=now+std::chrono::milliseconds(250);
+        if(mode>0) Poll();
+    }
+    const auto* v=ImGui::GetMainViewport();
+    if(v->Size.x<100 || v->Size.y<50) return;
+    auto* font=ImGui::GetFont();
+    auto* dl=ImGui::GetForegroundDrawList();
+    const float u=std::clamp(v->Size.y/1080.f,.72f,2.5f);
+    const auto white=IM_COL32(246,248,252,255),grey=IM_COL32(176,187,204,255);
+    const auto hot=IM_COL32(255,114,94,255),blue=IM_COL32(91,186,255,255);
+    struct Cell {const char* name;char value[40];ImU32 color;float width;};
+    std::array<Cell,12> cells{};
+    int count=0;
+    float width=14;
+    auto add=[&](const char* name,ImU32 color,const char* fmt,auto... args){
+        auto& c=cells[count];
+        c.name=name;c.color=color;
+        std::snprintf(c.value,sizeof(c.value),fmt,args...);
+        c.width=font->CalcTextSizeA(15,FLT_MAX,0,name).x+font->CalcTextSizeA(19,FLT_MAX,0,c.value).x+27;
+        if ((width+c.width+18)*u>v->Size.x) return;
+        width+=c.width;
+        ++count;
+    };
+    add("FPS",blue,"%.0f",fps);
+    if(shown>0) add("OUT",white,"%.0f",shown);
+    add("ms",history.mean>33.5f?hot:white,"%.1f",history.mean);
+    if(mode>0) {
+        const int g=gpu.load(),c=cpu.load();
+        add("GPU",white,g<0?"--":"%d%%",g);
+        add("CPU",white,c<0?"--":"%d%%",c);
+        const auto used=Vulkan::HudUsage(),budget=Vulkan::HudBudget();
+        if(budget) add("VRAM",used>budget*.9?hot:white,"%.1f/%.1f G",used/1073741824.,budget/1073741824.);
+        else add("VRAM",white,"--");
+    }
+    if(mode==2) {
+        const int ram=memory.load(),degrees=temp.load();
+        add("RAM",white,ram<0?"--":"%.1f G",ram/1024.);
+        add("1% LOW",white,history.low>0?"%.0f":"--",history.low);
+        if(degrees>0)add("GPU",degrees>=90?hot:white,"%d C",degrees);
+        add("PSO",building?blue:white,"%u",building);
+    }
+    const bool graph=mode==2 && history.count>1 && (width+106)*u<v->Size.x;
+    if(graph)width+=88;
+    const float left=position==1?(v->Size.x-width*u)/2:position==2?v->Size.x-(width+9)*u:9*u;
+    auto p=[&](float x,float y){return ImVec2(v->Pos.x+left+x*u,v->Pos.y+(9+y)*u);};
+    dl->AddRectFilled(p(0,0),p(width,34),IM_COL32(9,13,20,218),7*u);
+    dl->AddRectFilled(p(6,8),p(9,26),IM_COL32(31,125,249,255),u);
+    dl->AddRectFilled(p(9,8),p(12,26),IM_COL32(236,47,52,255),u);
+    float x=14;
+    for(int i=0;i<count;++i){
+        const auto& c=cells[i];
+        if(i)dl->AddLine(p(x,9),p(x,25),IM_COL32(83,94,110,180),u);
+        dl->AddText(font,15*u,p(x+10,9),grey,c.name);
+        dl->AddText(font,19*u,p(x+16+font->CalcTextSizeA(15,FLT_MAX,0,c.name).x,7),c.color,c.value);
+        x+=c.width;
+    }
+    if(graph){
+        const unsigned n=std::min(history.count,60u);
+        ImVec2 prev{};
+        for(unsigned i=0;i<n;++i){
+            const auto sample=history.ms[(history.head+history.ms.size()-n+i)%history.ms.size()];
+            auto pt=p(x+72.f*i/(n-1),28-std::min(sample,50.f)*.44f);
+            if(i)dl->AddLine(prev,pt,sample>33.5f?hot:blue,1.5f*u);
+            prev=pt;
+        }
+    }
+}
+} // namespace T7Hud

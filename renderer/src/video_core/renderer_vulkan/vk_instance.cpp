@@ -63,7 +63,11 @@
 
 #include <atomic>
 namespace Vulkan {
-static std::atomic<u64> sessionPeak{};
+static std::atomic<u64> sessionPeak{}, sessionUsed{}, sessionBudget{}, sessionAdapter{};
+// FEAT-RT-356: share existing Vulkan samples, never issue device queries from the HUD.
+u64 HudUsage() { return sessionUsed.load(std::memory_order_relaxed); }
+u64 HudBudget() { return sessionBudget.load(std::memory_order_relaxed); }
+u64 HudAdapter() { return sessionAdapter.load(std::memory_order_relaxed); }
 u64 SessionPeakBytes() { return sessionPeak.load(std::memory_order_relaxed); }
 
 static StoreGpuFamily g_store_gpu_family{StoreGpuFamily::Other}; // AMD-312
@@ -2141,6 +2145,12 @@ bool GpuMemoryIsShared() {
 }
 
 void Instance::CollectPhysicalMemoryInfo() {
+    vk::PhysicalDeviceIDProperties id{};
+    vk::PhysicalDeviceProperties2 props2{.pNext=&id};
+    physical_device.getProperties2(&props2);
+    u64 luid{};
+    if (id.deviceLUIDValid) std::memcpy(&luid,id.deviceLUID.data(),sizeof(luid));
+    sessionAdapter.store(luid,std::memory_order_relaxed);
     vk::PhysicalDeviceMemoryBudgetPropertiesEXT budget{};
     vk::PhysicalDeviceMemoryProperties2 props = {
         .pNext = supports_memory_budget ? &budget : nullptr,
@@ -2309,6 +2319,10 @@ u64 Instance::GetDeviceMemoryUsage() const {
     for (const size_t heap : valid_heaps) {
         total_usage += memory_budget_props.heapUsage[heap];
     }
+    u64 budget=0;
+    for (const size_t heap : valid_heaps) budget += memory_budget_props.heapBudget[heap];
+    sessionBudget.store(budget,std::memory_order_relaxed);
+    sessionUsed.store(total_usage,std::memory_order_relaxed);
     auto peak = SessionPeakBytes();
     while (total_usage > peak && !sessionPeak.compare_exchange_weak(peak, total_usage, std::memory_order_relaxed)) {}
     return total_usage;

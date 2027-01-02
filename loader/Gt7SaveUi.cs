@@ -63,6 +63,8 @@ namespace Turismo7
             var backups = Section(page, "Backups");
             backups.Controls.Add(Hint("Back up your whole save folder. Restoring a backup also keeps a copy of your current progress."));
             var history = SaveActions(backups);
+            var verify = SaveButton(history,"SaveVerify",GraphicsLabel("Verify backups","Verificar backups","Verificar copias"));
+            AddOption(backups,GraphicsLabel("Back up changes after a normal exit","Fazer backup das alterações ao sair normalmente","Guardar cambios al salir normalmente"),"General","t7_backup_exit",false);
             var backup = SaveButton(history, "SaveBackup", "Back up now");
             var restore = SaveButton(history, "SaveRestore", "Roll back save...");
             var storage = Section(page, "Save location");
@@ -82,7 +84,7 @@ namespace Turismo7
             Kind shown = Kind.Unknown;
             string shownPath = null;
             Action<bool> enable = delegate(bool on) {
-                primary.Enabled = details.Enabled = backup.Enabled = restore.Enabled = move.Enabled = reset.Enabled = on;
+                primary.Enabled = details.Enabled = backup.Enabled = verify.Enabled = restore.Enabled = move.Enabled = reset.Enabled = on;
                 refresh.Enabled = !changing;
             };
             Action reload = async delegate {
@@ -165,6 +167,22 @@ namespace Turismo7
             };
             refreshSaves = reload;
             refresh.Click += delegate { reload(); };
+            verify.Click += async delegate {
+                if (changing || busy || IsGameRunning() || root != install) return;
+                int current = ++request;
+                var path = shownPath;
+                enable(false);
+                infoBox.Visible = true;
+                infoBox.Text = GraphicsLabel("Checking...","Verificando...","Verificando...");
+                string report;
+                try { report = await Task.Run(() => SaveImport173.AuditHistory(path)); }
+                catch(Exception ex) { report = ex.Message; }
+                if (page.IsDisposed || current != request) return;
+                infoBox.Text = report.Length>0 ? report : GraphicsLabel("No backups","Nenhum backup","Sin copias");
+                infoBox.Select(0,0);
+                enable(!busy && !IsGameRunning());
+                backup.Enabled = backup.Enabled && shown!=Kind.Empty;
+            };
             details.Click += async delegate {
                 if (infoBox.Visible) { infoBox.Visible = false; details.Text = "Show details"; return; }
                 int current = request;

@@ -2457,6 +2457,13 @@ namespace Turismo7
                     Console.WriteLine("PASS LivePix layout "+checks);return 0;
                 }
                 if(args.Contains("--graphics311")){
+                    string sampleHud=Path.GetTempFileName();
+                    try {
+                        File.WriteAllLines(sampleHud,new[]{"H,20,60,1222,58,900,1000","H,-1,-1,0,-1,0,0","H,invalid","16667,0,0,0,0","16667,0,0,0,0"});
+                        LoaderForm.WriteBenchmark(sampleHud,0,0,"GT7","pt-BR");
+                        string summaryHud=File.ReadAllText(Path.ChangeExtension(sampleHud,"txt"));
+                        Check(summaryHud.Contains("GPU max 58") && summaryHud.Contains("1222 MiB") && summaryHud.Contains("60%"),"Hardware samples");
+                    } finally { File.Delete(sampleHud); File.Delete(Path.ChangeExtension(sampleHud,"txt")); }
                     // FEAT-RT-341. Use the launcher's real option resolver and the 3.1 input values.
                     var data=new Dictionary<string,object>{{"fsr_enabled",true},{"upscale_quality","quality"},{"t7_wide",4}};
                     Func<string,object> get=k=>data.ContainsKey(k)?data[k]:null;

@@ -916,6 +916,36 @@ namespace Turismo7
 
         Action refreshPreviewOptions;
         bool syncingPreview;
+        // FEAT-RT-356. Only read packaged binaries. Never follow links to other storage.
+        internal static string[] CheckBinaries(string home)
+        {
+            var bad = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using(var hash=System.Security.Cryptography.SHA256.Create())
+            foreach(string line in File.ReadLines(Path.Combine(home,"SHA256SUMS.txt"))) {
+                if(line.Length<67 || line.Substring(64,2)!="  ") continue;
+                string name=line.Substring(66).Replace('\\','/');
+                if(!new[]{".exe",".dll",".prx"}.Contains(Path.GetExtension(name),StringComparer.OrdinalIgnoreCase)) continue;
+                string file=home;
+                try {
+                    foreach(var part in name.Split('/')){
+                        if(part.Length==0 || part=="." || part==".." || part.IndexOfAny(Path.GetInvalidFileNameChars())>=0)
+                            throw new InvalidDataException();
+                        file=Path.Combine(file,part);
+                        if((File.GetAttributes(file)&FileAttributes.ReparsePoint)!=0) throw new InvalidDataException();
+                    }
+                    using(var stream=File.OpenRead(file))
+                        if(!String.Equals(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-",""),line.Substring(0,64),StringComparison.OrdinalIgnoreCase))
+                            bad.Add(name);
+                } catch(IOException){bad.Add(name);}
+                  catch(UnauthorizedAccessException){bad.Add(name);}
+                  catch(InvalidDataException){bad.Add(name);}
+                seen.Add(name);
+            }
+            foreach(string key in new[]{"Turismo7.exe","libs/libSceVideoOut.prx"}) if(!seen.Contains(key))bad.Add(key);
+            return bad.ToArray();
+        }
+
         internal static int PreloadWidth(int gb,int threads) {
             // Bound background work only. Unknown GPU memory is not a high-end device.
             return Math.Max(1,Math.Min(gb<6?2:gb<10?4:8,threads/2));
@@ -975,8 +1005,25 @@ namespace Turismo7
             var frames=new List<int>();
             var race=new List<int>(); int vram=0, previous=0, uncertain=0;
             int translate=0,compile=0;
+            long cpuSum=0,gpuSum=0;
+            int cpuN=0,gpuN=0,maxTemp=0,peakBudget=0;
+            double pressure=0;
             foreach(string row in File.ReadLines(file)){
                 var c=row.Split(',');
+                if(c.Length==7 && c[0]=="H") {
+                    int cpu,gpu,working,temp,used,budget;
+                    if(!int.TryParse(c[1],out cpu) || !int.TryParse(c[2],out gpu) || !int.TryParse(c[3],out working) ||
+                       !int.TryParse(c[4],out temp) || !int.TryParse(c[5],out used) || !int.TryParse(c[6],out budget))continue;
+                    if(cpu>=0 && cpu<=100){cpuSum+=cpu;cpuN++;}
+                    if(gpu>=0 && gpu<=100){gpuSum+=gpu;gpuN++;}
+                    if(temp>0 && temp<150)maxTemp=Math.Max(maxTemp,temp);
+                    if(working>0)ram=Math.Max(ram,((long)working)<<20);
+                    if(budget>0 && used>=0 && (double)used/budget>pressure) {
+                        pressure=(double)used/budget;
+                        peakBudget=budget;
+                    }
+                    continue;
+                }
                 int us,t,p;
                 if((c.Length!=3 && c.Length!=5) || !int.TryParse(c[0],out us) || us<=0 || !int.TryParse(c[1],out t) || !int.TryParse(c[2],out p) || t<0 || p<0) {previous=0;continue;}
                 int mb=0;
@@ -1020,7 +1067,13 @@ namespace Turismo7
                 string.Format(culture,"FPS Ø {0:F2}     min {1:F2}     1% Low {2:F2}",1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average()),
                 string.Format(culture,"Ø {0:F2} ms     >50 ms × {1}     >250 ms × {2}",frames.Average()/1000,frames.Count(v=>v>50000),frames.Count(v=>v>250000)),
                 FrameTail(frames,culture)+string.Format(culture,"   P99 {0:F2} ms",frames[(int)Math.Ceiling(count*0.99)-1]/1000.0),
+                string.Format(culture,"FPS max {0:F2}",1e6/frames.First()),
                 graph.ToString(),track,
+                "CPU Ø "+(cpuN==0?"—":cpuSum/cpuN+"%")+"     GPU Ø "+(gpuN==0?"—":gpuSum/gpuN+"%")+
+                    (maxTemp>0?"     GPU max "+maxTemp+" °C":""),
+                peakBudget>0?word("Peak budget use","Pico de uso do orçamento Vulkan","Uso máximo del presupuesto Vulkan")+" "+pressure.ToString("P0",culture)+" / "+peakBudget+" MiB":"",
+                pressure>=.90?word("High memory pressure. Try smaller reflections or shadows.","Memória sob pressão. Reduza os reflexos dos carros ou as sombras.","Presión de memoria alta. Reduce los reflejos de coches o las sombras."):
+                gpuN>=10 && gpuSum>=95L*gpuN?word("High GPU load. Try a lower render resolution.","Uso elevado da GPU. Teste uma resolução de renderização menor.","Alta carga de GPU. Prueba una resolución menor."):"",
                 "VRAM (Vulkan) "+(vram>0?vram+" MiB":"—"),
                 "RAM "+(ram>0?(ram>>20)+" MiB":"—")+"     "+word("Exit","Saída","Salida")+" "+code,
                 word("Pretranslate","Pré-tradução","Traducción previa")+" ≥ "+translate+"     "+word("Precompile","Pré-compilação","Precompilación")+" ≥ "+compile, options,
@@ -1037,9 +1090,33 @@ namespace Turismo7
             using(var dialog=new Form{Text="Turismo7   /   Benchmark",StartPosition=FormStartPosition.CenterParent,Size=new Size(830,640),BackColor=Dark.Field}){
                 var log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BackColor=Dark.Field,ForeColor=Color.White,BorderStyle=BorderStyle.None,Font=new Font("Consolas",10),DetectUrls=false};
                 dialog.Controls.Add(log);
-                var files=Directory.GetFiles(path,"*.txt").OrderByDescending(x=>x).Take(2).ToArray();
-                log.Text=(state.Language=="pt-BR"?"Sessões com menus e carregamentos · * pode incluir demonstração":state.Language.StartsWith("es")?"Sesiones con menús y cargas · * puede incluir demostración":"Sessions include menus and loading · * may include demo")+
-                    "\n10 ms / ▂    70+ ms / █\n\n"+CompareRuns(files)+string.Join("\n\n",files.Select((f,i)=>(i==0?"A · ":"B · ")+string.Join("\n",File.ReadLines(f).Where(x=>!x.StartsWith("T7-STATS ")))));
+                var files=Directory.GetFiles(path,"*.txt").OrderByDescending(x=>x).ToArray();
+                var bar=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(6),WrapContents=true};
+                var a=new DarkComboBox{Width=196,DropDownStyle=ComboBoxStyle.DropDownList};
+                var b=new DarkComboBox{Width=196,DropDownStyle=ComboBoxStyle.DropDownList};
+                foreach(var file in files) {
+                    a.Items.Add("A · "+Path.GetFileNameWithoutExtension(file));
+                    b.Items.Add("B · "+Path.GetFileNameWithoutExtension(file));
+                }
+                b.Items.Add(GraphicsLabel("No comparison","Sem comparação","Sin comparación"));
+                if(files.Length>0)a.SelectedIndex=0;
+                b.SelectedIndex=files.Length>1?1:files.Length;
+                Action render=delegate {
+                    var picked=new[]{a.SelectedIndex,b.SelectedIndex}.Where(n=>n>=0 && n<files.Length).Distinct().Select(n=>files[n]).ToArray();
+                    if(picked.Length==0){log.Text=GraphicsLabel("No sessions yet.","Nenhuma sessão gravada.","Todavía no hay sesiones.");return;}
+                    log.Text=GraphicsLabel("Sessions include menus and loading. * may include demo","Sessões incluem menus e carregamentos. * pode incluir demonstração","Las sesiones incluyen menús y cargas. * puede incluir demostración")+
+                        "\n10 ms / ▂    70+ ms / █\n\n"+CompareRuns(picked)+string.Join("\n\n",picked.Select((f,i)=>(i==0?"A · ":"B · ")+string.Join("\n",File.ReadLines(f).Where(x=>!x.StartsWith("T7-STATS ")))));
+                };
+                a.SelectedIndexChanged+=delegate {render();};b.SelectedIndexChanged+=delegate {render();};
+                var export=new Button{Text=GraphicsLabel("Export","Exportar","Exportar"),FlatStyle=FlatStyle.Flat,AutoSize=true,ForeColor=Dark.Text,Enabled=files.Length>0};
+                export.Click+=delegate {
+                    using(var save=new SaveFileDialog{FileName="Turismo7-Benchmark.txt",Filter="TXT|*.txt",RestoreDirectory=true})
+                        if(save.ShowDialog(dialog)==DialogResult.OK)try {File.WriteAllText(save.FileName,log.Text,Encoding.UTF8);}
+                        catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
+                };
+                bar.Controls.AddRange(new Control[]{a,b,export});
+                dialog.Controls.Add(bar);
+                render();
                 dialog.ShowDialog(this);
             }
         }
@@ -1349,6 +1426,18 @@ namespace Turismo7
             var bench=new Button{Name="GraphicsBenchmark",Text="Benchmark",Width=190,Height=34,FlatStyle=FlatStyle.Flat,BackColor=Dark.Field,ForeColor=Color.White};
             bench.Click+=delegate {try {ShowBenchmark();}catch(Exception ex){MessageBox.Show(ex.Message);}};
             graphicsBench=bench;
+            var checkFiles=new Button{Text=GraphicsLabel("Check binaries","Verificar binários","Verificar binarios"),AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Color.White};
+            checkFiles.Click+=async delegate {
+                checkFiles.Enabled=false;
+                try {
+                    var files=await System.Threading.Tasks.Task.Run(()=>CheckBinaries(AppDomain.CurrentDomain.BaseDirectory));
+                    if(!checkFiles.IsDisposed)MessageBox.Show(this,files.Length==0?"SHA256SUMS.txt ✓":
+                        GraphicsLabel("Missing, changed or unreadable","Ausentes, alterados ou ilegíveis","Ausentes, modificados o ilegibles")+" ("+files.Length+")"+Environment.NewLine+
+                        string.Join(Environment.NewLine,files.Take(12)),"Turismo7");
+                } catch(Exception ex){MessageBox.Show(ex.Message);}
+                finally { if(!checkFiles.IsDisposed)checkFiles.Enabled=true; }
+            };
+            box.Controls.Add(new SettingRow("SHA-256",checkFiles));
             BuildExperimentalGraphics(adapter);
             box.Controls.Add(ProfileButton(3,Translate));
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
@@ -1529,7 +1618,7 @@ namespace Turismo7
                 // PERF-RT-344: restore 3.0 cache budgets and allow the renderer to schedule race preload.
                 e["SHADGT_IMAGE_RECYCLE_MB"]=gb>=10?"384":gb>=6?"192":"96";
                 e["SHADGT_PRECOMPILE_KEEP"]=gb>=10?"3072":gb>=6?"1536":"768";
-                e["SHADGT_NATIVE_PREPARE_WORKERS"]=Math.Max(1,Math.Min(6,threads/3)).ToString();
+                e["SHADGT_NATIVE_PREPARE_WORKERS"]=Math.Max(1,Math.Min(PreloadWidth(gb,threads),Math.Min(6,threads/3))).ToString();
             }
             if(af!=0 || tier!=5)e["SHADGT_ANISOTROPY"]=af==0?new[]{"","4","8","16","16"}[tier]:new[]{"","0","4","8","16"}[af];
             e["TURISMO7_SHARP"]=choice("t7_sharp",4).ToString();
@@ -2571,6 +2660,7 @@ namespace Turismo7
                 }
 
                 Process started;
+                bool backupOnExit = ReadSetting("General","t7_backup_exit",false);
                 string session=null, sessionOptions=null, reportLanguage=LauncherText.Normalize(state.Language);
                 try
                 {
@@ -2610,6 +2700,8 @@ namespace Turismo7
                     // chosen: nothing is set, so an RTY_SYSTEM_LANGUAGE set by hand still applies.
                     GameLocale(start,GameSetting(root,"General","system_language"));
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"GT7 system_language="+start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]);
+                    start.EnvironmentVariables["TURISMO7_HUD"]=ReadIntSetting("GPU","t7_hud",2).ToString();
+                    start.EnvironmentVariables["TURISMO7_HUD_POSITION"]=ReadIntSetting("GPU","t7_hud_position",0).ToString();
                     bool parallelRequested=ReadIntSetting("GPU","t7_recorders",1)==3;
                     ApplyExperimentalGraphics(start,parallelRequested?PreviewAdapter(root):null,parallelRequested,
                         ReadIntSetting("GPU","t7_single_queue",0)==1);
@@ -2669,6 +2761,10 @@ namespace Turismo7
                         try { game.Refresh(); ram=Math.Max(ram,game.PeakWorkingSet64); } catch {}
                     }
                     exitCode = game.ExitCode;
+                    if (exitCode == 0 && backupOnExit) {
+                        try { audit.Record("backup_exit=" + (SaveImport173.BackupBeforePlay(root)!=null?"verified":"empty")); }
+                        catch(Exception ex) { audit.Record("backup_exit="+ex.Message); Log("GT7 backup: "+ex.Message); }
+                    }
                     try { if(session!=null) WriteBenchmark(session,ram,exitCode,sessionOptions,reportLanguage); }
                     catch(Exception ex){ audit.Record("benchmark="+ex.Message); } } }
                 catch (Exception e) { AppendSetupLog(root, GameInfo.GT7.TitleId, "Could not wait for GT7: " + e.Message); }

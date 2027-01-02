@@ -149,6 +149,22 @@ namespace Turismo7
                 }
             }
             // Called on the launch worker before setup or migration can touch the slot.
+            // FEAT-RT-356. Read-only verification of each dated snapshot.
+            internal static string AuditHistory(string slot)
+            {
+                string archive = Archive(slot);
+                if (!Directory.Exists(archive)) return "";
+                CheckPath(archive, Path.GetDirectoryName(slot));
+                var report = new StringBuilder();
+                foreach (string folder in Directory.GetDirectories(archive).OrderByDescending(p=>p,StringComparer.Ordinal))
+                {
+                    report.Append(Path.GetFileName(folder)).Append("   ");
+                    try { Snapshot(folder, slot); report.AppendLine("OK"); }
+                    catch(Exception e) { report.AppendLine("! " + e.Message); }
+                }
+                return report.ToString();
+            }
+
             internal static string BackupBeforePlay(string root)
             {
                 Stopped();

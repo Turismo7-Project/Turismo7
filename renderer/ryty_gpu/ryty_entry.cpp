@@ -69,6 +69,7 @@
 #include "video_core/renderer_vulkan/vk_rasterizer_native.h"
 #include "core/debug_state.h"
 #include "imgui.h"
+#include "turismo7_hud.h"
 #if defined(RYTY_GPU) && !defined(ENABLE_DISCORD_RPC)
 #error "RyGT renderer builds must include Discord RPC support"
 #endif
@@ -703,6 +704,13 @@ static void RecordSessionFrame() {
         next_sample = now + std::chrono::seconds(1);
         const auto t = Vulkan::GetPretranslateProgress();
         const auto c = Vulkan::GetPrecompileProgress();
+        if (Common::IsGt7()) {
+            T7Hud::Poll();
+            std::fprintf(stream,"H,%d,%d,%d,%d,%llu,%llu\n",T7Hud::cpu.load(),T7Hud::gpu.load(),
+                         T7Hud::memory.load(),T7Hud::temp.load(),
+                         static_cast<unsigned long long>(Vulkan::HudUsage()>>20),
+                         static_cast<unsigned long long>(Vulkan::HudBudget()>>20));
+        }
         translated = std::max(translated, static_cast<unsigned>(t.done));
         pipelines = std::max(pipelines, static_cast<unsigned>(c.done));
     }
@@ -744,6 +752,10 @@ void DrawFpsCounter() {
         window_frames = frames;
         window_shown = shown;
         window_start = now;
+    }
+    if (Common::IsGt7() && !(Vulkan::RytyUpscale::TemporalRequested() && Vulkan::RytyUpscale::TemporalKeys())) {
+        T7Hud::Draw(DebugState.GetFrameNum(), fps, shown_fps, Vulkan::PipelineBuildsRunning());
+        return;
     }
     char text[192];
     int written = 0;

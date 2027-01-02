@@ -644,6 +644,7 @@ namespace Turismo7
             string automatic = Saves.BackupBeforePlay(install);
             Check(automatic != null && Directory.Exists(Saves.Snapshot(automatic)), "Automatic save verified");
             Check(Saves.BackupBeforePlay(install) == automatic, "Unchanged save reuses verified backup");
+            Check(Saves.AuditHistory(slot).Contains(Path.GetFileName(automatic)+"   OK"),"Verified history");
             string manual = Saves.Backup(install);
             Reject(() => Saves.Change(install, Kind.Old171, null, manual, expectedSlot: other), "Stale folder accepted for restore");
             Check(File.ReadAllBytes(progress).SequenceEqual(a), "Stale restore changed progress");
