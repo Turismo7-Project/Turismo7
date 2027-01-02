@@ -1,14 +1,16 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.2
+# Turismo7 3.1.3
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.2](docs/RELEASE-3.1.2.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.3](docs/RELEASE-3.1.3.md)
 
 ![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
 [Instalación y partidas](docs/GUIA.es-ES.md) · [Imagen y rendimiento](docs/RENDIMIENTO.md) · [Shaders](docs/SHADERS.es-ES.md) · [Online experimental](docs/ONLINE.es-ES.md)
 
-**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-3.1.2-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.2)
+**[Descargar Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.3/Turismo7-3.1.3-Windows-x64.zip)** · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.3/Turismo7-SHA256.txt) · [Versión estable](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.3)
+
+**Novedades de la versión 3.1.3** · Ajusta la nitidez de texturas por perfil y los reflejos de pista y coches por separado en Personalizado. Las opciones experimentales de Vulkan y NVIDIA están desactivadas por defecto. Se conserva el volante T7 con diagramas opcionales por modelo.
 
 **Graphics+** reúne los controles de imagen y rendimiento en la pestaña Gráficos. Empieza con **Equilibrado** o elige **Personalizado** para ajustar cada efecto.
 

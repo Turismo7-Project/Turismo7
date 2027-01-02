@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.2
+# Turismo7 3.1.3
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.2](docs/RELEASE-3.1.2.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.3](docs/RELEASE-3.1.3.md)
 
 ![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
@@ -33,11 +33,17 @@ Criado e desenvolvido por [ms-fastt](https://github.com/ms-fastt), Turismo7 é m
 <!-- FEAT-RT-194 -->
 ## Downloads para Windows x64
 
-**3.1.2 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-3.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.2)
+**3.1.3 · Estável** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.3/Turismo7-3.1.3-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.3/Turismo7-SHA256.txt) · [Notas da versão](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.3)
 
 **Online experimental.** Não há relay público incluído. A partida entre redes diferentes ainda precisa de validação. [Guia do online](docs/ONLINE.pt-BR.md)
 
 Um único ZIP inclui os modos solo, anfitrião e convidado. Confira o SHA-256, faça backup dos saves e extraia em uma pasta nova. O jogo não está incluído.
+
+## Novidades do Turismo7 3.1.3
+
+- Ajuste a nitidez das texturas por perfil e os reflexos da pista molhada e dos carros separadamente no Personalizado.
+- As configurações avançadas agrupam o modo de compatibilidade Vulkan e a renderização paralela para NVIDIA. Ambos começam desativados.
+- Use o volante T7 clássico ou o diagrama específico do modelo. A versão também melhora o cache de shaders, a compatibilidade com AMD e o retorno de força.
 
 ## Novidades do Turismo7 3.1.2
 

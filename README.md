@@ -1,8 +1,8 @@
 <p align="center"><img src="assets/turismo7/wordmark.png" alt="Turismo7" width="540"></p>
 
-# Turismo7 3.1.2
+# Turismo7 3.1.3
 
-[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.2](docs/RELEASE-3.1.2.md)
+[Português](README.pt-BR.md) · [English](README.md) · [Español](README.es-ES.md) · [Docs](docs/README.md) · [3.1.3](docs/RELEASE-3.1.3.md)
 
 ![Turismo7 · Launcher](assets/turismo7/launcher-3.1.0.png)
 
@@ -31,11 +31,17 @@
 <!-- FEAT-RT-194 -->
 ## Windows x64 downloads
 
-**3.1.2 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-3.1.2-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.2/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.2)
+**3.1.3 · Stable** · [Windows x64](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.3/Turismo7-3.1.3-Windows-x64.zip) · [SHA-256](https://github.com/Turismo7-Project/Turismo7/releases/download/v3.1.3/Turismo7-SHA256.txt) · [Release notes](https://github.com/Turismo7-Project/Turismo7/releases/tag/v3.1.3)
 
 **Experimental online play.** No public relay is included. Cross-network racing still needs validation. [Online guide](docs/ONLINE.md)
 
 One ZIP includes solo, host and guest modes. Check the SHA-256, back up saves and extract to a new folder. Game files are not included.
+
+## What’s new in Turismo7 3.1.3
+
+- Adjust texture sharpness per preset and wet road and car reflections separately in Custom.
+- Advanced graphics now groups Vulkan compatibility and NVIDIA parallel rendering. Both are optional and off by default.
+- Keep the classic T7 wheel or display a model-specific diagram. This release also improves shader caching, AMD compatibility and wheel feedback.
 
 ## What’s new in Turismo7 3.1.2
 
