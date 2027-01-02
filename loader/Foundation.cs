@@ -14,6 +14,54 @@ using Map = System.Collections.Generic.Dictionary<string, object>;
 namespace Turismo7
 {
     // FEAT-RT-200. Only portable preferences cross the export boundary.
+    // FEAT-RT-362. Read sensors exposed by a local hardware monitor. No driver installation.
+    internal static class CpuThermals
+    {
+        internal static int Rank(string id,string name,double value) {
+            if(!(value>0 && value<149.5) || String.IsNullOrEmpty(id) || String.IsNullOrEmpty(name))return 0;
+            string[] parts=id.ToLowerInvariant().Trim('/').Split('/');
+            if(parts.Length<4 || parts[2]!="temperature" ||
+                (parts[0]!="amdcpu" && parts[0]!="intelcpu" && parts[0]!="cpu"))return 0;
+            string n=name.ToLowerInvariant();
+            if(n.Contains("package") || n.Contains("tdie") || n.Contains("tctl"))return 3;
+            if(n.Contains("core max") || n.Contains("cores max"))return 2;
+            return n.Contains("core") || n.Contains("ccd") ? 1 : 0;
+        }
+        static int Read(string provider) {
+            try {
+                int rank=0,temperature=-1;
+                using(var query=new ManagementObjectSearcher(@"root\"+provider,
+                    "SELECT Identifier,Name,Value FROM Sensor WHERE SensorType='Temperature'")) {
+                    query.Options.Timeout=TimeSpan.FromSeconds(2);
+                    using(var sensors=query.Get())foreach(ManagementObject sensor in sensors)using(sensor) {
+                        double value=Convert.ToDouble(sensor["Value"]);
+                        int r=Rank(sensor["Identifier"] as string,sensor["Name"] as string,value);
+                        if(r>rank || (r>0 && r==rank && value>temperature)){
+                            rank=r;temperature=(int)Math.Round(value);
+                        }
+                    }
+                }
+                return temperature;
+            } catch(Exception){return -1;}
+        }
+        internal static void Start(int pid) {
+            System.Threading.Tasks.Task.Run(delegate {
+                try {
+                    using(var process=System.Diagnostics.Process.GetProcessById(pid))
+                    using(var file=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(@"Local\Turismo7.Cpu."+pid,8))
+                    using(var view=file.CreateViewAccessor()) {
+                        while(!process.HasExited) {
+                            int value=Read("LibreHardwareMonitor");
+                            if(value<1)value=Read("OpenHardwareMonitor");
+                            view.Write(0,((long)Environment.TickCount<<32)|(long)(uint)value);
+                            if(process.WaitForExit(value<1?15000:1500))break;
+                        }
+                    }
+                } catch(Exception){ /* A missing provider or a closed game must not interrupt play. */ }
+            });
+        }
+    }
+
     internal static class PortableProfile
     {
         internal static readonly Dictionary<string,string[]> Rules = new Dictionary<string,string[]> {
@@ -31,6 +79,7 @@ namespace Turismo7
             {"GPU.t7plus_profile",new[]{"0","1","2","3","4","5"}},{"GPU.t7plus_aa",new[]{"0","1","2","3","4","5","6","7"}},
             {"GPU.t7_monitor_mirror",new[]{"0","1","2"}},{"GPU.t7_spray",new[]{"0","1","2","3"}},
             {"GPU.t7_vr_scale",new[]{"0","1","2","3"}},{"GPU.t7_vr_mirror",new[]{"0","1","2","3"}},{"GPU.t7_particles",new[]{"0","1","2"}},
+            {"GPU.t7_hud_opacity",new[]{"0","1","2","3","4"}},
             {"GPU.t7_hud",new[]{"0","1","2"}},{"GPU.t7_hud_position",new[]{"0","1","2"}},
             {"GPU.t7plus_lod_1",new[]{"0","1","2","3"}},
             {"GPU.t7plus_lod_2",new[]{"0","1","2","3"}},

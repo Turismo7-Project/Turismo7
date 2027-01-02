@@ -18,6 +18,24 @@ namespace T7Hud {
 using Clock=std::chrono::steady_clock;
 inline std::atomic<int> cpu{-1},gpu{-1},memory{-1},temp{-1};
 inline std::atomic<bool> sampling{false};
+// FEAT-RT-362. Only the launcher queries CPU sensors. Discard stale or invalid samples.
+inline std::atomic<int> cpuTemp{-1};
+inline int ProcessorTemperature() {
+    char key[64];
+    std::snprintf(key,sizeof(key),"Local\\Turismo7.Cpu.%lu",GetCurrentProcessId());
+    HANDLE mapping=OpenFileMappingA(FILE_MAP_READ,FALSE,key);
+    if (!mapping) return -1;
+    const auto view=static_cast<const volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_READ,0,0,8));
+    int value=-1;
+    if (view) {
+        const auto sample=static_cast<u64>(*view);
+        const int degrees=static_cast<int>(sample & 0xffffffffu);
+        if (GetTickCount()-static_cast<DWORD>(sample>>32)<5000 && degrees>0 && degrees<150) value=degrees;
+        UnmapViewOfFile(const_cast<const LONG64*>(view));
+    }
+    CloseHandle(mapping);
+    return value;
+}
 
 inline int Temperature() {
     const auto id=Vulkan::HudAdapter();
@@ -47,6 +65,7 @@ inline DWORD WINAPI Sample(void*) {
         auto it=busy.find(GetCurrentProcessId());
         gpu=it==busy.end() ? -1 : int(std::clamp(it->second,0.,100.)+.5);
         temp=Temperature();
+        cpuTemp=ProcessorTemperature();
         PROCESS_MEMORY_COUNTERS m{};
         memory=K32GetProcessMemoryInfo(GetCurrentProcess(),&m,sizeof(m)) ? int(m.WorkingSetSize>>20) : -1;
         FILETIME creation{},exit{},kernel{},user{};
@@ -103,9 +122,9 @@ struct History {
     }
 };
 
-inline int Option(const char* key,int fallback) {
+inline int Option(const char* key,int fallback,int maximum=2) {
     auto s=std::getenv(key);
-    return s && s[0]>='0' && s[0]<='2' && !s[1] ? s[0]-'0' : fallback;
+    return s && s[0]>='0' && s[0]<='0'+maximum && !s[1] ? s[0]-'0' : fallback;
 }
 
 inline void Draw(u32 frame,double fps,double shown,unsigned building) {
@@ -124,12 +143,17 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
     auto* font=ImGui::GetFont();
     auto* dl=ImGui::GetForegroundDrawList();
     const float u=std::clamp(v->Size.y/1080.f,.72f,2.5f);
+    static const int alpha=std::array<int,5>{89,128,179,217,255}[Option("TURISMO7_HUD_OPACITY",4,4)];
+    const auto tint=[](ImU32 color){return (color & ~IM_COL32_A_MASK) |
+        ((((color & IM_COL32_A_MASK)>>IM_COL32_A_SHIFT)*alpha/255)<<IM_COL32_A_SHIFT);};
     const auto white=IM_COL32(246,248,252,255),grey=IM_COL32(176,187,204,255);
     const auto hot=IM_COL32(255,114,94,255),blue=IM_COL32(91,186,255,255);
     struct Cell {const char* name;char value[40];ImU32 color;float width;};
-    std::array<Cell,12> cells{};
+    std::array<Cell,14> cells{};
     int count=0;
-    float width=14;
+    const bool branded=v->Size.x>=270*u;
+    const float start=branded ? 96.f : 6.f;
+    float width=start;
     auto add=[&](const char* name,ImU32 color,const char* fmt,auto... args){
         auto& c=cells[count];
         c.name=name;c.color=color;
@@ -154,6 +178,8 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
         const int ram=memory.load(),degrees=temp.load();
         add("RAM",white,ram<0?"--":"%.1f G",ram/1024.);
         add("1% LOW",white,history.low>0?"%.0f":"--",history.low);
+        const int processor=cpuTemp.load();
+        add("CPU",processor>=90?hot:white,processor>0?"%d C":"-- C",processor);
         if(degrees>0)add("GPU",degrees>=90?hot:white,"%d C",degrees);
         if(RytyWheel::RecentlyClipped()) add("FFB",hot,"%s","CLIP");
         add("PSO",building?blue:white,"%u",building);
@@ -162,15 +188,22 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
     if(graph)width+=88;
     const float left=position==1?(v->Size.x-width*u)/2:position==2?v->Size.x-(width+9)*u:9*u;
     auto p=[&](float x,float y){return ImVec2(v->Pos.x+left+x*u,v->Pos.y+(9+y)*u);};
-    dl->AddRectFilled(p(0,0),p(width,34),IM_COL32(9,13,20,218),7*u);
-    dl->AddRectFilled(p(6,8),p(9,26),IM_COL32(31,125,249,255),u);
-    dl->AddRectFilled(p(9,8),p(12,26),IM_COL32(236,47,52,255),u);
-    float x=14;
+    dl->AddRectFilled(p(0,0),p(width,34),tint(IM_COL32(7,10,17,222)),6*u);
+    dl->AddRect(p(0,0),p(width,34),tint(IM_COL32(119,147,188,90)),6*u);
+    if(branded) {
+        ImGui::CompileNotice::DrawWordmark(dl,p(8,5).x,p(8,5).y,24*u,alpha);
+        auto slash=[&](float x,ImU32 c){
+            dl->AddQuadFilled(p(x,5),p(x+4,5),p(x-5,29),p(x-9,29),tint(c));
+        };
+        slash(89,IM_COL32(11,103,255,255));
+        slash(95,IM_COL32(242,27,46,255));
+    }
+    float x=start;
     for(int i=0;i<count;++i){
         const auto& c=cells[i];
-        if(i)dl->AddLine(p(x,9),p(x,25),IM_COL32(83,94,110,180),u);
-        dl->AddText(font,15*u,p(x+10,9),grey,c.name);
-        dl->AddText(font,19*u,p(x+16+font->CalcTextSizeA(15,FLT_MAX,0,c.name).x,7),c.color,c.value);
+        if(i)dl->AddLine(p(x,9),p(x,25),tint(IM_COL32(83,94,110,180)),u);
+        dl->AddText(font,15*u,p(x+10,9),tint(grey),c.name);
+        dl->AddText(font,19*u,p(x+16+font->CalcTextSizeA(15,FLT_MAX,0,c.name).x,7),tint(c.color),c.value);
         x+=c.width;
     }
     if(graph){
@@ -179,7 +212,7 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
         for(unsigned i=0;i<n;++i){
             const auto sample=history.ms[(history.head+history.ms.size()-n+i)%history.ms.size()];
             auto pt=p(x+72.f*i/(n-1),28-std::min(sample,50.f)*.44f);
-            if(i)dl->AddLine(prev,pt,sample>33.5f?hot:blue,1.5f*u);
+            if(i)dl->AddLine(prev,pt,tint(sample>33.5f?hot:blue),1.5f*u);
             prev=pt;
         }
     }

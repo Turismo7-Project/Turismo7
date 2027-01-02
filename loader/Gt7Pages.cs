@@ -2694,6 +2694,7 @@ namespace Turismo7
                 }
 
                 Process started;
+                bool watchCpu=ReadSetting("General","show_fps_counter",false) && ReadIntSetting("GPU","t7_hud",2)==2;
                 bool backupOnExit = ReadSetting("General","t7_backup_exit",false);
                 string session=null, sessionOptions=null, reportLanguage=LauncherText.Normalize(state.Language);
                 try
@@ -2735,6 +2736,7 @@ namespace Turismo7
                     GameLocale(start,GameSetting(root,"General","system_language"));
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"GT7 system_language="+start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]);
                     start.EnvironmentVariables["TURISMO7_HUD"]=ReadIntSetting("GPU","t7_hud",2).ToString();
+                    start.EnvironmentVariables["TURISMO7_HUD_OPACITY"]=ReadIntSetting("GPU","t7_hud_opacity",4).ToString();
                     start.EnvironmentVariables["TURISMO7_HUD_POSITION"]=ReadIntSetting("GPU","t7_hud_position",0).ToString();
                     bool parallelRequested=ReadIntSetting("GPU","t7_recorders",1)==3;
                     ApplyExperimentalGraphics(start,parallelRequested?PreviewAdapter(root):null,parallelRequested,
@@ -2795,6 +2797,7 @@ namespace Turismo7
                 bool lost=false;
                 int exitCode = -1; // FIX-RT-075: GameEnded always runs, so the count never stays up
                 try { using (Process game = started) { long ram=0;
+                    if(watchCpu)CpuThermals.Start(game.Id);
                     while(!game.WaitForExit(1500)) {
                         try { game.Refresh(); ram=Math.Max(ram,game.PeakWorkingSet64); } catch {}
                     }

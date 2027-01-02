@@ -5159,8 +5159,13 @@ namespace Turismo7
             if(!gts) {
                 // FEAT-RT-357. Preserve defaults and advanced overrides.
                 counter.Name="T7Performance";
+                options.Controls.Add(Hint(GraphicsLabel("CPU temperature in Full mode requires a CPU sensor exposed by LibreHardwareMonitor or OpenHardwareMonitor. -- C means unavailable.",
+                    "A temperatura da CPU na faixa completa requer um sensor exposto pelo LibreHardwareMonitor ou OpenHardwareMonitor. -- C indica leitura indisponível.",
+                    "La temperatura de CPU en modo completo requiere un sensor de LibreHardwareMonitor u OpenHardwareMonitor. -- C indica lectura no disponible.")));
                 AddHudChoice(options,counter,"t7_hud",GraphicsLabel("Performance strip","Faixa de desempenho","Barra de rendimiento"),2,
                     new[]{GraphicsLabel("Minimal","Minimalista","Mínima"),GraphicsLabel("Standard","Intermediária","Intermedia"),GraphicsLabel("Full","Completa","Completa")});
+                AddHudChoice(options,counter,"t7_hud_opacity",GraphicsLabel("Overlay opacity","Opacidade da faixa","Opacidad de la barra"),4,
+                    new[]{"35%","50%","70%","85%","100%"});
                 AddHudChoice(options,counter,"t7_hud_position",GraphicsLabel("Position","Posição","Posición"),0,
                     new[]{GraphicsLabel("Top left","Superior esquerda","Arriba a la izquierda"),GraphicsLabel("Top center","Superior central","Arriba al centro"),GraphicsLabel("Top right","Superior direita","Arriba a la derecha")});
                 options.Controls.Add(Hint(GraphicsLabel("One row. OUT includes generated frames. CPU and GPU show game usage. PSO counts active pipeline builds.",

@@ -2460,6 +2460,11 @@ namespace Turismo7
                 if(args.Contains("--graphics311")){
                     Check(Wheel.SuggestedDeadzone(-1)==-1 && Wheel.SuggestedDeadzone(0)==1 && Wheel.SuggestedDeadzone(12)==3 &&
                         Wheel.SuggestedDeadzone(190)==20 && Wheel.SuggestedDeadzone(191)==-1,"Pedal rest noise and invalid readings");
+                    Check(CpuThermals.Rank("/amdcpu/0/temperature/0","Core (Tctl/Tdie)",63)==3 &&
+                        CpuThermals.Rank("/intelcpu/0/temperature/1","CPU Package",77)==3,"AMD and Intel CPU temperatures");
+                    Check(CpuThermals.Rank("/gpu-amd/0/temperature/0","Core",60)==0 &&
+                        CpuThermals.Rank("/mainboard/0/temperature/1","CPU Package",57)==0 &&
+                        CpuThermals.Rank("/intelcpu/0/temperature/1","CPU Package",double.NaN)==0,"Reject GPU, board and invalid temperatures");
                     var compatStart=new System.Diagnostics.ProcessStartInfo();
                     var compatEnv=compatStart.EnvironmentVariables;
                     compatEnv.Clear();
@@ -2611,6 +2616,8 @@ namespace Turismo7
                         var toggle359=(System.Windows.Forms.CheckBox)display359.Controls.Find("T7OpenXR",true).Single();
                         var scale359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_scale",true).Single();
                         var mirror359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_mirror",true).Single();
+                        var opacity362=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_hud_opacity",true).Single();
+                        Check(opacity362.Items.Count==5 && opacity362.SelectedIndex==4,"HUD opacity defaults to 100 percent");
                         toggle359.Checked=false;
                         Check(!scale359.Enabled && !mirror359.Enabled,"VR controls off on monitor");
                         toggle359.Checked=true;
