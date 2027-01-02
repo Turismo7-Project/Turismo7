@@ -960,7 +960,15 @@ namespace Turismo7
             if((mirror==1 || mirror==2) && !e.ContainsKey("T7_MONITOR_MIRROR"))e["T7_MONITOR_MIRROR"]=mirror==1?"1.5":"2";
             if(spray>=1 && spray<=3 && !e.ContainsKey("T7_MONITOR_SPRAY"))e["T7_MONITOR_SPRAY"]=spray.ToString();
         }
-        CheckBox compatibilityToggle;
+        // FEAT-RT-363. One logical mode, compatible with both switches saved by 3.1.4.
+        internal enum VulkanMode { Standard, Compatibility, Maximum }
+        ComboBox compatibilityMode;
+        internal static VulkanMode ResolveVulkanMode(bool singleQueue,bool maximum) {
+            return maximum ? VulkanMode.Maximum : singleQueue ? VulkanMode.Compatibility : VulkanMode.Standard;
+        }
+        VulkanMode CurrentVulkanMode() {
+            return ResolveVulkanMode(ReadIntSetting("GPU","t7_single_queue",0)==1,ReadSetting("GPU","t7_compatibility",false));
+        }
         internal static void ApplyCompatibility(ProcessStartInfo start,int mirrors,int particles,bool safe)
         {
             var e=start.EnvironmentVariables;
@@ -1372,7 +1380,7 @@ namespace Turismo7
             header.Controls.Add(toggle);
             update();
         }
-        void BuildGraphicsPreview(Control box,Control extras,Control graphicsPageForScene)
+        void BuildGraphicsPreview(Control box,TableLayoutPanel extras,Control graphicsPageForScene)
         {
             var previewControls=new Dictionary<string,DarkComboBox>();
             Action<string,string,string[],int> add = delegate(string key,string label,string[] choices,int initial) {
@@ -1468,6 +1476,10 @@ namespace Turismo7
                 finally { if(!checkFiles.IsDisposed)checkFiles.Enabled=true; }
             };
             box.Controls.Add(new SettingRow("SHA-256",checkFiles));
+            // FEAT-RT-358. Flat and VR mirrors are independent of reflection settings.
+                AddHudChoice(extras,null,"t7_monitor_mirror",GraphicsLabel("Monitor mirrors (test)","Retrovisores no monitor (teste)","Retrovisores en monitor (prueba)"),0,new[]{"Auto","1.5×","2×"});
+                AddHudChoice(extras,null,"t7_spray",GraphicsLabel("Adaptive spray and smoke (monitor, test)","Spray e fumaça adaptativos (monitor, teste)","Agua y humo adaptativos (monitor, prueba)"),0,
+                    new[]{"Auto",GraphicsLabel("Low","Baixo","Bajo"),GraphicsLabel("Medium","Médio","Medio"),GraphicsLabel("High","Alto","Alto")});
             BuildExperimentalGraphics(adapter);
             box.Controls.Add(ProfileButton(3,Translate));
             var actions=new FlowLayoutPanel{AutoSize=true,WrapContents=false};
@@ -1553,19 +1565,19 @@ namespace Turismo7
 
         void BuildExperimentalGraphics(VulkanDevice adapter) {
             var panel=graphicsExperimental;
-            var safe=new DarkCheckBox {
-                Name="VulkanSingleQueue", AutoSize=true, ForeColor=Dark.Text,
-                Text=GraphicsLabel("Vulkan compatibility mode","Modo de compatibilidade Vulkan","Modo de compatibilidad Vulkan"),
-                Checked=ReadIntSetting("GPU","t7_single_queue",0)==1
-            };
-            safe.CheckedChanged+=delegate { WriteSetting("GPU","t7_single_queue",safe.Checked?1:0); };
-            panel.Controls.Add(safe);
-            var safeHint=Hint(GraphicsLabel(
-                "May reduce Vulkan crashes by disabling asynchronous compute and the separate VR particle queue. FPS may drop.",
-                "Pode reduzir travamentos ao desativar o processamento assíncrono e a fila separada de partículas em VR. Pode reduzir o FPS.",
-                "Puede reducir los bloqueos al desactivar el cálculo asíncrono y la cola separada de partículas en RV. Puede reducir los FPS."));
-            safeHint.Name="VulkanSingleQueueHint";
-            panel.Controls.Add(safeHint);
+            var mode=new DarkComboBox {Name="VulkanMode",Width=250,DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Vulkan"};
+            compatibilityMode=mode;
+            mode.Items.AddRange(new[]{
+                GraphicsLabel("Default","Padrão","Predeterminado"),
+                GraphicsLabel("Compatibility","Compatibilidade","Compatibilidad"),
+                GraphicsLabel("Maximum compatibility","Compatibilidade máxima","Compatibilidad máxima")});
+            mode.SelectedIndex=(int)CurrentVulkanMode();
+            panel.Controls.Add(new SettingRow("Vulkan",mode));
+            var hint=Hint("");
+            hint.Name="VulkanModeHint";
+            panel.Controls.Add(hint);
+                var particles=AddHudChoice(panel,null,"t7_particles",GraphicsLabel("Particle queue","Fila de partículas","Cola de partículas"),0,
+                    new[]{"Auto",GraphicsLabel("Graphics","Gráfica","Gráfica"),GraphicsLabel("Separate graphics lists","Listas gráficas separadas","Listas gráficas separadas")});
             var threads=new DarkCheckBox {
                 Name="T7Recorders",AutoSize=true,ForeColor=Dark.Text,Margin=new Padding(3,16,3,3),
                 Text=GraphicsLabel("Parallel rendering (NVIDIA)","Renderização paralela (NVIDIA)","Renderizado paralelo (NVIDIA)"),
@@ -1579,6 +1591,37 @@ namespace Turismo7
                 "Usa tres hilos de la CPU para preparar comandos gráficos. Puede mejorar los FPS o causar errores visuales. Solo en monitor. Se recomiendan más de seis núcleos."));
             threadHint.Name="T7RecordersHint";
             panel.Controls.Add(threadHint);
+            Action updateMode=delegate {
+                var current=(VulkanMode)mode.SelectedIndex;
+                particles.Enabled=current==VulkanMode.Standard;
+                threads.Enabled=current!=VulkanMode.Maximum;
+                hint.Text=current==VulkanMode.Standard
+                    ? GraphicsLabel("Uses your graphics settings.","Usa suas configurações gráficas.","Usa tus ajustes gráficos.")
+                    : current==VulkanMode.Compatibility
+                    ? GraphicsLabel("Disables async compute and the separate particle queue. FPS may drop.",
+                        "Desativa o processamento assíncrono e a fila separada de partículas. Pode reduzir o FPS.",
+                        "Desactiva el cálculo asíncrono y la cola separada de partículas. Puede reducir los FPS.")
+                    : GraphicsLabel("Also disables parallel recording and the separate culling queue. Saved choices are preserved.",
+                        "Além das restrições de compatibilidade, desativa a gravação paralela e a fila separada de descarte de objetos. Preserva as escolhas salvas.",
+                        "También desactiva la grabación paralela y la cola separada de descarte. Conserva tus ajustes.");
+            };
+            updateMode();
+            bool restoring=false;
+            mode.SelectedIndexChanged+=delegate {
+                if(restoring || mode.SelectedIndex<0)return;
+                var choice=(VulkanMode)mode.SelectedIndex;
+                try {
+                    UpdateGpuProfile(root,GameInfo.GT7,gpu=>{
+                        gpu["t7_single_queue"]=choice==VulkanMode.Compatibility?1:0;
+                        gpu["t7_compatibility"]=choice==VulkanMode.Maximum;
+                    });
+                } catch(Exception ex) {
+                    restoring=true;
+                    try {mode.SelectedIndex=(int)CurrentVulkanMode();}finally{restoring=false;}
+                    MessageBox.Show(this,ex.Message,"Turismo7");
+                }
+                updateMode();
+            };
             refreshExperimentalAdapter=gpu=>{
                 threads.Visible=threadHint.Visible=SupportsParallelOption(gpu);
             };
@@ -2738,9 +2781,10 @@ namespace Turismo7
                     start.EnvironmentVariables["TURISMO7_HUD"]=ReadIntSetting("GPU","t7_hud",2).ToString();
                     start.EnvironmentVariables["TURISMO7_HUD_OPACITY"]=ReadIntSetting("GPU","t7_hud_opacity",4).ToString();
                     start.EnvironmentVariables["TURISMO7_HUD_POSITION"]=ReadIntSetting("GPU","t7_hud_position",0).ToString();
+                    var vulkanMode=CurrentVulkanMode();
                     bool parallelRequested=ReadIntSetting("GPU","t7_recorders",1)==3;
                     ApplyExperimentalGraphics(start,parallelRequested?PreviewAdapter(root):null,parallelRequested,
-                        ReadIntSetting("GPU","t7_single_queue",0)==1);
+                        vulkanMode==VulkanMode.Compatibility);
                     // FEAT-GT7-181: DLSS texture detail from the Graphics page. Reduced: the bias without its -1;
                     // Off: no bias; Full sets nothing. A renderer without these switches ignores them.
                     string dlssBias, dlssExtra;
@@ -2764,7 +2808,7 @@ namespace Turismo7
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"T7-SHADER language="+shaderLanguage);
                     ApplyEyeScale(start,ReadIntSetting("GPU","t7_vr_scale",0));
                     MonitorOptions(start,ReadIntSetting("GPU","t7_monitor_mirror",0),ReadIntSetting("GPU","t7_spray",0));
-                    ApplyCompatibility(start,ReadIntSetting("GPU","t7_vr_mirror",0),ReadIntSetting("GPU","t7_particles",0),ReadSetting("GPU","t7_compatibility",false));
+                    ApplyCompatibility(start,ReadIntSetting("GPU","t7_vr_mirror",0),ReadIntSetting("GPU","t7_particles",0),vulkanMode==VulkanMode.Maximum);
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.
                     string customLine = CustomEnvironment.Describe(customEnv);
@@ -2837,12 +2881,12 @@ namespace Turismo7
                     if (IsHandleCreated) BeginInvoke(new Action(delegate {
                         if (IsDisposed || this.root != root || target != GameKind.GT7) return;
                         lastBias = audit.ObservedBias;
-                        if(lost && compatibilityToggle!=null && !compatibilityToggle.IsDisposed && !compatibilityToggle.Checked) {
-                            string prompt=GraphicsLabel("Vulkan lost the GPU. Enable compatibility mode for future launches? You can disable it in Display.",
-                                "O Vulkan perdeu a conexão com a GPU. Ativar o modo de compatibilidade nas próximas inicializações? Você pode desativá-lo em Exibição.",
-                                "Vulkan perdió la GPU. ¿Activar el modo de compatibilidad para próximos inicios? Puedes desactivarlo en Pantalla.");
+                        if(lost && compatibilityMode!=null && !compatibilityMode.IsDisposed && CurrentVulkanMode()!=VulkanMode.Maximum) {
+                            string prompt=GraphicsLabel("Vulkan lost the GPU. Enable Maximum compatibility in Graphics for future launches?",
+                                "O Vulkan perdeu a conexão com a GPU. Ativar Compatibilidade máxima em Gráficos nas próximas inicializações?",
+                                "Vulkan perdió la GPU. ¿Activar Compatibilidad máxima en Gráficos para próximos inicios?");
                             if(MessageBox.Show(this,prompt,"Turismo7",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
-                                compatibilityToggle.Checked=true;
+                                compatibilityMode.SelectedIndex=(int)VulkanMode.Maximum;
                         }
                         try { RefreshQuality(LoadConfig()); }
                         catch (Exception ex) { audit.Failure(ex); }

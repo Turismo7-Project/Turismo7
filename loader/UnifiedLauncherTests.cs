@@ -2645,14 +2645,18 @@ namespace Turismo7
                             Check(find("ShadowDistance").Visible && find("Spectators").Visible && find("t7_parallel").Visible,"Advanced controls");
                             Check(pages["Shaders"].Controls.Find("GraphicsShaderCache",true).Length==1,"Cache on Shaders");
                             Check(before==File.ReadAllText(GameInfo.GT7.ConfigPath(root)),"Expanding does not write settings");
-                            var safe=(System.Windows.Forms.CheckBox)find("VulkanSingleQueue");
+                            var safe=(System.Windows.Forms.ComboBox)find("VulkanMode");
+                            foreach(var key363 in new[]{"t7_monitor_mirror","t7_spray","t7_particles","VulkanMode"})
+                                Check(display359.Controls.Find(key363,true).Length==0 && find(key363).Visible,"Graphics only "+key363);
+                            foreach(bool single363 in new[]{false,true})foreach(bool max363 in new[]{false,true})
+                                Check((int)LoaderForm.ResolveVulkanMode(single363,max363)==(max363?2:single363?1:0),"3.1.4 compatibility migration");
                             var threads=(System.Windows.Forms.CheckBox)find("T7Recorders");
-                            Check(safe.Parent==find("GraphicsExperimental") && threads.Parent==safe.Parent &&
-                                safe.Visible && find("VulkanSingleQueueHint").Visible && !safe.Checked && !threads.Checked,"Experimental defaults");
+                            Check(safe.Parent.Parent==find("GraphicsExperimental") && threads.Parent==safe.Parent.Parent &&
+                                safe.Visible && find("VulkanModeHint").Visible && safe.Items.Count==3 && safe.SelectedIndex==0 && !threads.Checked,"Experimental defaults");
                             var refresh=(Action<VulkanDevice>)typeof(LoaderForm).GetField("refreshExperimentalAdapter",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
                             var nv=new VulkanDevice {VendorId=0x10de};
                             refresh(nv);
-                            safe.Checked=true;
+                            safe.SelectedIndex=1;
                             threads.Checked=true;
                             string savedOptions=File.ReadAllText(GameInfo.GT7.ConfigPath(root));
                             Check(savedOptions.Contains("\"t7_single_queue\":1") && savedOptions.Contains("\"t7_recorders\":3"),"Save experimental settings");
@@ -2678,13 +2682,20 @@ namespace Turismo7
                                 Check(!threads.Visible && !find("T7RecordersHint").Visible,"No vendor guess on automatic multi-GPU");
                                 LoaderForm.ProfileDevices=()=>new List<VulkanDevice>{nv};
                                 changeAdapter();
-                                Check(threads.Visible && threads.Checked && safe.Checked,"GPU refresh restores NVIDIA choice");
+                                Check(threads.Visible && threads.Checked && safe.SelectedIndex==1,"GPU refresh restores NVIDIA choice");
                             } finally { LoaderForm.ProfileDevices=enumerate; }
                             var advanced=new System.Diagnostics.ProcessStartInfo();
                             advanced.EnvironmentVariables["SHADGT_RECORDERS"]="2";
                             LoaderForm.ApplyExperimentalGraphics(advanced,nv,true,false);
                             Check(advanced.EnvironmentVariables["SHADGT_RECORDERS"]=="2","Keep advanced recorder override");
-                            safe.Checked=threads.Checked=false;
+                            Check(!find("t7_particles").Enabled && threads.Enabled,"Compatibility preserves parallel option");
+                            safe.SelectedIndex=2;
+                            var maximum363=File.ReadAllText(GameInfo.GT7.ConfigPath(root));
+                            Check(maximum363.Contains("\"t7_compatibility\":true") && !threads.Enabled && threads.Checked && !find("t7_particles").Enabled,"Maximum restrictions");
+                            safe.SelectedIndex=0;
+                            Check(threads.Enabled && threads.Checked && find("t7_particles").Enabled &&
+                                File.ReadAllText(GameInfo.GT7.ConfigPath(root)).Contains("\"t7_compatibility\":false"),"Default clears both restrictions");
+                            threads.Checked=false;
                             var resetOptions=File.ReadAllText(GameInfo.GT7.ConfigPath(root));
                             Check(resetOptions.Contains("\"t7_single_queue\":0") && resetOptions.Contains("\"t7_recorders\":1"),"Disable experimental settings");
                             oldParent.Controls.Add(page);

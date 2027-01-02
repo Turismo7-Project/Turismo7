@@ -5117,7 +5117,7 @@ namespace Turismo7
         Action refreshSceneChoice;
 
         // FEAT-RT-356: retain the existing FPS toggle and allow independent placement.
-        void AddHudChoice(TableLayoutPanel panel,CheckBox toggle,string key,string label,int fallback,string[] items) {
+        DarkComboBox AddHudChoice(TableLayoutPanel panel,CheckBox toggle,string key,string label,int fallback,string[] items) {
             var box=new DarkComboBox{Name=key,Width=230,DropDownStyle=ComboBoxStyle.DropDownList,Enabled=toggle==null || toggle.Checked};
             box.Items.AddRange(items);
             int index=ReadIntSetting("GPU",key,fallback);
@@ -5125,6 +5125,7 @@ namespace Turismo7
             if(toggle!=null)toggle.CheckedChanged+=delegate {box.Enabled=toggle.Checked;};
             box.SelectedIndexChanged+=delegate {if(box.SelectedIndex>=0)WriteSetting("GPU",key,box.SelectedIndex);};
             panel.Controls.Add(new SettingRow(label,box));
+            return box;
         }
 
         void BuildDisplaySettings(TableLayoutPanel page)
@@ -5175,16 +5176,6 @@ namespace Turismo7
             AddOption(options, "Show the splash screen while the game starts", "General", "show_splash", false);
             AddOption(options, "Show the game on Discord (Rich Presence)", "General", "discord_rpc_enabled", true);
             if (!gts) {
-                // FEAT-RT-358. Flat and VR mirrors are independent of reflection settings.
-                AddHudChoice(options,null,"t7_monitor_mirror",GraphicsLabel("Monitor mirrors (test)","Retrovisores no monitor (teste)","Retrovisores en monitor (prueba)"),0,new[]{"Auto","1.5×","2×"});
-                AddHudChoice(options,null,"t7_spray",GraphicsLabel("Adaptive spray and smoke (monitor, test)","Spray e fumaça adaptativos (monitor, teste)","Agua y humo adaptativos (monitor, prueba)"),0,
-                    new[]{"Auto",GraphicsLabel("Low","Baixo","Bajo"),GraphicsLabel("Medium","Médio","Medio"),GraphicsLabel("High","Alto","Alto")});
-                AddHudChoice(options,null,"t7_particles",GraphicsLabel("Particle queue","Fila de partículas","Cola de partículas"),0,
-                    new[]{"Auto",GraphicsLabel("Graphics","Gráfica","Gráfica"),GraphicsLabel("Separate graphics lists","Listas gráficas separadas","Listas gráficas separadas")});
-                compatibilityToggle=AddOption(options,GraphicsLabel("Vulkan compatibility mode","Modo de compatibilidade Vulkan","Modo de compatibilidad Vulkan"),"GPU","t7_compatibility",false);
-                options.Controls.Add(Hint(GraphicsLabel("Use after a Vulkan failure. Disables parallel recording and async queues until unchecked.",
-                    "Use após falha Vulkan. Desativa a gravação paralela e as filas assíncronas até desmarcar.",
-                    "Tras un fallo Vulkan, desactiva la grabación paralela y las colas asíncronas hasta desmarcar.")));
                 AddLanguageSetting(options); // FEAT-RT-032
                 options.Controls.Add(OpenRow(LocalText("Weight, torque and power","Peso, torque e potência"),
                     ()=>ShowSettings("Units",false),LocalText("Units","Unidades"))); // FEAT-RT-255
