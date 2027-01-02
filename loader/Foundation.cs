@@ -575,7 +575,7 @@ namespace Turismo7
                 case "General.power_unit":return L("Power","Potência");
                 case "General.torque_unit":return "Torque";
                 case "General.show_splash":return L("Splash screen","Tela de abertura");
-                case "General.show_fps_counter":return L("FPS counter","Contador de FPS");
+                case "General.show_fps_counter":return "Overlay T7";
                 default:
                     foreach(var item in PictureSettings.For(GameKind.GT7))
                         if(key=="GPU."+item.Key || key=="GPU."+item.Flag) return LauncherText.Translate(L("en","pt-BR"),item.Label);

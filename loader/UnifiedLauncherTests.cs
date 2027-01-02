@@ -2617,6 +2617,8 @@ namespace Turismo7
                         var scale359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_scale",true).Single();
                         var mirror359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_mirror",true).Single();
                         var opacity362=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_hud_opacity",true).Single();
+                        Check(display359.Controls.Find("T7Performance",true).Single().Text=="Overlay T7","GT7 overlay label");
+                        Check(opacity362.Width>=250 && opacity362.DropDownWidth>=opacity362.Width,"Overlay size");
                         Check(opacity362.Items.Count==5 && opacity362.SelectedIndex==4,"HUD opacity defaults to 100 percent");
                         toggle359.Checked=false;
                         Check(!scale359.Enabled && !mirror359.Enabled,"VR controls off on monitor");

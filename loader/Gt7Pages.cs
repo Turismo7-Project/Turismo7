@@ -1477,8 +1477,8 @@ namespace Turismo7
             };
             box.Controls.Add(new SettingRow("SHA-256",checkFiles));
             // FEAT-RT-358. Flat and VR mirrors are independent of reflection settings.
-                AddHudChoice(extras,null,"t7_monitor_mirror",GraphicsLabel("Monitor mirrors (test)","Retrovisores no monitor (teste)","Retrovisores en monitor (prueba)"),0,new[]{"Auto","1.5×","2×"});
-                AddHudChoice(extras,null,"t7_spray",GraphicsLabel("Adaptive spray and smoke (monitor, test)","Spray e fumaça adaptativos (monitor, teste)","Agua y humo adaptativos (monitor, prueba)"),0,
+            AddHudChoice(extras,null,"t7_monitor_mirror",GraphicsLabel("Monitor mirrors (test)","Retrovisores no monitor (teste)","Retrovisores en monitor (prueba)"),0,new[]{"Auto","1.5×","2×"});
+            AddHudChoice(extras,null,"t7_spray",GraphicsLabel("Adaptive spray and smoke (monitor, test)","Spray e fumaça adaptativos (monitor, teste)","Agua y humo adaptativos (monitor, prueba)"),0,
                     new[]{"Auto",GraphicsLabel("Low","Baixo","Bajo"),GraphicsLabel("Medium","Médio","Medio"),GraphicsLabel("High","Alto","Alto")});
             BuildExperimentalGraphics(adapter);
             box.Controls.Add(ProfileButton(3,Translate));
@@ -1571,12 +1571,13 @@ namespace Turismo7
                 GraphicsLabel("Default","Padrão","Predeterminado"),
                 GraphicsLabel("Compatibility","Compatibilidade","Compatibilidad"),
                 GraphicsLabel("Maximum compatibility","Compatibilidade máxima","Compatibilidad máxima")});
+            FitGpuChoice(mode);
             mode.SelectedIndex=(int)CurrentVulkanMode();
             panel.Controls.Add(new SettingRow("Vulkan",mode));
             var hint=Hint("");
             hint.Name="VulkanModeHint";
             panel.Controls.Add(hint);
-                var particles=AddHudChoice(panel,null,"t7_particles",GraphicsLabel("Particle queue","Fila de partículas","Cola de partículas"),0,
+            var particles=AddHudChoice(panel,null,"t7_particles",GraphicsLabel("Particle queue","Fila de partículas","Cola de partículas"),0,
                     new[]{"Auto",GraphicsLabel("Graphics","Gráfica","Gráfica"),GraphicsLabel("Separate graphics lists","Listas gráficas separadas","Listas gráficas separadas")});
             var threads=new DarkCheckBox {
                 Name="T7Recorders",AutoSize=true,ForeColor=Dark.Text,Margin=new Padding(3,16,3,3),

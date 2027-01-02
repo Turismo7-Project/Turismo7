@@ -5117,9 +5117,24 @@ namespace Turismo7
         Action refreshSceneChoice;
 
         // FEAT-RT-356: retain the existing FPS toggle and allow independent placement.
+        // FIX-RT-364. Align GT7 selectors and allow space for localized text at the current font size.
+        static void FitGpuChoice(ComboBox box) {
+            Action resize=delegate {
+                int widest=0;
+                foreach(var item in box.Items)
+                    widest=Math.Max(widest,TextRenderer.MeasureText(item.ToString(),box.Font).Width);
+                int required=widest+SystemInformation.VerticalScrollBarWidth+18;
+                box.Width=Math.Max(250,Math.Min(330,required));
+                box.DropDownWidth=Math.Max(box.Width,required);
+            };
+            resize();
+            box.FontChanged+=delegate {resize();};
+        }
+
         DarkComboBox AddHudChoice(TableLayoutPanel panel,CheckBox toggle,string key,string label,int fallback,string[] items) {
             var box=new DarkComboBox{Name=key,Width=230,DropDownStyle=ComboBoxStyle.DropDownList,Enabled=toggle==null || toggle.Checked};
             box.Items.AddRange(items);
+            FitGpuChoice(box);
             int index=ReadIntSetting("GPU",key,fallback);
             box.SelectedIndex=index>=0 && index<items.Length?index:fallback;
             if(toggle!=null)toggle.CheckedChanged+=delegate {box.Enabled=toggle.Checked;};
@@ -5156,19 +5171,19 @@ namespace Turismo7
                 BuildOpenXrSection(page);
             }
             var options = Section(page, "Display options");
-            var counter=AddOption(options, "Show an FPS counter", "General", "show_fps_counter", false);
+            var counter=AddOption(options, gts?"Show an FPS counter":"Overlay T7", "General", "show_fps_counter", false);
             if(!gts) {
                 // FEAT-RT-357. Preserve defaults and advanced overrides.
                 counter.Name="T7Performance";
-                options.Controls.Add(Hint(GraphicsLabel("CPU temperature in Full mode requires a CPU sensor exposed by LibreHardwareMonitor or OpenHardwareMonitor. -- C means unavailable.",
-                    "A temperatura da CPU na faixa completa requer um sensor exposto pelo LibreHardwareMonitor ou OpenHardwareMonitor. -- C indica leitura indisponível.",
-                    "La temperatura de CPU en modo completo requiere un sensor de LibreHardwareMonitor u OpenHardwareMonitor. -- C indica lectura no disponible.")));
                 AddHudChoice(options,counter,"t7_hud",GraphicsLabel("Performance strip","Faixa de desempenho","Barra de rendimiento"),2,
                     new[]{GraphicsLabel("Minimal","Minimalista","Mínima"),GraphicsLabel("Standard","Intermediária","Intermedia"),GraphicsLabel("Full","Completa","Completa")});
                 AddHudChoice(options,counter,"t7_hud_opacity",GraphicsLabel("Overlay opacity","Opacidade da faixa","Opacidad de la barra"),4,
                     new[]{"35%","50%","70%","85%","100%"});
                 AddHudChoice(options,counter,"t7_hud_position",GraphicsLabel("Position","Posição","Posición"),0,
                     new[]{GraphicsLabel("Top left","Superior esquerda","Arriba a la izquierda"),GraphicsLabel("Top center","Superior central","Arriba al centro"),GraphicsLabel("Top right","Superior direita","Arriba a la derecha")});
+                options.Controls.Add(Hint(GraphicsLabel("CPU temperature in Full mode requires a CPU sensor exposed by LibreHardwareMonitor or OpenHardwareMonitor. -- C means unavailable.",
+                    "A temperatura da CPU na faixa completa requer um sensor exposto pelo LibreHardwareMonitor ou OpenHardwareMonitor. -- C indica leitura indisponível.",
+                    "La temperatura de CPU en modo completo requiere un sensor de LibreHardwareMonitor u OpenHardwareMonitor. -- C indica lectura no disponible.")));
                 options.Controls.Add(Hint(GraphicsLabel("One row. OUT includes generated frames. CPU and GPU show game usage. PSO counts active pipeline builds.",
                     "Uma linha. OUT inclui quadros gerados. CPU e GPU mostram o uso do jogo. PSO indica compilações gráficas em andamento.",
                     "Una fila. OUT incluye fotogramas generados. CPU y GPU muestran el uso del juego. PSO indica compilaciones activas.")));

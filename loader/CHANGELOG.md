@@ -9,6 +9,11 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 3.1.5 - 2027-01-02
+
+- Rename the GT7 FPS counter to Overlay T7 and improve selector sizing.
+- Group monitor mirrors and adaptive spray under Graphics. Combine both Vulkan compatibility controls into one selector while preserving existing preferences.
+
 ## 3.1.4 - 2027-01-02
 
 - Add the GT7 horizontal performance strip with adjustable opacity, optional WMI CPU temperature, session comparison and export.
