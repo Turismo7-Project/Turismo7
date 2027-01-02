@@ -10,6 +10,9 @@ namespace Turismo7
 {
     partial class LoaderForm
     {
+        internal static int BackupLimit(int value) {
+            return value==5 || value==20 || value==30 || value==50?value:10;
+        }
         // FEAT-GT7-312: "GT7 saves" opens a child page of Game in the same launcher.
         const string SavePage = "GT7 saves";
         Action refreshSaves;
@@ -65,7 +68,14 @@ namespace Turismo7
             var history = SaveActions(backups);
             var external=SaveButton(history,"SaveExternal",GraphicsLabel("Export backup","Exportar backup","Exportar copia"));
             var verify = SaveButton(history,"SaveVerify",GraphicsLabel("Verify backups","Verificar backups","Verificar copias"));
-            AddOption(backups,GraphicsLabel("Before play, archive automatic backups beyond the latest 10 (no deletion)","Antes de jogar, arquivar backups automáticos anteriores aos 10 mais recentes, sem excluir","Antes de jugar, archivar copias automáticas anteriores a las 10 últimas sin borrar"),"General","t7_archive",false);
+            // FEAT-RT-365: keep manual backups outside automatic rotation.
+            var archive=AddOption(backups,GraphicsLabel("Archive older automatic backups before play (no deletion)","Arquivar backups automáticos antigos antes de jogar, sem excluir","Archivar copias automáticas antiguas antes de jugar sin borrar"),"General","t7_archive",false);
+            var keep=new DarkComboBox{Name="T7KeepBackups",Width=180,DropDownStyle=ComboBoxStyle.DropDownList,Enabled=archive.Checked};
+            keep.Items.AddRange(new[]{"5","10","20","30","50"});
+            keep.SelectedItem=BackupLimit(ReadIntSetting("General","t7_keep_backups",10)).ToString();
+            archive.CheckedChanged+=delegate {keep.Enabled=archive.Checked;};
+            keep.SelectedIndexChanged+=delegate {if(keep.SelectedIndex>=0)WriteSetting("General","t7_keep_backups",int.Parse(keep.SelectedItem.ToString()));};
+            backups.Controls.Add(new SettingRow(GraphicsLabel("Recent automatic backups","Backups automáticos recentes","Copias automáticas recientes"),keep));
             AddOption(backups,GraphicsLabel("Back up changes after a normal exit","Fazer backup das alterações ao sair normalmente","Guardar cambios al salir normalmente"),"General","t7_backup_exit",false);
             var backup = SaveButton(history, "SaveBackup", "Back up now");
             var restore = SaveButton(history, "SaveRestore", "Roll back save...");

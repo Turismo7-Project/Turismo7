@@ -27,34 +27,56 @@ namespace Turismo7
             if(n.Contains("core max") || n.Contains("cores max"))return 2;
             return n.Contains("core") || n.Contains("ccd") ? 1 : 0;
         }
-        static int Read(string provider) {
+        // FEAT-RT-365: peak CPU core clock and unambiguous GPU core/board sensors.
+        internal static void ExtraSensor(string id,string name,double value,int[] data,ref string gpu) {
+            if(string.IsNullOrEmpty(id) || string.IsNullOrEmpty(name) || !(value>0 && value<15000))return;
+            var parts=id.Trim('/').ToLowerInvariant().Split('/');
+            if(parts.Length!=4)return;
+            string label=name.ToLowerInvariant();
+            if(parts[0]=="intelcpu" || parts[0]=="amdcpu" || parts[0]=="cpu"){
+                if(parts[2]=="clock" && label.Contains("core"))data[1]=Math.Max(data[1],(int)Math.Round(value));
+                return;
+            }
+            if(!parts[0].StartsWith("gpu"))return;
+            string device=parts[0]+"/"+parts[1];
+            if(gpu==null)gpu=device;
+            if(gpu!=device){gpu="multiple";data[2]=data[3]=-1;return;}
+            if(parts[2]=="clock" && label=="gpu core")data[2]=(int)Math.Round(value);
+            if(parts[2]=="power" && (label=="gpu power" || label=="gpu board power" || label=="gpu total board power") && value<2000)data[3]=(int)Math.Round(value);
+        }
+        static int[] Read(string provider,bool extra) {
+            int[] data={-1,-1,-1,-1};
+            string gpu=null;
             try {
                 int rank=0,temperature=-1;
                 using(var query=new ManagementObjectSearcher(@"root\"+provider,
-                    "SELECT Identifier,Name,Value FROM Sensor WHERE SensorType='Temperature'")) {
+                    "SELECT Identifier,Name,Value FROM Sensor WHERE SensorType='Temperature'"+(extra?" OR SensorType='Clock' OR SensorType='Power'":""))) {
                     query.Options.Timeout=TimeSpan.FromSeconds(2);
                     using(var sensors=query.Get())foreach(ManagementObject sensor in sensors)using(sensor) {
                         double value=Convert.ToDouble(sensor["Value"]);
+                        if(extra)ExtraSensor(sensor["Identifier"] as string,sensor["Name"] as string,value,data,ref gpu);
                         int r=Rank(sensor["Identifier"] as string,sensor["Name"] as string,value);
                         if(r>rank || (r>0 && r==rank && value>temperature)){
                             rank=r;temperature=(int)Math.Round(value);
                         }
                     }
                 }
-                return temperature;
-            } catch(Exception){return -1;}
+                data[0]=temperature;
+            } catch(Exception){return new[]{-1,-1,-1,-1};}
+            return data;
         }
-        internal static void Start(int pid) {
+        internal static void Start(int pid,bool extra=false) {
             System.Threading.Tasks.Task.Run(delegate {
                 try {
                     using(var process=System.Diagnostics.Process.GetProcessById(pid))
-                    using(var file=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(@"Local\Turismo7.Cpu."+pid,8))
+                    using(var file=System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(@"Local\Turismo7.Cpu."+pid,32))
                     using(var view=file.CreateViewAccessor()) {
                         while(!process.HasExited) {
-                            int value=Read("LibreHardwareMonitor");
-                            if(value<1)value=Read("OpenHardwareMonitor");
-                            view.Write(0,((long)Environment.TickCount<<32)|(long)(uint)value);
-                            if(process.WaitForExit(value<1?15000:1500))break;
+                            int[] values=Read("LibreHardwareMonitor",extra);
+                            if(!values.Any(v=>v>0))values=Read("OpenHardwareMonitor",extra);
+                            long tick=(long)Environment.TickCount<<32;
+                            for(int i=0;i<values.Length;i++)view.Write(i*8,tick|(long)(uint)values[i]);
+                            if(process.WaitForExit(values.Any(v=>v>0)?1500:15000))break;
                         }
                     }
                 } catch(Exception){ /* A missing provider or a closed game must not interrupt play. */ }
@@ -80,7 +102,23 @@ namespace Turismo7
             {"GPU.t7_monitor_mirror",new[]{"0","1","2"}},{"GPU.t7_spray",new[]{"0","1","2","3"}},
             {"GPU.t7_vr_scale",new[]{"0","1","2","3"}},{"GPU.t7_vr_mirror",new[]{"0","1","2","3"}},{"GPU.t7_particles",new[]{"0","1","2"}},
             {"GPU.t7_hud_opacity",new[]{"0","1","2","3","4"}},
-            {"GPU.t7_hud",new[]{"0","1","2"}},{"GPU.t7_hud_position",new[]{"0","1","2"}},
+            {"GPU.t7_hud_scale",new[]{"0","1","2","3","4"}},
+            {"GPU.t7_show_fps",null},
+            {"GPU.t7_show_out",null},
+            {"GPU.t7_show_ms",null},
+            {"GPU.t7_show_gpu",null},
+            {"GPU.t7_show_cpu",null},
+            {"GPU.t7_show_vram",null},
+            {"GPU.t7_show_ram",null},
+            {"GPU.t7_show_low",null},
+            {"GPU.t7_show_cputemp",null},
+            {"GPU.t7_show_gputemp",null},
+            {"GPU.t7_show_ffb",null},
+            {"GPU.t7_show_pso",null},
+            {"GPU.t7_show_graph",null},
+            {"GPU.t7_show_cpuclock",null},{"GPU.t7_show_gpuclock",null},{"GPU.t7_show_power",null},
+            {"GPU.t7_hud_race",new[]{"0","1"}},
+            {"GPU.t7_hud",new[]{"0","1","2","3"}},{"GPU.t7_hud_position",new[]{"0","1","2"}},
             {"GPU.t7plus_lod_1",new[]{"0","1","2","3"}},
             {"GPU.t7plus_lod_2",new[]{"0","1","2","3"}},
             {"GPU.t7plus_lod_3",new[]{"0","1","2","3"}},
@@ -1423,6 +1461,26 @@ namespace Turismo7 {
         static Map Decode(string text){
             return AsMap(new JavaScriptSerializer{MaxJsonLength=262144,RecursionLimit=12}.DeserializeObject(text));
         }
+        // FEAT-RT-365: compare snapshots without writing settings or backups.
+        static void FlattenProfile(Map source,string prefix,Dictionary<string,string> rows) {
+            foreach(var pair in source) {
+                string key=prefix+pair.Key;
+                var child=pair.Value as Map;
+                if(child!=null)FlattenProfile(child,key+".",rows);
+                else rows[key]=PortableProfile.Json(pair.Value);
+            }
+        }
+        internal static string Differences(string first,string second) {
+            var a=new Dictionary<string,string>();
+            var b=new Dictionary<string,string>();
+            FlattenProfile(AsMap(Decode(first)["settings"]),"",a);
+            FlattenProfile(AsMap(Decode(second)["settings"]),"",b);
+            return string.Join(Environment.NewLine,a.Keys.Union(b.Keys).OrderBy(k=>k).Select(k=>{
+                string x,y;
+                a.TryGetValue(k,out x);b.TryGetValue(k,out y);
+                return x==y?null:k+"    "+(x??"—")+"  →  "+(y??"—");
+            }).Where(x=>x!=null));
+        }
         static int Number(object v,int lo,int hi){
             if(!(v is int)||(int)v<lo||(int)v>hi)throw new InvalidDataException("Turismo7 · "+lo+" – "+hi);
             return (int)v;
@@ -1557,12 +1615,12 @@ namespace Turismo7 {
             Func<string,string,string,string> L=(en,pt,es)=>state.Language==LauncherText.Portuguese?pt:state.Language==LauncherText.Spanish?es:en;
             var title=L("Manage profiles","Gerenciar perfis","Gestionar perfiles");
             var tabs=new[]{L("Controller","Controle","Mando"),L("Keyboard","Teclado","Teclado"),L("Wheel and pedals","Volante e pedais","Volante y pedales"),L("Graphics","Gráficos","Gráficos"),L("All four categories","Todas as quatro categorias","Las cuatro categorías")};
-            using(var win=new Form{Text="Turismo7  /  "+title,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(620,454),BackColor=Dark.Panel,ForeColor=Color.White,Font=new Font("Segoe UI",10f),AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
+            using(var win=new Form{Text="Turismo7  /  "+title,StartPosition=FormStartPosition.CenterParent,ClientSize=new Size(620,500),BackColor=Dark.Panel,ForeColor=Color.White,Font=new Font("Segoe UI",10f),AutoScaleMode=AutoScaleMode.Dpi,FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,MinimizeBox=false}){
                 var scope=new DarkComboBox{Left=24,Top=58,Width=350,DropDownStyle=ComboBoxStyle.DropDownList};
                 scope.Items.AddRange(tabs);
                 var list=new ListBox{Left=24,Top=100,Width=572,Height=139,BorderStyle=BorderStyle.None,BackColor=Dark.Field,ForeColor=Color.White,IntegralHeight=false};
                 var name=new TextBox{Left=24,Top=252,Width=350,MaxLength=60,BackColor=Dark.Field,ForeColor=Color.White};
-                var status=new Label{Left=24,Top=390,Width=572,Height=58,ForeColor=Dark.DimText};
+                var status=new Label{Left=24,Top=436,Width=572,Height=58,ForeColor=Dark.DimText};
                 win.Controls.AddRange(new Control[]{new Label{Left=24,Top=18,Width=570,Height=30,Text="TURISMO7    /    "+title,Font=new Font("Segoe UI",13,FontStyle.Bold)},scope,list,name,status});
                 Func<int> current=()=>scope.SelectedIndex;
                 Func<string> folder=()=>T7Profiles.Folder(root,info,current());
@@ -1614,6 +1672,33 @@ namespace Turismo7 {
                     if(new FileInfo(f).Length>262144)throw new InvalidDataException("256 KiB");
                     return File.ReadAllText(f);
                 };
+                add(L("Duplicate","Duplicar","Duplicar"),24,386,184,()=>{
+                    string text=read(selected());
+                    T7Profiles.Apply(root,info,current(),text,true);
+                    string n=name.Text.Trim();
+                    if(n.Length==0 || n.IndexOfAny(Path.GetInvalidFileNameChars())>=0 || n.EndsWith("."))throw new InvalidDataException(L("Invalid name","Nome inválido","Nombre no válido"));
+                    string stem=n;
+                    for(int i=2;File.Exists(path(n));i++)n=stem+" ("+i+")";
+                    PortableProfile.Write(path(n),text);refresh();list.SelectedItem=n;
+                });
+                Action<bool> compare=other=>{
+                    string text=read(selected()),right=L("Current","Atual","Actual"),second;
+                    T7Profiles.Apply(root,info,current(),text,true);
+                    if(other) {
+                        using(var pick=new OpenFileDialog{InitialDirectory=folder(),Filter="Turismo7 |*.json",RestoreDirectory=true}){
+                            if(pick.ShowDialog(win)!=DialogResult.OK)return;
+                            second=read(pick.FileName);right=pick.SafeFileName;
+                            T7Profiles.Apply(root,info,current(),second,true);
+                        }
+                    } else second=capture(false);
+                    string diff=T7Profiles.Differences(text,second);
+                    using(var view=new Form{Text=list.Text+"  →  "+right,Size=new Size(810,500),StartPosition=FormStartPosition.CenterParent}){
+                        view.Controls.Add(new TextBox{Multiline=true,ReadOnly=true,WordWrap=false,ScrollBars=ScrollBars.Both,Dock=DockStyle.Fill,BackColor=Dark.Field,ForeColor=Color.White,Font=win.Font,Text=diff.Length==0?L("No differences","Sem diferenças","Sin diferencias"):diff});
+                        view.ShowDialog(win);
+                    }
+                };
+                add(L("Compare to current","Comparar com atual","Comparar con actual"),218,386,184,()=>compare(false));
+                add(L("Compare profiles","Comparar perfis","Comparar perfiles"),412,386,184,()=>compare(true));
                 add(L("Load","Carregar","Cargar"),24,294,184,()=>apply(read(selected()),list.Text));
                 add(L("Delete","Excluir","Eliminar"),218,294,184,()=>{
                     string f=selected();

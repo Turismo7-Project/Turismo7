@@ -20,14 +20,21 @@ inline std::atomic<int> cpu{-1},gpu{-1},memory{-1},temp{-1};
 inline std::atomic<bool> sampling{false};
 // FEAT-RT-362. Only the launcher queries CPU sensors. Discard stale or invalid samples.
 inline std::atomic<int> cpuTemp{-1};
+inline std::atomic<int> cpuClock{-1},gpuClock{-1},gpuPower{-1};
 inline int ProcessorTemperature() {
     char key[64];
     std::snprintf(key,sizeof(key),"Local\\Turismo7.Cpu.%lu",GetCurrentProcessId());
     HANDLE mapping=OpenFileMappingA(FILE_MAP_READ,FALSE,key);
-    if (!mapping) return -1;
-    const auto view=static_cast<const volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_READ,0,0,8));
+    if (!mapping) {cpuClock=-1;gpuClock=-1;gpuPower=-1;return -1;}
+    const auto view=static_cast<const volatile LONG64*>(MapViewOfFile(mapping,FILE_MAP_READ,0,0,32));
     int value=-1;
     if (view) {
+        auto read=[&](int i,int limit){
+            const auto raw=static_cast<u64>(view[i]);
+            const auto n=static_cast<int>(raw & 0xffffffffu);
+            return GetTickCount()-static_cast<DWORD>(raw>>32)<5000 && n>0 && n<limit?n:-1;
+        };
+        cpuClock=read(1,15000);gpuClock=read(2,15000);gpuPower=read(3,2000);
         const auto sample=static_cast<u64>(*view);
         const int degrees=static_cast<int>(sample & 0xffffffffu);
         if (GetTickCount()-static_cast<DWORD>(sample>>32)<5000 && degrees>0 && degrees<150) value=degrees;
@@ -127,8 +134,11 @@ inline int Option(const char* key,int fallback,int maximum=2) {
     return s && s[0]>='0' && s[0]<='0'+maximum && !s[1] ? s[0]-'0' : fallback;
 }
 
-inline void Draw(u32 frame,double fps,double shown,unsigned building) {
-    static const int mode=Option("TURISMO7_HUD",2),position=Option("TURISMO7_HUD_POSITION",0);
+inline void Draw(u32 frame,double fps,double shown,unsigned building,bool onTrack) {
+    // FEAT-RT-365: local visibility only, with no change to the benchmark stream.
+    static bool hidden=false;
+    if(ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F8,false)) hidden=!hidden;
+    static const int mode=Option("TURISMO7_HUD",2,3),position=Option("TURISMO7_HUD_POSITION",0);
     static History history;
     static Clock::time_point next{};
     const auto now=Clock::now();
@@ -138,18 +148,29 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
         next=now+std::chrono::milliseconds(250);
         if(mode>0) Poll();
     }
+    static const bool raceOnly=Option("TURISMO7_HUD_RACE",0,1)==1;
+    if(hidden || (raceOnly && !onTrack))return;
+    static const auto fields=[] {
+        std::array<bool,16> result{};
+        const char* s=std::getenv("TURISMO7_HUD_FIELDS");
+        result.fill(true);
+        if(mode==3 && s && std::string_view(s).size()==result.size())
+            for(size_t i=0;i<result.size();++i)result[i]=s[i]!='0';
+        return result;
+    }();
     const auto* v=ImGui::GetMainViewport();
     if(v->Size.x<100 || v->Size.y<50) return;
     auto* font=ImGui::GetFont();
     auto* dl=ImGui::GetForegroundDrawList();
-    const float u=std::clamp(v->Size.y/1080.f,.72f,2.5f);
+    static const float scale=std::array<float,5>{.85f,1.f,1.15f,1.30f,1.5f}[Option("TURISMO7_HUD_SCALE",1,4)];
+    const float u=std::clamp(v->Size.y/1080.f,.72f,2.5f)*scale;
     static const int alpha=std::array<int,5>{89,128,179,217,255}[Option("TURISMO7_HUD_OPACITY",4,4)];
     const auto tint=[](ImU32 color){return (color & ~IM_COL32_A_MASK) |
         ((((color & IM_COL32_A_MASK)>>IM_COL32_A_SHIFT)*alpha/255)<<IM_COL32_A_SHIFT);};
     const auto white=IM_COL32(246,248,252,255),grey=IM_COL32(176,187,204,255);
     const auto hot=IM_COL32(255,114,94,255),blue=IM_COL32(91,186,255,255);
     struct Cell {const char* name;char value[40];ImU32 color;float width;};
-    std::array<Cell,14> cells{};
+    std::array<Cell,16> cells{};
     int count=0;
     const bool branded=v->Size.x>=270*u;
     const float start=branded ? 96.f : 6.f;
@@ -163,28 +184,34 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
         width+=c.width;
         ++count;
     };
-    add("FPS",blue,"%.0f",fps);
-    if(shown>0) add("OUT",white,"%.0f",shown);
-    add("ms",history.mean>33.5f?hot:white,"%.1f",history.mean);
+    if(fields[0])add("FPS",blue,"%.0f",fps);
+    if(fields[1] && shown>0) add("OUT",white,"%.0f",shown);
+    if(fields[2])add("ms",history.mean>33.5f?hot:white,"%.1f",history.mean);
     if(mode>0) {
         const int g=gpu.load(),c=cpu.load();
-        add("GPU",white,g<0?"--":"%d%%",g);
-        add("CPU",white,c<0?"--":"%d%%",c);
+        if(fields[3] && g>=0)add("GPU",white,g<0?"--":"%d%%",g);
+        if(fields[4] && c>=0)add("CPU",white,c<0?"--":"%d%%",c);
         const auto used=Vulkan::HudUsage(),budget=Vulkan::HudBudget();
-        if(budget) add("VRAM",used>budget*.9?hot:white,"%.1f/%.1f G",used/1073741824.,budget/1073741824.);
-        else add("VRAM",white,"%s","--");
+        if(budget && fields[5]) add("VRAM",used>budget*.9?hot:white,"%.1f/%.1f G",used/1073741824.,budget/1073741824.);
     }
-    if(mode==2) {
+    if(mode>=2) {
         const int ram=memory.load(),degrees=temp.load();
-        add("RAM",white,ram<0?"--":"%.1f G",ram/1024.);
-        add("1% LOW",white,history.low>0?"%.0f":"--",history.low);
+        if(fields[6] && ram>=0)add("RAM",white,ram<0?"--":"%.1f G",ram/1024.);
+        if(fields[7])add("1% LOW",white,history.low>0?"%.0f":"--",history.low);
         const int processor=cpuTemp.load();
-        add("CPU",processor>=90?hot:white,processor>0?"%d C":"-- C",processor);
-        if(degrees>0)add("GPU",degrees>=90?hot:white,"%d C",degrees);
-        if(RytyWheel::RecentlyClipped()) add("FFB",hot,"%s","CLIP");
-        add("PSO",building?blue:white,"%u",building);
+        if(fields[8] && processor>0)add("CPU",processor>=90?hot:white,processor>0?"%d C":"-- C",processor);
+        if(fields[9] && degrees>0)add("GPU",degrees>=90?hot:white,"%d C",degrees);
+        if(mode==3) {
+            const int mhz=cpuClock.load(),core=gpuClock.load(),watts=gpuPower.load();
+            if(fields[13] && mhz>0)add("CPU",white,"%d MHz",mhz);
+            if(fields[14] && core>0)add("GPU",white,"%d MHz",core);
+            if(fields[15] && watts>0)add("GPU",white,"%d W",watts);
+        }
+        if(fields[10] && RytyWheel::RecentlyClipped()) add("FFB",hot,"%s","CLIP");
+        if(fields[11])add("PSO",building?blue:white,"%u",building);
     }
-    const bool graph=mode==2 && history.count>1 && (width+106)*u<v->Size.x;
+    const bool graph=mode>=2 && fields[12] && history.count>1 && (width+106)*u<v->Size.x;
+    if(!count && !graph)return;
     if(graph)width+=88;
     const float left=position==1?(v->Size.x-width*u)/2:position==2?v->Size.x-(width+9)*u:9*u;
     auto p=[&](float x,float y){return ImVec2(v->Pos.x+left+x*u,v->Pos.y+(9+y)*u);};

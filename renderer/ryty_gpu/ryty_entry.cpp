@@ -627,7 +627,7 @@ constexpr const char* BuildType() {
 std::string BuildWatermark() {
     const char* env = std::getenv("SHADGT_WATERMARK");
     if (env && env[0]=='0') return {};
-    if (Common::IsGt7()) return "Turismo7 3.1.5";
+    if (Common::IsGt7()) return "Turismo7 3.1.6-alpha.1";
     if (Common::g_is_release) return {};
     return fmt::format("Turismo7 | GT Sport | {} | {}", Common::g_scm_desc, BuildType());
 }
@@ -754,7 +754,7 @@ void DrawFpsCounter() {
         window_start = now;
     }
     if (Common::IsGt7() && !(Vulkan::RytyUpscale::TemporalRequested() && Vulkan::RytyUpscale::TemporalKeys())) {
-        T7Hud::Draw(DebugState.GetFrameNum(), fps, shown_fps, Vulkan::PipelineBuildsRunning());
+        T7Hud::Draw(DebugState.GetFrameNum(), fps, shown_fps, Vulkan::PipelineBuildsRunning(), Vulkan::RytyGtsInRace());
         return;
     }
     char text[192];

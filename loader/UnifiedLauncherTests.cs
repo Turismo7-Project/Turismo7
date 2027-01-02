@@ -2550,6 +2550,14 @@ namespace Turismo7
                     Check(vrLaunch.EnvironmentVariables["SHADGT_VR"]=="0" && !vrLaunch.EnvironmentVariables.ContainsKey("SHADGT_VR_OUTER_PERCENT"),"Monitor launch");
                     vrLaunch.EnvironmentVariables["XR_RUNTIME_JSON"]=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
                     Check(!LoaderForm.RuntimeRegistered(vrLaunch),"Missing OpenXR manifest");
+                    string manifest365=Path.Combine(root,"test-runtime.json");
+                    vrLaunch.EnvironmentVariables["XR_RUNTIME_JSON"]=manifest365;
+                    File.WriteAllText(manifest365,"{");
+                    Check(!LoaderForm.RuntimeRegistered(vrLaunch),"Invalid OpenXR JSON");
+                    File.WriteAllText(manifest365,"{\"runtime\":{\"library_path\":\"test-openxr.dll\"}}");
+                    Check(!LoaderForm.RuntimeRegistered(vrLaunch),"Missing OpenXR library");
+                    File.WriteAllText(Path.Combine(root,"test-openxr.dll"),"stub");
+                    Check(LoaderForm.RuntimeRegistered(vrLaunch),"Relative OpenXR library without loading it");
                     // FEAT-RT-347: switch between presets without inheriting detail or sharpening.
                     foreach(int preset in new[]{2,3,2}) {
                         data["t7plus_profile"]=preset;
@@ -2618,6 +2626,21 @@ namespace Turismo7
                         var mirror359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_mirror",true).Single();
                         var opacity362=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_hud_opacity",true).Single();
                         Check(display359.Controls.Find("T7Performance",true).Single().Text=="Overlay T7","GT7 overlay label");
+                        Check(LoaderForm.FindVisualOptions(display359).Any(pair=>pair.Value.Name=="t7_hud_scale"),"Search nested settings");
+                        var mode365=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_hud",true).Single();
+                        var size365=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_hud_scale",true).Single();
+                        Check(mode365.Items.Count==4 && size365.Items.Count==5 && size365.SelectedIndex==1,"Overlay custom mode and default scale");
+                        Check(LoaderForm.BackupLimit(-1)==10 && LoaderForm.BackupLimit(0)==10 && LoaderForm.BackupLimit(50)==50 && LoaderForm.BackupLimit(5)==5,"Automatic archive limits");
+                        var sensors365=new[]{-1,-1,-1,-1};string gpu365=null;
+                        CpuThermals.ExtraSensor("/intelcpu/0/clock/1","CPU Core #1",4200,sensors365,ref gpu365);
+                        CpuThermals.ExtraSensor("/gpu-nvidia/0/clock/0","GPU Core",2150,sensors365,ref gpu365);
+                        CpuThermals.ExtraSensor("/gpu-nvidia/0/power/0","GPU Power",144.1,sensors365,ref gpu365);
+                        Check(sensors365.SequenceEqual(new[]{-1,4200,2150,144}),"Sensor units");
+                        CpuThermals.ExtraSensor("/gpu-amd/1/clock/0","GPU Core",1000,sensors365,ref gpu365);
+                        Check(sensors365[2]<0 && sensors365[3]<0,"Hide ambiguous GPU sensors");
+                        string snap365="{\"settings\":{\"GPU\":{\"value\":1,\"other\":9}}}";
+                        Check(T7Profiles.Differences(snap365,snap365)=="","Same snapshot");
+                        Check(T7Profiles.Differences(snap365,snap365.Replace("1","2"))=="GPU.value    1  →  2","Profile differences");
                         Check(opacity362.Width>=250 && opacity362.DropDownWidth>=opacity362.Width,"Overlay size");
                         Check(opacity362.Items.Count==5 && opacity362.SelectedIndex==4,"HUD opacity defaults to 100 percent");
                         toggle359.Checked=false;
@@ -2806,6 +2829,11 @@ namespace Turismo7
                 string sessionFile=Path.Combine(root,"frame.csv");
                 File.WriteAllLines(sessionFile,Enumerable.Repeat("10000,5,10,1,3000",99).Concat(new[]{"100000,7,11,0,4096","partial"}).ToArray());
                 LoaderForm.WriteBenchmark(sessionFile,1048576,0,"test");
+                // FEAT-RT-365
+                string export365=LoaderForm.BenchmarkExport(3,"",new[]{Path.ChangeExtension(sessionFile,"txt")});
+                Check(export365.Contains(","+LauncherVersion.Semantic+",91.7431,10.0000,10.0000,10.0000,1,4096,1,0"),"T7 versioned CSV");
+                Check(LoaderForm.BenchmarkExport(2,"<script>&",new string[0]).Contains("&lt;script&gt;&amp;"),"T7 HTML escaping");
+                Check(LoaderForm.BenchmarkExport(1,"plain",new string[0])=="plain","T7 legacy TXT");
                 string result310=File.ReadAllText(Path.ChangeExtension(sessionFile,"txt")).Replace(',', '.');
                 Check(result310.Contains("91.74") && result310.Contains("1% Low 10.00") && result310.Contains("11") && result310.Contains("1 MiB") && result310.Contains("4096 MiB") && result310.Contains("100.00"),"T7 benchmark");
                 // FEAT-RT-353

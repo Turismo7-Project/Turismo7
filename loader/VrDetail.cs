@@ -72,8 +72,20 @@ namespace Turismo7
                     using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Khronos\OpenXR\1"))
                         file=key==null?null:key.GetValue("ActiveRuntime") as string;
                 }
-                return !String.IsNullOrWhiteSpace(file) && System.IO.File.Exists(file);
-            } catch(System.Security.SecurityException) {return false;}
+                // FEAT-RT-365: inspect the manifest without loading third-party code.
+                if(String.IsNullOrWhiteSpace(file) || !System.IO.File.Exists(file) || new System.IO.FileInfo(file).Length>1048576)return false;
+                var json=new System.Web.Script.Serialization.JavaScriptSerializer{MaxJsonLength=1048576,RecursionLimit=20};
+                var manifest=json.DeserializeObject(System.IO.File.ReadAllText(file)) as Dictionary<string,object>;
+                object runtime,library;
+                if(manifest==null || !manifest.TryGetValue("runtime",out runtime))return false;
+                var section=runtime as Dictionary<string,object>;
+                if(section==null || !section.TryGetValue("library_path",out library) || string.IsNullOrWhiteSpace(library as string))return false;
+                string path=(string)library;
+                return System.IO.File.Exists(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(file)),path));
+            } catch(ArgumentException){return false;}
+              catch(InvalidOperationException){return false;}
+              catch(NotSupportedException){return false;}
+              catch(System.Security.SecurityException) {return false;}
               catch(UnauthorizedAccessException) {return false;}
               catch(System.IO.IOException) {return false;}
         }
@@ -98,7 +110,7 @@ namespace Turismo7
                 finally {reading=false;}
                 status.Text=RuntimeRegistered(probe)?
                     GraphicsLabel("OpenXR manifest found. The headset is checked at launch.","Manifesto OpenXR encontrado. O GT7 verifica o visor ao iniciar.","Manifiesto OpenXR encontrado. GT7 comprueba el visor al iniciar."):
-                    GraphicsLabel("No OpenXR manifest found. Activate your headset runtime before playing.","Manifesto OpenXR ausente. Ative o runtime OpenXR no aplicativo do visor antes de jogar.","Falta el manifiesto OpenXR. Activa el runtime en la aplicación del visor antes de jugar.");
+                    GraphicsLabel("OpenXR manifest or runtime unavailable. Activate your headset runtime before playing.","Manifesto ou runtime OpenXR indisponível. Ative o runtime OpenXR no aplicativo do visor antes de jogar.","Manifiesto o runtime OpenXR no disponible. Activa el runtime en la aplicación del visor antes de jugar.");
             };
             refresh();
             page.VisibleChanged+=delegate {if(page.Visible)refresh();};

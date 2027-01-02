@@ -1017,6 +1017,27 @@ namespace Turismo7
             }
         }
 
+        // FEAT-RT-365: structured export also accepts reports from earlier releases.
+        internal static string BenchmarkExport(int format,string display,string[] files) {
+            if(format==2)return "<!doctype html><meta charset=\"utf-8\"><title>Turismo7 | Benchmark</title>"+
+                "<style>body{background:#10141c;color:white;margin:4%;font:16px system-ui}h1{border-bottom:3px solid #168aff}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>"+
+                "<h1>Turismo7 · Benchmark</h1><pre>"+System.Net.WebUtility.HtmlEncode(display)+"</pre>";
+            if(format!=3)return display;
+            var csv=new StringBuilder("session,version,fps_avg,fps_min,fps_low_1pct,p99_ms,ram_peak_mib,vram_peak_mib,over_50ms,over_250ms\r\n");
+            foreach(string file in files) {
+                var lines=File.ReadAllLines(file);
+                var stats=lines.FirstOrDefault(x=>x.StartsWith("T7-STATS "));
+                if(stats==null)continue;
+                var values=stats.Substring(9).Split(' ');
+                if(values.Length!=4 || values.Any(v=>!System.Text.RegularExpressions.Regex.IsMatch(v,@"^[0-9]+(?:\.[0-9]+)?$")))continue;
+                var extra=lines.FirstOrDefault(x=>System.Text.RegularExpressions.Regex.IsMatch(x,@"^T7-RUN [0-9][a-zA-Z0-9.-]*( [0-9]+){4}$"));
+                var fields=extra==null?new[]{"","","","",""}:extra.Substring(7).Split(' ');
+                string name=Path.GetFileNameWithoutExtension(file);
+                csv.Append("T7-"+System.Text.RegularExpressions.Regex.Replace(name,@"[^\w.-]","_")+","+fields[0]+","+string.Join(",",values)+","+string.Join(",",fields.Skip(1))+"\r\n");
+            }
+            return csv.ToString();
+        }
+
         internal static string CompareRuns(string[] files) {
             var rows=new List<double[]>();
             foreach(var f in files.Take(2)) {
@@ -1101,7 +1122,7 @@ namespace Turismo7
             frames.Sort();
             int count=frames.Count, low=(count+99)/100;
             var lines=new[]{
-                Path.GetFileNameWithoutExtension(file)+"   ·   "+count+" "+unit+" · "+word("Guest FPS (no generated frames)","FPS do jogo (sem quadros gerados)","FPS del juego (sin fotogramas generados)"),
+                LauncherVersion.Banner+"   ·   "+Path.GetFileNameWithoutExtension(file)+"   ·   "+count+" "+unit+" · "+word("Guest FPS (no generated frames)","FPS do jogo (sem quadros gerados)","FPS del juego (sin fotogramas generados)"),
                 string.Format(culture,"FPS Ø {0:F2}     min {1:F2}     1% Low {2:F2}",1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average()),
                 string.Format(culture,"Ø {0:F2} ms     >50 ms × {1}     >250 ms × {2}",frames.Average()/1000,frames.Count(v=>v>50000),frames.Count(v=>v>250000)),
                 FrameTail(frames,culture)+string.Format(culture,"   P99 {0:F2} ms",frames[(int)Math.Ceiling(count*0.99)-1]/1000.0),
@@ -1115,6 +1136,7 @@ namespace Turismo7
                 "VRAM (Vulkan) "+(vram>0?vram+" MiB":"—"),
                 "RAM "+(ram>0?(ram>>20)+" MiB":"—")+"     "+word("Exit","Saída","Salida")+" "+code,
                 word("Pretranslate","Pré-tradução","Traducción previa")+" ≥ "+translate+"     "+word("Precompile","Pré-compilação","Precompilación")+" ≥ "+compile, options,
+                "T7-RUN "+LauncherVersion.Semantic+" "+Math.Max(0,ram>>20)+" "+vram+" "+frames.Count(v=>v>50000)+" "+frames.Count(v=>v>250000),
                 string.Format(System.Globalization.CultureInfo.InvariantCulture,"T7-STATS {0:F4} {1:F4} {2:F4} {3:F4}",
                     1e6/frames.Average(),1e6/frames.Last(),1e6/frames.Skip(count-low).Average(),frames[(int)Math.Ceiling(count*0.99)-1]/1000.0)};
             File.WriteAllLines(Path.ChangeExtension(file,"txt"),lines,Encoding.UTF8);
@@ -1139,17 +1161,18 @@ namespace Turismo7
                 b.Items.Add(GraphicsLabel("No comparison","Sem comparação","Sin comparación"));
                 if(files.Length>0)a.SelectedIndex=0;
                 b.SelectedIndex=files.Length>1?1:files.Length;
+                string[] picked=new string[0];
                 Action render=delegate {
-                    var picked=new[]{a.SelectedIndex,b.SelectedIndex}.Where(n=>n>=0 && n<files.Length).Distinct().Select(n=>files[n]).ToArray();
+                    picked=new[]{a.SelectedIndex,b.SelectedIndex}.Where(n=>n>=0 && n<files.Length).Distinct().Select(n=>files[n]).ToArray();
                     if(picked.Length==0){log.Text=GraphicsLabel("No sessions yet.","Nenhuma sessão gravada.","Todavía no hay sesiones.");return;}
                     log.Text=GraphicsLabel("Sessions include menus and loading. * may include demo","Sessões incluem menus e carregamentos. * pode incluir demonstração","Las sesiones incluyen menús y cargas. * puede incluir demostración")+
-                        "\n10 ms / ▂    70+ ms / █\n\n"+CompareRuns(picked)+string.Join("\n\n",picked.Select((f,i)=>(i==0?"A · ":"B · ")+string.Join("\n",File.ReadLines(f).Where(x=>!x.StartsWith("T7-STATS ")))));
+                        "\n10 ms / ▂    70+ ms / █\n\n"+CompareRuns(picked)+string.Join("\n\n",picked.Select((f,i)=>(i==0?"A · ":"B · ")+string.Join("\n",File.ReadLines(f).Where(x=>!x.StartsWith("T7-STATS ") && !x.StartsWith("T7-RUN ")))));
                 };
                 a.SelectedIndexChanged+=delegate {render();};b.SelectedIndexChanged+=delegate {render();};
                 var export=new Button{Text=GraphicsLabel("Export","Exportar","Exportar"),FlatStyle=FlatStyle.Flat,AutoSize=true,ForeColor=Dark.Text,Enabled=files.Length>0};
                 export.Click+=delegate {
-                    using(var save=new SaveFileDialog{FileName="Turismo7-Benchmark.txt",Filter="TXT|*.txt",RestoreDirectory=true})
-                        if(save.ShowDialog(dialog)==DialogResult.OK)try {File.WriteAllText(save.FileName,log.Text,Encoding.UTF8);}
+                    using(var save=new SaveFileDialog{FileName="Turismo7-Benchmark",Filter="TXT|*.txt|HTML|*.html|CSV|*.csv",RestoreDirectory=true})
+                        if(save.ShowDialog(dialog)==DialogResult.OK)try {File.WriteAllText(save.FileName,BenchmarkExport(save.FilterIndex,log.Text,picked),Encoding.UTF8);}
                         catch(Exception ex){MessageBox.Show(dialog,ex.Message);}
                 };
                 bar.Controls.AddRange(new Control[]{a,b,export});
@@ -1433,6 +1456,19 @@ namespace Turismo7
             int suggested=SuggestedProfile(adapter);
             string badge=txt(" (recommended)"," (recomendado)"," (recomendado)");
             add("t7plus_profile",txt("Graphics profile","Perfil gráfico","Perfil gráfico"),new[]{txt("Performance","Desempenho","Rendimiento")+(suggested==1?badge:""),txt("Balanced","Equilibrado","Equilibrado")+(suggested==2?badge:""),txt("Fidelity","Fidelidade","Fidelidad")+(suggested==3?badge:""),"Ultra",txt("Custom","Personalizado","Personalizado")},0);
+            // FEAT-RT-365: hardware context is advisory. Reuse the profile's existing apply path.
+            var hardware=new Button{Name="T7Hardware",Text=txt("Hardware and recommendation","Hardware e recomendação","Hardware y recomendación"),Width=290,Height=36,FlatStyle=FlatStyle.Flat,ForeColor=Dark.Text};
+            hardware.Click+=delegate {
+                var screen=Screen.FromControl(this).Bounds;
+                string model=Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")??"CPU";
+                string device=adapter==null?"—":adapter.Name+" · "+(adapter.LocalBytes/(1024.0*1024*1024)).ToString("0.0")+" GiB · Vulkan "+((adapter.ApiVersion>>22)&127)+"."+((adapter.ApiVersion>>12)&1023);
+                var picker=previewControls["t7plus_profile"];
+                string report=model+" · "+Environment.ProcessorCount+" "+txt("threads","threads","hilos")+"\nRAM · "+InstalledRamGb()+" GiB\nGPU · "+device+"\nMonitor · "+screen.Width+" × "+screen.Height;
+                if(picker==null || !picker.Enabled || adapter==null){MessageBox.Show(this,report,"Turismo7");return;}
+                report+="\n\n"+picker.Items[suggested-1]+"\n"+txt("Estimate based on GPU and memory. Apply profile?","Estimativa baseada na GPU e memória de vídeo. Aplicar perfil?","Estimación basada en GPU y memoria de vídeo. ¿Aplicar perfil?");
+                if(MessageBox.Show(this,report,"Turismo7",MessageBoxButtons.YesNo,MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)==DialogResult.Yes)picker.SelectedIndex=suggested-1;
+            };
+            box.Controls.Add(hardware);
             Control primary=box;
             box=graphicsManual;
             add("t7plus_aa",txt("Race AA","Antisserrilhado","Antialiasing"),new[]{"Original","FXAA","MLAA","FSR 3.1 Native AA","NVIDIA DLAA","SSAA 125%","SSAA 150%","SSAA 200%"},0);
@@ -2654,6 +2690,19 @@ namespace Turismo7
                 return;
             }
             if (!ConfirmPageFile()) return; // FEAT-RT-080
+            // FEAT-RT-365: override only this invocation. Never persist a fallback.
+            bool monitorOnce=false;
+            var xrProbe=new ProcessStartInfo();
+            CustomEnvironment.Apply(xrProbe,new Settings(GameInfo.GT7.IniPath(root)).Env);
+            if((xrProbe.EnvironmentVariables["SHADGT_VR"]??"").StartsWith("1") && !RuntimeRegistered(xrProbe)){
+                var answer=MessageBox.Show(this,GraphicsLabel(
+                    "OpenXR could not be verified. Use the monitor for this session? Choose No to try experimental VR or Cancel to go back.",
+                    "Não foi possível verificar o OpenXR. Usar o monitor nesta sessão? Escolha Não para tentar o VR experimental ou Cancelar para voltar.",
+                    "No se pudo verificar OpenXR. ¿Usar el monitor en esta sesión? Elige No para probar la RV experimental o Cancelar para volver."),
+                    "Turismo7 · VR",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button3);
+                if(answer==DialogResult.Cancel)return;
+                monitorOnce=answer==DialogResult.Yes;
+            }
             // The one-time steps below can take minutes (copying shaders, preparing them), so they run
             // beside the window, which keeps showing their progress.
             busy = true;
@@ -2669,7 +2718,7 @@ namespace Turismo7
                     string snapshot = SaveImport173.BackupBeforePlay(root);
                     if (snapshot != null) Log("Turismo7 backup OK: " + snapshot);
                     if(snapshot!=null && ReadSetting("General","t7_archive",false)) {
-                        try { Log("Turismo7 archive: "+SaveImport173.ArchiveOlder(SaveImport173.Slot(root),10)); }
+                        try { Log("Turismo7 archive: "+SaveImport173.ArchiveOlder(SaveImport173.Slot(root),BackupLimit(ReadIntSetting("General","t7_keep_backups",10)))); }
                         catch(Exception ex){ Log("Turismo7 archive: "+ex.Message); }
                     }
                     if (OfflinePatchChanged())
@@ -2702,7 +2751,7 @@ namespace Turismo7
                     if (playDumpProblem != null) ShowRedumpHint(playDumpProblem);
                     if (prepared)
                     {
-                        StartGameGt7(root, ReportStartFailure);
+                        StartGameGt7(root, ReportStartFailure,monitorOnce);
                         status.Text = "GT7 is starting. Logs: logs\\stdout.log and logs\\stderr.log.";
                     }
                     else status.Text = "Could not prepare GT7. See the log.";
@@ -2715,7 +2764,7 @@ namespace Turismo7
 
         /// Starts GT7.exe once, with session log rotation; after a GPU device loss it is not started
         /// again (FIX-GTS-491), the setup log says so.
-        void StartGameGt7(string root, Action<string> failed)
+        void StartGameGt7(string root, Action<string> failed,bool monitorOnce=false)
         {
             string exe = GameInfo.GT7.ExePath(root); // FEAT-RT-082
             // Folders set up by an earlier launcher get the icon and the Windows subsystem now.
@@ -2738,7 +2787,9 @@ namespace Turismo7
                 }
 
                 Process started;
-                bool watchCpu=ReadSetting("General","show_fps_counter",false) && ReadIntSetting("GPU","t7_hud",2)==2;
+                int hudMode=ReadIntSetting("GPU","t7_hud",2);
+                bool extraSensors=hudMode==3 && HudKeys.Skip(13).Any(k=>ReadSetting("GPU","t7_show_"+k,true));
+                bool watchCpu=ReadSetting("General","show_fps_counter",false) && (hudMode==2 || (hudMode==3 && (extraSensors || ReadSetting("GPU","t7_show_cputemp",true))));
                 bool backupOnExit = ReadSetting("General","t7_backup_exit",false);
                 string session=null, sessionOptions=null, reportLanguage=LauncherText.Normalize(state.Language);
                 try
@@ -2780,6 +2831,9 @@ namespace Turismo7
                     GameLocale(start,GameSetting(root,"General","system_language"));
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"GT7 system_language="+start.EnvironmentVariables["RYGT_SYSTEM_LANGUAGE"]);
                     start.EnvironmentVariables["TURISMO7_HUD"]=ReadIntSetting("GPU","t7_hud",2).ToString();
+                    start.EnvironmentVariables["TURISMO7_HUD_RACE"]=ReadIntSetting("GPU","t7_hud_race",0).ToString();
+                    start.EnvironmentVariables["TURISMO7_HUD_SCALE"]=ReadIntSetting("GPU","t7_hud_scale",1).ToString();
+                    start.EnvironmentVariables["TURISMO7_HUD_FIELDS"]=string.Concat(HudKeys.Select(k=>ReadSetting("GPU","t7_show_"+k,true)?"1":"0"));
                     start.EnvironmentVariables["TURISMO7_HUD_OPACITY"]=ReadIntSetting("GPU","t7_hud_opacity",4).ToString();
                     start.EnvironmentVariables["TURISMO7_HUD_POSITION"]=ReadIntSetting("GPU","t7_hud_position",0).ToString();
                     var vulkanMode=CurrentVulkanMode();
@@ -2795,6 +2849,7 @@ namespace Turismo7
                     // FEAT-GTS-254: the Advanced page's switches and other variables last, so they win.
                     TrophyStore.ApplyEnvironment(root, start);
                     var customEnv = new Settings(GameInfo.GT7.IniPath(root)).Env;
+                    if(monitorOnce)SetHeadset(customEnv,false);
                     ConfigureDisplayLaunch(start, root, GameInfo.GT7, customEnv);
                     ConfigurePreparation(start, GpuSetting(root, "t7_shader_mode"));
                     if (start.EnvironmentVariables["TURISMO7_SHADER_MODE"] == "menu") {
@@ -2842,7 +2897,7 @@ namespace Turismo7
                 bool lost=false;
                 int exitCode = -1; // FIX-RT-075: GameEnded always runs, so the count never stays up
                 try { using (Process game = started) { long ram=0;
-                    if(watchCpu)CpuThermals.Start(game.Id);
+                    if(watchCpu)CpuThermals.Start(game.Id,extraSensors);
                     while(!game.WaitForExit(1500)) {
                         try { game.Refresh(); ram=Math.Max(ram,game.PeakWorkingSet64); } catch {}
                     }

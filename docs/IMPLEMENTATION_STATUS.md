@@ -77,3 +77,7 @@ Repetir as medições na mesma pista, carro, resolução e perfil gráfico antes
 ## FEAT-RT-354 · Prévia local sobre 3.1.2
 
 Integração seletiva do RyGT documentada em [INTEGRATION-354.md](INTEGRATION-354.md). Inclui as correções de cache e filas de shaders, gravação opcional de comandos em NVIDIA, semáforos, idiomas do GT7 americano 1.73, controles e diagnósticos locais. A constante inversa de 2π nas operações FP16 empacotadas é arredondada para 0x3118 antes da operação. Mantidos os perfis anteriores e a versão interna. A parte online ficou fora da integração.
+
+## FEAT-RT-365 · 3.1.6-alpha.1
+
+Prévia local e limitações em [RELEASE-3.1.6-alpha.1.md](RELEASE-3.1.6-alpha.1.md). Base 3.1.5. VR experimental, sem mudanças nos componentes online.

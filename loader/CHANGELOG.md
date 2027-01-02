@@ -9,6 +9,13 @@ release here and `Version.cs` disagree.
 
 ## Unreleased
 
+## 3.1.6 - Alpha 1 (local preview)
+
+- FEAT-RT-365. Customize the horizontal Overlay T7, its scale, sensors and on-track visibility. Ctrl+F8 toggles it in game.
+- Search Display and Graphics with Ctrl+F. Compare and duplicate profiles, review the hardware suggestion and select automatic backup retention.
+- Export versioned benchmark comparisons to HTML and CSV. Check the OpenXR manifest and offer a one-session monitor fallback. VR remains experimental.
+- Correct the wet mirror instruction for GT7 1.71 (RyGT #546).
+
 ## 3.1.5 - 2027-01-02
 
 - Rename the GT7 FPS counter to Overlay T7 and improve selector sizing.

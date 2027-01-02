@@ -1002,7 +1002,8 @@ namespace Turismo7
         /// The row's line goes elsewhere (under a hint that belongs to the setting).
         public bool NoLine;
 
-        public string Caption { set { label.Text = value; } }
+        internal Control Editor {get{return control;}}
+        public string Caption { get{return label.Text;} set { label.Text = value; } }
 
         public SettingRow(string text, Control control)
         {
@@ -4126,8 +4127,62 @@ namespace Turismo7
             home.Visible=true;
         }
 
+        // FEAT-RT-365: search only display and graphics, using localized labels.
+        internal static IEnumerable<KeyValuePair<string,Control>> FindVisualOptions(Control parent) {
+            foreach(Control child in parent.Controls) {
+                var row=child as SettingRow;
+                if(row!=null)yield return new KeyValuePair<string,Control>(row.Caption,row.Editor);
+                else if(child is CheckBox && child.Name!="GraphicsAdvanced")yield return new KeyValuePair<string,Control>(child.Text,child);
+                else if(child.HasChildren)foreach(var entry in FindVisualOptions(child))yield return entry;
+            }
+        }
+        void SearchVisualOptions() {
+            if(pagesStale)BuildPages();
+            var choices=new List<KeyValuePair<string,Control>>();
+            foreach(string key in new[]{"Display","Graphics"}) {
+                if(!pages.ContainsKey(key))continue;
+                string tab=key=="Display"?GraphicsLabel("Display","Tela","Pantalla"):GraphicsLabel("Graphics","Gráficos","Gráficos");
+                foreach(var item in FindVisualOptions(pages[key]))if(!string.IsNullOrWhiteSpace(item.Key))
+                    choices.Add(new KeyValuePair<string,Control>(tab+"   ·   "+item.Key,item.Value));
+            }
+            using(var dialog=new Form{Text=GraphicsLabel("Find settings","Buscar configurações","Buscar ajustes")+" · Ctrl + F",Size=new Size(620,440),BackColor=Dark.Panel,Font=Font,StartPosition=FormStartPosition.CenterParent}) {
+                var input=new TextBox{Dock=DockStyle.Top,BackColor=Dark.Field,ForeColor=Color.White};
+                var list=new ListBox{Dock=DockStyle.Fill,HorizontalScrollbar=true,BackColor=Dark.Field,ForeColor=Color.White,IntegralHeight=false};
+                var open=new Button{Dock=DockStyle.Bottom,Height=36,Text=GraphicsLabel("Go to setting","Ir para o ajuste","Ir al ajuste"),DialogResult=DialogResult.OK,ForeColor=Color.White,FlatStyle=FlatStyle.Flat};
+                dialog.Controls.Add(list);dialog.Controls.Add(open);dialog.Controls.Add(input);
+                dialog.AcceptButton=open;
+                dialog.Shown+=delegate {input.Focus();};
+                dialog.KeyPreview=true;
+                dialog.KeyDown+=delegate(object sender,KeyEventArgs e){if(e.KeyCode==Keys.Escape)dialog.Close();};
+                list.DoubleClick+=delegate {if(list.SelectedIndex>=0)open.PerformClick();};
+                var matches=new List<Control>();
+                Action filter=delegate {
+                    list.BeginUpdate();list.Items.Clear();matches.Clear();
+                    foreach(var item in choices)if(System.Globalization.CultureInfo.CurrentCulture.CompareInfo.IndexOf(item.Key,input.Text.Trim(),System.Globalization.CompareOptions.IgnoreCase|System.Globalization.CompareOptions.IgnoreNonSpace)>=0){
+                        list.Items.Add(item.Key);matches.Add(item.Value);
+                    }
+                    open.Enabled=matches.Count>0;
+                    if(open.Enabled)list.SelectedIndex=0;
+                    list.EndUpdate();
+                };
+                input.TextChanged+=delegate {filter();};filter();
+                if(dialog.ShowDialog(this)!=DialogResult.OK || list.SelectedIndex<0)return;
+                Control editor=matches[list.SelectedIndex];
+                if(editor.IsDisposed)return;
+                string page=pages["Graphics"].Contains(editor)?"Graphics":"Display";
+                ShowSettings(page,false);
+                if(page=="Graphics" && !editor.Visible) {
+                    var fold=pages[page].Controls.Find("GraphicsAdvanced",true).OfType<CheckBox>().FirstOrDefault();
+                    if(fold!=null)fold.Checked=true;
+                }
+                pages[page].ScrollControlIntoView(editor);editor.Focus();
+            }
+        }
         protected override bool ProcessCmdKey(ref Message message, Keys keyData)
         {
+            if(target==GameKind.GT7 && settingsView!=null && settingsView.Visible && !fading && keyData==(Keys.Control|Keys.F) && (lastPage=="Graphics" || lastPage=="Display")){
+                SearchVisualOptions();return true;
+            }
             // FEAT-RT-256: cycle only visible settings, including from a field.
             if(settingsView!=null && settingsView.Visible && !fading &&
                (keyData==(Keys.Control|Keys.Tab) || keyData==(Keys.Control|Keys.Shift|Keys.Tab))){
@@ -5143,6 +5198,27 @@ namespace Turismo7
             return box;
         }
 
+        // FEAT-RT-365: ordered like T7Hud::Draw. Preserve selection across presets.
+        static readonly string[] HudKeys="fps out ms gpu cpu vram ram low cputemp gputemp ffb pso graph cpuclock gpuclock power".Split(' ');
+        void EditHudFields() {
+            using(var form=new Form{Text="Overlay T7",Size=new Size(340,480),MinimumSize=new Size(300,350),StartPosition=FormStartPosition.CenterParent,BackColor=Dark.Field}) {
+                var list=new CheckedListBox{Dock=DockStyle.Fill,CheckOnClick=true,IntegralHeight=false,BackColor=Dark.Field,ForeColor=Color.White,Font=Font};
+                var names=new[]{"FPS","OUT","ms","GPU %","CPU %","VRAM","RAM","1% Low","CPU °C","GPU °C","FFB","PSO",GraphicsLabel("Frame time graph","Gráfico de frametime","Gráfico de tiempo por cuadro"),"CPU MHz","GPU MHz","GPU W"};
+                for(int i=0;i<names.Length;i++)list.Items.Add(names[i],ReadSetting("GPU","t7_show_"+HudKeys[i],true));
+                var apply=new Button{Dock=DockStyle.Bottom,Height=40,FlatStyle=FlatStyle.Flat,ForeColor=Color.White,Text=GraphicsLabel("Apply","Aplicar","Aplicar")};
+                apply.Click+=delegate {
+                    if(list.CheckedIndices.Count==0){MessageBox.Show(form,GraphicsLabel("Select a metric.","Selecione uma métrica.","Selecciona una métrica."));return;}
+                    try {
+                        UpdateGpuProfile(root,GameInfo.GT7,d=>{
+                            for(int i=0;i<HudKeys.Length;i++)d["t7_show_"+HudKeys[i]]=list.GetItemChecked(i);
+                        });
+                        form.Close();
+                    } catch(Exception ex){MessageBox.Show(form,ex.Message);}
+                };
+                form.Controls.Add(list);form.Controls.Add(apply);form.ShowDialog(this);
+            }
+        }
+
         void BuildDisplaySettings(TableLayoutPanel page)
         {
             bool gts = target == GameKind.GTSport;
@@ -5175,15 +5251,23 @@ namespace Turismo7
             if(!gts) {
                 // FEAT-RT-357. Preserve defaults and advanced overrides.
                 counter.Name="T7Performance";
-                AddHudChoice(options,counter,"t7_hud",GraphicsLabel("Performance strip","Faixa de desempenho","Barra de rendimiento"),2,
-                    new[]{GraphicsLabel("Minimal","Minimalista","Mínima"),GraphicsLabel("Standard","Intermediária","Intermedia"),GraphicsLabel("Full","Completa","Completa")});
+                options.Controls.Add(Hint(GraphicsLabel("Ctrl + F searches Display and Graphics.","Ctrl + F busca ajustes em Tela e Gráficos.","Ctrl + F busca ajustes en Pantalla y Gráficos.")));
+                var hudMode=AddHudChoice(options,counter,"t7_hud",GraphicsLabel("Performance strip","Faixa de desempenho","Barra de rendimiento"),2,
+                    new[]{GraphicsLabel("Minimal","Minimalista","Mínima"),GraphicsLabel("Standard","Intermediária","Intermedia"),GraphicsLabel("Full","Completa","Completa"),GraphicsLabel("Custom","Personalizada","Personalizada")});
+                var fields=new Button{Name="T7Fields",Text=GraphicsLabel("Select metrics","Selecionar métricas","Seleccionar métricas"),Width=250,Height=34,FlatStyle=FlatStyle.Flat,ForeColor=Dark.Text,Enabled=counter.Checked && hudMode.SelectedIndex==3};
+                fields.Click+=delegate {EditHudFields();};
+                hudMode.SelectedIndexChanged+=delegate {fields.Enabled=counter.Checked && hudMode.SelectedIndex==3;};
+                counter.CheckedChanged+=delegate {fields.Enabled=counter.Checked && hudMode.SelectedIndex==3;};
+                options.Controls.Add(new SettingRow("Overlay T7 · Ctrl + F8",fields));
+                AddHudChoice(options,counter,"t7_hud_race",GraphicsLabel("Visibility","Visibilidade","Visibilidad"),0,new[]{GraphicsLabel("Always","Sempre","Siempre"),GraphicsLabel("On track","Na pista","En pista")});
+                AddHudChoice(options,counter,"t7_hud_scale",GraphicsLabel("Overlay size","Tamanho da faixa","Tamaño de la barra"),1,new[]{"85%","100%","115%","130%","150%"});
                 AddHudChoice(options,counter,"t7_hud_opacity",GraphicsLabel("Overlay opacity","Opacidade da faixa","Opacidad de la barra"),4,
                     new[]{"35%","50%","70%","85%","100%"});
                 AddHudChoice(options,counter,"t7_hud_position",GraphicsLabel("Position","Posição","Posición"),0,
                     new[]{GraphicsLabel("Top left","Superior esquerda","Arriba a la izquierda"),GraphicsLabel("Top center","Superior central","Arriba al centro"),GraphicsLabel("Top right","Superior direita","Arriba a la derecha")});
-                options.Controls.Add(Hint(GraphicsLabel("CPU temperature in Full mode requires a CPU sensor exposed by LibreHardwareMonitor or OpenHardwareMonitor. -- C means unavailable.",
-                    "A temperatura da CPU na faixa completa requer um sensor exposto pelo LibreHardwareMonitor ou OpenHardwareMonitor. -- C indica leitura indisponível.",
-                    "La temperatura de CPU en modo completo requiere un sensor de LibreHardwareMonitor u OpenHardwareMonitor. -- C indica lectura no disponible.")));
+                options.Controls.Add(Hint(GraphicsLabel("CPU temperature in Full or Custom mode requires a CPU sensor exposed by LibreHardwareMonitor or OpenHardwareMonitor.",
+                    "A temperatura da CPU na faixa completa ou personalizada requer um sensor exposto pelo LibreHardwareMonitor ou OpenHardwareMonitor.",
+                    "La temperatura de CPU en modo completo o personalizado requiere un sensor de LibreHardwareMonitor u OpenHardwareMonitor.")));
                 options.Controls.Add(Hint(GraphicsLabel("One row. OUT includes generated frames. CPU and GPU show game usage. PSO counts active pipeline builds.",
                     "Uma linha. OUT inclui quadros gerados. CPU e GPU mostram o uso do jogo. PSO indica compilações gráficas em andamento.",
                     "Una fila. OUT incluye fotogramas generados. CPU y GPU muestran el uso del juego. PSO indica compilaciones activas.")));
