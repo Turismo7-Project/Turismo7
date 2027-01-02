@@ -1652,8 +1652,13 @@ u64 OwnTable(std::span<const u32> words) {
         t.at = 0;
     }
     if (t.slots[t.window] == 0) {
-        t.slots[t.window] = heap->KeptWindow(vk::Buffer{t.buffer}, t.window * BindlessHeap::WindowBytes, BindlessHeap::WindowBytes);
-        if (t.slots[t.window] == 0) return 0;
+        // FIX-GT7-1200: KeptWindows reserves a full page at half-window intervals.
+        // Keep each VR table on its original 64 KiB boundary, including the last one.
+        constexpr u64 step = BindlessHeap::WindowBytes / BindlessHeap::WindowStride;
+        static_assert(step * BindlessHeap::WindowStride == BindlessHeap::WindowBytes);
+        std::array<u32, kTableWindows * step> page{};
+        if (!heap->KeptWindows(vk::Buffer{t.buffer}, kTableWindows * BindlessHeap::WindowBytes, page)) return 0;
+        for (size_t i = 0; i < t.slots.size(); ++i) t.slots[i] = page[i * step];
     }
     t.used[t.window] = now;
     const u64 at = t.at, begin = t.window * BindlessHeap::WindowBytes + at;

@@ -30,7 +30,7 @@ namespace Turismo7
             {"GPU.t7_highlights",new[]{"0","1","2"}},{"GPU.t7_tone",new[]{"0","1","2"}},
             {"GPU.t7plus_profile",new[]{"0","1","2","3","4","5"}},{"GPU.t7plus_aa",new[]{"0","1","2","3","4","5","6","7"}},
             {"GPU.t7_monitor_mirror",new[]{"0","1","2"}},{"GPU.t7_spray",new[]{"0","1","2","3"}},
-            {"GPU.t7_vr_mirror",new[]{"0","1","2","3"}},{"GPU.t7_particles",new[]{"0","1","2"}},
+            {"GPU.t7_vr_scale",new[]{"0","1","2","3"}},{"GPU.t7_vr_mirror",new[]{"0","1","2","3"}},{"GPU.t7_particles",new[]{"0","1","2"}},
             {"GPU.t7_hud",new[]{"0","1","2"}},{"GPU.t7_hud_position",new[]{"0","1","2"}},
             {"GPU.t7plus_lod_1",new[]{"0","1","2","3"}},
             {"GPU.t7plus_lod_2",new[]{"0","1","2","3"}},

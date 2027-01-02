@@ -2525,6 +2525,22 @@ namespace Turismo7
                     vrLaunch.EnvironmentVariables["SHADGT_VR"]="0";
                     Check(LoaderForm.HeadsetLaunch(vrLaunch,new List<EnvVar>{new EnvVar{Enabled=true,Name="SHADGT_VR",Value="1"}}),"VR advanced override");
                     Check(vrLaunch.EnvironmentVariables["SHADGT_VR"]=="0","VR request unchanged");
+                    var switches359=new List<EnvVar>{new EnvVar{Name="SHADGT_VR",Value="0"},new EnvVar{Name="shadgt_vr",Value="0"},new EnvVar{Name="SHADGT_VR_FOCUS",Value="1"}};
+                    LoaderForm.SetHeadset(switches359,true);
+                    Check(switches359.Count==2 && LoaderForm.HeadsetLaunch(vrLaunch,switches359),"VR toggle replaces stale duplicates");
+                    vrLaunch.EnvironmentVariables.Clear();
+                    CustomEnvironment.Apply(vrLaunch,switches359);
+                    LoaderForm.ApplyEyeScale(vrLaunch,2);
+                    Check(vrLaunch.EnvironmentVariables["SHADGT_VR_OUTER_PERCENT"]=="80" && vrLaunch.EnvironmentVariables["SHADGT_VR_FOCUS"]=="1","VR eye resolution");
+                    LoaderForm.ApplyEyeScale(vrLaunch,1);
+                    Check(vrLaunch.EnvironmentVariables["SHADGT_VR_OUTER_PERCENT"]=="80","Advanced VR resolution wins");
+                    LoaderForm.SetHeadset(switches359,false);
+                    vrLaunch.EnvironmentVariables.Clear();
+                    CustomEnvironment.Apply(vrLaunch,switches359);
+                    LoaderForm.ApplyEyeScale(vrLaunch,3);
+                    Check(vrLaunch.EnvironmentVariables["SHADGT_VR"]=="0" && !vrLaunch.EnvironmentVariables.ContainsKey("SHADGT_VR_OUTER_PERCENT"),"Monitor launch");
+                    vrLaunch.EnvironmentVariables["XR_RUNTIME_JSON"]=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".json");
+                    Check(!LoaderForm.RuntimeRegistered(vrLaunch),"Missing OpenXR manifest");
                     // FEAT-RT-347: switch between presets without inheriting detail or sharpening.
                     foreach(int preset in new[]{2,3,2}) {
                         data["t7plus_profile"]=preset;
@@ -2586,6 +2602,20 @@ namespace Turismo7
                     using(var form=new LoaderForm(GameKind.GT7,root)) {
                         var pages=(Dictionary<string,System.Windows.Forms.Panel>)typeof(LoaderForm).GetField("pages",BindingFlags.NonPublic|BindingFlags.Instance).GetValue(form);
                         Check(((System.Windows.Forms.ComboBox)pages["Graphics"].Controls.Find("t7plus_profile",true).Single()).SelectedIndex==1,"Balanced at first launch");
+                        // FEAT-RT-359. Exercise the actual launcher switch and reload its saved config.
+                        var display359=pages["Display"];
+                        var toggle359=(System.Windows.Forms.CheckBox)display359.Controls.Find("T7OpenXR",true).Single();
+                        var scale359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_scale",true).Single();
+                        var mirror359=(System.Windows.Forms.ComboBox)display359.Controls.Find("t7_vr_mirror",true).Single();
+                        toggle359.Checked=false;
+                        Check(!scale359.Enabled && !mirror359.Enabled,"VR controls off on monitor");
+                        toggle359.Checked=true;
+                        Check(scale359.Enabled && mirror359.Enabled,"VR controls enabled");
+                        var clean359=new System.Diagnostics.ProcessStartInfo();
+                        clean359.EnvironmentVariables.Clear();
+                        Check(LoaderForm.HeadsetLaunch(clean359,new Settings(GameInfo.GT7.IniPath(root)).Env),"VR setting persisted");
+                        toggle359.Checked=false;
+                        Check(!LoaderForm.HeadsetLaunch(clean359,new Settings(GameInfo.GT7.IniPath(root)).Env),"VR setting disabled");
                         // FEAT-RT-348: expand independent cards on the test page without opening a game.
                         var page=pages["Graphics"];
                         var oldParent=page.Parent;

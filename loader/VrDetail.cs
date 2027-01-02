@@ -49,6 +49,75 @@ namespace Turismo7
 
     partial class LoaderForm
     {
+        // FEAT-RT-359. Both launcher views share the same GT7 setting.
+        internal static void SetHeadset(List<EnvVar> entries,bool enabled)
+        {
+            entries.RemoveAll(x=>String.Equals(x.Name,"SHADGT_VR",StringComparison.OrdinalIgnoreCase));
+            entries.Add(new EnvVar{Name="SHADGT_VR",Value=enabled?"1":"0",Enabled=true});
+        }
+
+        internal static void ApplyEyeScale(System.Diagnostics.ProcessStartInfo start,int choice)
+        {
+            var e=start.EnvironmentVariables;
+            if(choice<1 || choice>3 || !(e["SHADGT_VR"]??"").StartsWith("1") ||
+                e.ContainsKey("SHADGT_VR_OUTER_PERCENT") || e.ContainsKey("SHADGT_VR_EYE_PIXELS"))return;
+            e["SHADGT_VR_OUTER_PERCENT"]=new[]{"","60","80","100"}[choice];
+        }
+
+        internal static bool RuntimeRegistered(System.Diagnostics.ProcessStartInfo probe)
+        {
+            try {
+                string file=probe.EnvironmentVariables["XR_RUNTIME_JSON"];
+                if(String.IsNullOrWhiteSpace(file)) {
+                    using(var key=Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Khronos\OpenXR\1"))
+                        file=key==null?null:key.GetValue("ActiveRuntime") as string;
+                }
+                return !String.IsNullOrWhiteSpace(file) && System.IO.File.Exists(file);
+            } catch(System.Security.SecurityException) {return false;}
+              catch(UnauthorizedAccessException) {return false;}
+              catch(System.IO.IOException) {return false;}
+        }
+
+        void BuildOpenXrSection(TableLayoutPanel page)
+        {
+            var vr=Section(page,"VR · OpenXR");
+            var toggle=new ToggleRow{Name="T7OpenXR",Text=GraphicsLabel("Start GT7 in VR","Iniciar GT7 em realidade virtual","Iniciar GT7 en realidad virtual")};
+            vr.Controls.Add(toggle);
+            var status=Hint("OpenXR");
+            status.Name="T7RuntimeStatus";
+            vr.Controls.Add(status);
+            var scan=new Button{AutoSize=true,FlatStyle=FlatStyle.Flat,ForeColor=Dark.Text,
+                Text=GraphicsLabel("Check again","Verificar novamente","Volver a comprobar")};
+            vr.Controls.Add(new SettingRow("OpenXR",scan));
+            bool reading=false;
+            Action refresh=delegate {
+                var probe=new System.Diagnostics.ProcessStartInfo();
+                CustomEnvironment.Apply(probe,SettingsOf(GameKind.GT7).Env);
+                reading=true;
+                try {toggle.Checked=(probe.EnvironmentVariables["SHADGT_VR"]??"").StartsWith("1");}
+                finally {reading=false;}
+                status.Text=RuntimeRegistered(probe)?
+                    GraphicsLabel("OpenXR manifest found. The headset is checked at launch.","Manifesto OpenXR encontrado. O GT7 verifica o visor ao iniciar.","Manifiesto OpenXR encontrado. GT7 comprueba el visor al iniciar."):
+                    GraphicsLabel("No OpenXR manifest found. Activate your headset runtime before playing.","Manifesto OpenXR ausente. Ative o runtime OpenXR no aplicativo do visor antes de jogar.","Falta el manifiesto OpenXR. Activa el runtime en la aplicación del visor antes de jugar.");
+            };
+            refresh();
+            page.VisibleChanged+=delegate {if(page.Visible)refresh();};
+            scan.Click+=delegate {refresh();};
+            toggle.CheckedChanged+=delegate {
+                if(reading)return;
+                var settings=SettingsOf(GameKind.GT7);
+                var prior=new List<EnvVar>(settings.Env);
+                SetHeadset(settings.Env,toggle.Checked);
+                try {settings.Save();}
+                catch(Exception ex){settings.Env.Clear();settings.Env.AddRange(prior);refresh();MessageBox.Show(this,ex.Message,"Turismo7");}
+            };
+            AddHudChoice(vr,toggle,"t7_vr_scale",GraphicsLabel("Eye resolution","Resolução por olho","Resolución por ojo"),0,new[]{"Auto","60%","80%","100%"});
+            AddHudChoice(vr,toggle,"t7_vr_mirror",GraphicsLabel("VR mirror size","Tamanho dos retrovisores em VR","Tamaño de retrovisores en RV"),0,new[]{"Auto","1×","1.5×","2×"});
+            vr.Controls.Add(Hint(GraphicsLabel("Experimental. Menus appear on a virtual screen. Races use stereo and head tracking. Changes apply on next start.",
+                "Experimental. Os menus aparecem em uma tela virtual. As corridas usam visão estéreo e rastreamento da cabeça. As alterações valem na próxima inicialização.",
+                "Experimental. Menús en pantalla virtual y carreras en estéreo con seguimiento de cabeza. Los cambios se aplican al iniciar.")));
+        }
+
         void BuildVrDetail(TableLayoutPanel graphicsPage)
         {
             var vr = Section(graphicsPage, "VR headset");

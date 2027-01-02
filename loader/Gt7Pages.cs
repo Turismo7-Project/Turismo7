@@ -2760,6 +2760,7 @@ namespace Turismo7
                     string shaderLanguage=LauncherText.Normalize(state.Language);
                     start.EnvironmentVariables["TURISMO7_LANGUAGE"] = shaderLanguage;
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"T7-SHADER language="+shaderLanguage);
+                    ApplyEyeScale(start,ReadIntSetting("GPU","t7_vr_scale",0));
                     MonitorOptions(start,ReadIntSetting("GPU","t7_monitor_mirror",0),ReadIntSetting("GPU","t7_spray",0));
                     ApplyCompatibility(start,ReadIntSetting("GPU","t7_vr_mirror",0),ReadIntSetting("GPU","t7_particles",0),ReadSetting("GPU","t7_compatibility",false));
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998

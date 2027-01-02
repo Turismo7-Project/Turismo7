@@ -155,6 +155,17 @@ if ($Target -eq 'Launcher') {
     # line). FIX-GTS-288 passed RyGT's gt-sport-* describe instead, which named a GT Sport tag and the
     # RyGT commit in every build after the rygt-* releases.
     Remove-Item Env:SHADGT_BUILD_DESCRIBE -ErrorAction SilentlyContinue
+    # FEAT-RT-359. Build the static OpenXR loader for GT7 in both Windows flavors.
+    $xr = Join-Path (Get-Location) ('build/ci-openxr' + $suffix)
+    $xrCommit = '24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8'
+    if (!(Test-Path -LiteralPath "$xr/.git")) {
+        Invoke-Checked 'git' @('clone','--depth','1','--branch','release-1.1.65','https://github.com/KhronosGroup/OpenXR-SDK.git',$xr)
+    }
+    $xrHead = & git -C $xr rev-parse HEAD
+    if ($LASTEXITCODE -or $xrHead -cne $xrCommit) { throw 'OpenXR SDK revision mismatch' }
+    $cmakeArgs += "-DRYGT_OPENXR_SDK=$xr"
+    Copy-Item -LiteralPath "$xr/LICENSE" -Destination "$out/OpenXR-LICENSE.txt"
+    Copy-Item -LiteralPath "$xr/src/external/jsoncpp/LICENSE" -Destination "$out/OpenXR-jsoncpp-LICENSE.txt"
     Invoke-Checked 'cmake' $cmakeArgs
     # CMake also exports the emulator's compilation of these same sources.
     # Verify only the object compiled for the packaged renderer target.

@@ -1096,6 +1096,8 @@ bool CreateInstance() {
         system.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
         if (!Ok(xrGetSystem(g_instance, &system, &g_system), "no headset (xrGetSystem)")) {
             g_system = XR_NULL_SYSTEM_ID;
+            xrDestroyInstance(g_instance);
+            g_instance = XR_NULL_HANDLE;
             return false;
         }
         XrSystemEyeGazeInteractionPropertiesEXT gaze{
@@ -5536,7 +5538,10 @@ float MonitorAspect() {
     return g_monitor_aspect.load(std::memory_order_relaxed);
 }
 
+// FEAT-RT-359. A failed OpenXR probe leaves GT7 in monitor mode.
+static std::atomic<bool> headsetUnavailable{false};
 bool Requested() {
+    if (headsetUnavailable.load(std::memory_order_relaxed)) return false;
     static const bool requested = [] {
         const char* env = std::getenv("SHADGT_VR");
         return env && env[0] == '1';
@@ -8502,6 +8507,12 @@ void InstallGamePatches(u8* exe_base) {
         return;
     }
     u8* const game = exe_base + Native::kEbootToExe;
+    if (Requested() && !CreateInstance()) {
+        headsetUnavailable.store(true, std::memory_order_relaxed);
+        // Keep monitor queue priorities and shadows for this process only.
+        _putenv_s("SHADGT_VR", "0");
+        Log("Turismo7: OpenXR unavailable, continuing on the monitor");
+    }
     if (!Requested()) { // on a monitor: only what does not need a headset
         static Native::NearCode flat{exe_base};
         if (Places::Detect(game) != Places::Update::None) {
