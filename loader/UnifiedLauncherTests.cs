@@ -1724,7 +1724,8 @@ namespace Turismo7
                 {
                     expected.Add(new[] { "WetRoadReflections", "7", own + "WET_MIRROR_SMOOTH", "64" });
                     expected.Add(new[] { "ShadowDistance", "0", own + "SHADOW_RANGE", "far=0.5,split=0.5" });
-                    expected.Add(new[] { "ShadowDistance", "3", own + "SHADOW_RANGE", "4" });
+                    expected.Add(new[] { "ShadowDistance", "2", own + "SHADOW_RANGE", "far=2,split=1" });
+                    expected.Add(new[] { "ShadowDistance", "3", own + "SHADOW_RANGE", "far=4,split=1" });
                 }
                 using (var form = new LoaderForm(game, folder))
                 {
@@ -2513,6 +2514,9 @@ namespace Turismo7
                         Check(LoaderForm.GraphicsScene(raw,true)==raw,"No scene override for VR");
                         Check(Equals(resolved("shadow_map_size"),new[]{"512","1024","2048","2048","4096","512"}[p]),"Shadow map");
                         Check(Equals(resolved("shadow_range"),new[]{"4","0.5","1","2","2","4"}[p]),"Shadow range");
+                        var shadowEnv=new System.Collections.Specialized.StringDictionary();
+                        PictureSettings.Apply(GameKind.GT7,resolved,shadowEnv);
+                        Check(shadowEnv["SHADGT_GT7_SHADOW_RANGE"]==new string[]{"far=4,split=1","far=0.5,split=0.5",null,"far=2,split=1","far=2,split=1","far=4,split=1"}[p],"Near shadow split preserved for extended camera range");
                         Check(Equals(resolved("cube_pixels"),new[]{"64","128","256","256","256","64"}[p]),"Wide reflections");
                         Check(Equals(resolved("no_spectators"),p==0 || p==1 || p==5),"Crowds");
                         Check(Equals(resolved("wet_reflections"),p>0 && p<5),"Wet surface");

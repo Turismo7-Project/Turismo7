@@ -70,8 +70,10 @@ namespace Turismo7
                 Name = "ShadowDistance", Label = "Shadow distance", Key = "shadow_range", Default = 1,
                 Items = new[] { "Shorter (half)", "Game default", "Longer (2x)", "Longest (4x)" },
                 Saved = new[] { "0.5", "1", "2", "4" },
-                Hint = "How far from the car shadows are sharp. Further costs some GPU time.",
-                Switch = value => Pair("SHADGT_GT7_SHADOW_RANGE", value == "0.5" ? "far=0.5,split=0.5" : value)
+                Hint = "Extends real-time shadow coverage. At 2x and 4x the first shadow split stays at the game default.",
+                // FIX-RT-360. A bare multiplier only moved the first cascade. Preserve the car's
+                // near split and extend both shadowFar and the per-camera far override together.
+                Switch = value => Pair("SHADGT_GT7_SHADOW_RANGE", value == "0.5" ? "far=0.5,split=0.5" : "far="+value+",split=1")
             });
             // FEAT-SGT-477, FEAT-GTS-537
             list.Add(new PictureSetting
