@@ -2457,6 +2457,18 @@ namespace Turismo7
                     Console.WriteLine("PASS LivePix layout "+checks);return 0;
                 }
                 if(args.Contains("--graphics311")){
+                    var compatStart=new System.Diagnostics.ProcessStartInfo();
+                    var compatEnv=compatStart.EnvironmentVariables;
+                    compatEnv.Clear();
+                    LoaderForm.ApplyCompatibility(compatStart,3,0,false);
+                    Check(compatEnv.Count==0,"Default queues and flat mirrors unchanged");
+                    compatEnv["SHADGT_VR"]="1";
+                    LoaderForm.ApplyCompatibility(compatStart,2,2,false);
+                    Check(compatEnv["SHADGT_VR_MIRROR_SCALE"]=="1.5" && compatEnv["SHADGT_VR_PARTICLE_QUEUE"]=="4","VR mirrors and particle lists");
+                    LoaderForm.ApplyCompatibility(compatStart,3,1,false);
+                    Check(compatEnv["SHADGT_VR_MIRROR_SCALE"]=="1.5" && compatEnv["SHADGT_VR_PARTICLE_QUEUE"]=="4","Advanced values preserved");
+                    LoaderForm.ApplyCompatibility(compatStart,0,0,true);
+                    Check(compatEnv["SHADGT_RECORDERS"]=="1" && compatEnv["SHADGT_VR_PARTICLE_QUEUE"]=="0" && compatEnv["SHADGT_ASYNC_COMPUTE"]=="0","Compatibility mode");
                     string sampleHud=Path.GetTempFileName();
                     try {
                         File.WriteAllLines(sampleHud,new[]{"H,20,60,1222,58,900,1000","H,-1,-1,0,-1,0,0","H,invalid","16667,0,0,0,0","16667,0,0,0,0"});

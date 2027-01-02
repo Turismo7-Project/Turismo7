@@ -622,6 +622,14 @@ namespace Turismo7
                 catch (Exception e) { MessageBox.Show(this, "Could not save the setting: " + e.Message); }
             };
             hdrOutput.CheckedChanged += delegate { hdrPeak.Enabled = hdrWhite.Enabled = hdrOutput.Checked; };
+            // FEAT-RT-357. Keep the saved HDR values independent.
+            var warning=Hint(GraphicsLabel("Interface brightness exceeds the display peak.","O brilho da interface ultrapassa o pico da tela.","El brillo de interfaz supera el pico de la pantalla."));
+            hdr.Controls.Add(warning);
+            Action checkHdr=delegate {warning.Visible=hdrOutput.Checked && hdrPeak.Value>0 && hdrWhite.Value>hdrPeak.Value;};
+            hdrPeak.ValueChanged+=delegate {checkHdr();};
+            hdrWhite.ValueChanged+=delegate {checkHdr();};
+            hdrOutput.CheckedChanged+=delegate {checkHdr();};
+            checkHdr();
             int hdrPeakShown = hdrPeakStored;
             hdrPeak.ValueChanged += delegate
             {
@@ -944,6 +952,22 @@ namespace Turismo7
             }
             foreach(string key in new[]{"Turismo7.exe","libs/libSceVideoOut.prx"}) if(!seen.Contains(key))bad.Add(key);
             return bad.ToArray();
+        }
+
+        CheckBox compatibilityToggle;
+        internal static void ApplyCompatibility(ProcessStartInfo start,int mirrors,int particles,bool safe)
+        {
+            var e=start.EnvironmentVariables;
+            if(mirrors>=1 && mirrors<=3 && e["SHADGT_VR"]=="1" && !e.ContainsKey("SHADGT_VR_MIRROR_SCALE"))
+                e["SHADGT_VR_MIRROR_SCALE"]=new[]{"","1","1.5","2"}[mirrors];
+            if((particles==1 || particles==2) && !e.ContainsKey("SHADGT_VR_PARTICLE_QUEUE"))
+                e["SHADGT_VR_PARTICLE_QUEUE"]=particles==1?"0":"4";
+            if(!safe)return;
+            e["SHADGT_RECORDERS"]="1";
+            e["SHADGT_PARALLEL_RECORDING"]="0";
+            e["SHADGT_ASYNC_COMPUTE"]="0";
+            e["SHADGT_VR_CULL_QUEUE"]="0";
+            e["SHADGT_VR_PARTICLE_QUEUE"]="0";
         }
 
         internal static int PreloadWidth(int gb,int threads) {
@@ -2726,6 +2750,7 @@ namespace Turismo7
                     string shaderLanguage=LauncherText.Normalize(state.Language);
                     start.EnvironmentVariables["TURISMO7_LANGUAGE"] = shaderLanguage;
                     AppendSetupLog(root,GameInfo.GT7.TitleId,"T7-SHADER language="+shaderLanguage);
+                    ApplyCompatibility(start,ReadIntSetting("GPU","t7_vr_mirror",0),ReadIntSetting("GPU","t7_particles",0),ReadSetting("GPU","t7_compatibility",false));
                     ConfigureWeightUnit(start, root); // FEAT-GT7-998
                     // FIX-RT-063: each one by name and value, so a bug report's setup.log shows them.
                     string customLine = CustomEnvironment.Describe(customEnv);
@@ -2755,13 +2780,15 @@ namespace Turismo7
                 if (started == null) { audit.Record("result=no_process_handle"); RigPrograms.Ended(line => AppendSetupLog(root, GameInfo.GT7.TitleId, line)); return; }
                 audit.Record("stage=started");
                 GameStarted(); // FIX-RT-075: GameEnded below ends the count
+                bool lost=false;
                 int exitCode = -1; // FIX-RT-075: GameEnded always runs, so the count never stays up
                 try { using (Process game = started) { long ram=0;
                     while(!game.WaitForExit(1500)) {
                         try { game.Refresh(); ram=Math.Max(ram,game.PeakWorkingSet64); } catch {}
                     }
                     exitCode = game.ExitCode;
-                    if (exitCode == 0 && backupOnExit) {
+                    lost=RendererReportedDeviceLoss(logDirectory);
+                    if (!lost && exitCode == 0 && backupOnExit) {
                         try { audit.Record("backup_exit=" + (SaveImport173.BackupBeforePlay(root)!=null?"verified":"empty")); }
                         catch(Exception ex) { audit.Record("backup_exit="+ex.Message); Log("GT7 backup: "+ex.Message); }
                     }
@@ -2773,7 +2800,7 @@ namespace Turismo7
                 // FIX-GTS-491: after a GPU device loss the game is not started again. The interrupted
                 // session could not be resumed anyway, and the restart hid the crash from the player
                 // and ran a second session under the first one's launch (tests mixed the two).
-                bool lost=RendererReportedDeviceLoss(logDirectory);
+                if(exitCode==-1) lost=RendererReportedDeviceLoss(logDirectory);
                 if(lost || exitCode!=0) {
                     try {
                         var gpu=PreviewAdapter(root);
@@ -2795,6 +2822,13 @@ namespace Turismo7
                     if (IsHandleCreated) BeginInvoke(new Action(delegate {
                         if (IsDisposed || this.root != root || target != GameKind.GT7) return;
                         lastBias = audit.ObservedBias;
+                        if(lost && compatibilityToggle!=null && !compatibilityToggle.IsDisposed && !compatibilityToggle.Checked) {
+                            string prompt=GraphicsLabel("Vulkan lost the GPU. Enable compatibility mode for future launches? You can disable it in Display.",
+                                "O Vulkan perdeu a conexão com a GPU. Ativar o modo de compatibilidade nas próximas inicializações? Você pode desativá-lo em Exibição.",
+                                "Vulkan perdió la GPU. ¿Activar el modo de compatibilidad para próximos inicios? Puedes desactivarlo en Pantalla.");
+                            if(MessageBox.Show(this,prompt,"Turismo7",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes)
+                                compatibilityToggle.Checked=true;
+                        }
                         try { RefreshQuality(LoadConfig()); }
                         catch (Exception ex) { audit.Failure(ex); }
                     }));

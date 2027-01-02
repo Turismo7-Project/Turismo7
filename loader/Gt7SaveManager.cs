@@ -200,6 +200,19 @@ namespace Turismo7
                 if (kind == SaveKind.Empty) throw new InvalidDataException("No GT7 progress to back up.");
                 return CopyBackup(slot, slot, kind);
             }
+            // FEAT-RT-357. Export into a new dated directory using the restore format.
+            internal static string ExportBackup(string root,string destination)
+            {
+                Stopped();
+                string slot=Path.GetFullPath(Slot(root));
+                destination=Path.GetFullPath(destination);
+                CheckPath(destination);
+                if(!Directory.Exists(destination) || (destination.TrimEnd('\\')+"\\").StartsWith(slot.TrimEnd('\\')+"\\",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Choose a folder outside the active GT7 save.");
+                var kind=ArchiveKind(slot);
+                if(kind==SaveKind.Empty) throw new InvalidDataException("No GT7 progress to back up.");
+                return CopyBackup(slot,Path.Combine(destination,GameLayout.TitleId),kind);
+            }
             static string CopyBackup(string slot, string storage, SaveKind kind)
             {
                 string digest = Seal(slot), folder = NewBackup(storage, kind);

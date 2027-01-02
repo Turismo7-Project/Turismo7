@@ -63,6 +63,7 @@ namespace Turismo7
             var backups = Section(page, "Backups");
             backups.Controls.Add(Hint("Back up your whole save folder. Restoring a backup also keeps a copy of your current progress."));
             var history = SaveActions(backups);
+            var external=SaveButton(history,"SaveExternal",GraphicsLabel("Export backup","Exportar backup","Exportar copia"));
             var verify = SaveButton(history,"SaveVerify",GraphicsLabel("Verify backups","Verificar backups","Verificar copias"));
             AddOption(backups,GraphicsLabel("Back up changes after a normal exit","Fazer backup das alterações ao sair normalmente","Guardar cambios al salir normalmente"),"General","t7_backup_exit",false);
             var backup = SaveButton(history, "SaveBackup", "Back up now");
@@ -84,7 +85,7 @@ namespace Turismo7
             Kind shown = Kind.Unknown;
             string shownPath = null;
             Action<bool> enable = delegate(bool on) {
-                primary.Enabled = details.Enabled = backup.Enabled = verify.Enabled = restore.Enabled = move.Enabled = reset.Enabled = on;
+                primary.Enabled = details.Enabled = external.Enabled = backup.Enabled = verify.Enabled = restore.Enabled = move.Enabled = reset.Enabled = on;
                 refresh.Enabled = !changing;
             };
             Action reload = async delegate {
@@ -155,7 +156,7 @@ namespace Turismo7
                     bool allowed = !busy && !IsGameRunning();
                     enable(allowed);
                     if (!allowed) hint.Text = "Close GT7 and wait for setup to finish, then select Refresh.";
-                    backup.Enabled = allowed && !empty;
+                    external.Enabled = backup.Enabled = allowed && !empty;
                 }
                 catch (Exception e)
                 {
@@ -181,7 +182,7 @@ namespace Turismo7
                 infoBox.Text = report.Length>0 ? report : GraphicsLabel("No backups","Nenhum backup","Sin copias");
                 infoBox.Select(0,0);
                 enable(!busy && !IsGameRunning());
-                backup.Enabled = backup.Enabled && shown!=Kind.Empty;
+                external.Enabled = backup.Enabled = backup.Enabled && shown!=Kind.Empty;
             };
             details.Click += async delegate {
                 if (infoBox.Visible) { infoBox.Visible = false; details.Text = "Show details"; return; }
@@ -215,13 +216,20 @@ namespace Turismo7
                         MessageBox.Show(this, "The save changed. Check the refreshed details and choose again.", SavePage);
                         return;
                     }
-                    if (action == "import") await ImportGt7Save();
+                    if(action=="external") {
+                        var target=PickSaveDirectory(external.Text,null,true);
+                        if(target==null)return;
+                        var saved=await Task.Run(()=>SaveImport173.ExportBackup(install,target));
+                        MessageBox.Show(this,saved,external.Text);
+                    }
+                    else if (action == "import") await ImportGt7Save();
                     else await ManageSave(action);
                 }
                 catch (Exception e) { MessageBox.Show(this, e.Message, SavePage, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 finally { changing = false; reload(); }
             };
             primary.Click += async delegate { await run(shown == Kind.Empty ? "import" : "convert"); };
+            external.Click += async delegate { await run("external"); };
             backup.Click += async delegate { await run("backup"); };
             restore.Click += async delegate { await run("restore"); };
             move.Click += async delegate { await run("move"); };

@@ -147,7 +147,7 @@ inline void Draw(u32 frame,double fps,double shown,unsigned building) {
         add("CPU",white,c<0?"--":"%d%%",c);
         const auto used=Vulkan::HudUsage(),budget=Vulkan::HudBudget();
         if(budget) add("VRAM",used>budget*.9?hot:white,"%.1f/%.1f G",used/1073741824.,budget/1073741824.);
-        else add("VRAM",white,"--");
+        else add("VRAM",white,"%s","--");
     }
     if(mode==2) {
         const int ram=memory.load(),degrees=temp.load();

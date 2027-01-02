@@ -645,6 +645,12 @@ namespace Turismo7
             Check(automatic != null && Directory.Exists(Saves.Snapshot(automatic)), "Automatic save verified");
             Check(Saves.BackupBeforePlay(install) == automatic, "Unchanged save reuses verified backup");
             Check(Saves.AuditHistory(slot).Contains(Path.GetFileName(automatic)+"   OK"),"Verified history");
+            Reject(()=>Saves.ExportBackup(install,slot),"Nested backup accepted");
+            string target314=Directory.CreateDirectory(Path.Combine(install,"export314")).FullName;
+            string copy314=Saves.ExportBackup(install,target314);
+            Check(Saves.Inspect(Saves.Snapshot(copy314))==Kind.Old171,"External snapshot format");
+            File.AppendAllText(Path.Combine(copy314,"snapshot.sha256"),"bad");
+            Reject(()=>Saves.Snapshot(copy314),"Corrupt export accepted");
             string manual = Saves.Backup(install);
             Reject(() => Saves.Change(install, Kind.Old171, null, manual, expectedSlot: other), "Stale folder accepted for restore");
             Check(File.ReadAllBytes(progress).SequenceEqual(a), "Stale restore changed progress");

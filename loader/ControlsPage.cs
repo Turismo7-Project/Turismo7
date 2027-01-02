@@ -2301,6 +2301,8 @@ namespace Turismo7
             return Math.Min(1, Input(input));
         }
 
+        // FEAT-RT-357. Read the same mapped inputs used by the existing live meters.
+        Label rigTest;
         float WheelLive(string target)
         {
             var row = wheel.RowOf(target);
@@ -2491,6 +2493,8 @@ namespace Turismo7
             to.Controls.Add(drawing);
             if (game.TitleId == GameInfo.GT7.TitleId)
             {
+                rigTest=Note("");
+                to.Controls.Add(rigTest);
                 var buttons = Note(ButtonsNote);
                 buttons.ForeColor = Dark.AccentText;
                 to.Controls.Add(buttons);
@@ -2721,6 +2725,11 @@ namespace Turismo7
             if (rawInput.Text != raw) rawInput.Text = raw.Length > 0 ? raw : "Nothing yet.";
             // The drawn wheel turns as far as yours (half the rotation each way).
             wheelView.WheelAngle = steering * wheel.Rotation;
+            if(rigTest!=null && !rigTest.IsDisposed && rigTest.Visible) {
+                string values=String.Format("{0:F0}°  ·  {1} {2:P0}\n{3} {4:P0}  ·  {5} {6:P0}",
+                    steering*wheel.Rotation,T("Throttle"),WheelLive("Throttle"),T("Brake"),WheelLive("Brake"),T("Clutch"),WheelLive("Clutch"));
+                if(rigTest.Text!=values) rigTest.Text=values;
+            }
             wheelView.Invalidate();
             if (slots[0].Visible && slots[0].Meter)
             {
